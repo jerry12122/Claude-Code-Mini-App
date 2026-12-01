@@ -7,6 +7,8 @@
 | Linux（純 server） | `claude-miniapp-@TAG@-linux-amd64.tar.gz` | `./claude-miniapp` |
 | Windows 桌面 EXE（與 Setup／ZIP 內相同，供程式內更新下載用） | `claude-miniapp-desktop-@TAG@-windows-amd64.exe` | 一般桌面安裝請用 Setup |
 
+**Code signing policy（草稿）**：[簽章政策](https://github.com/jerry12122/Claude-Code-Mini-App/blob/@TAG@/docs/code-signing-policy.md) · [隱私與資料傳輸](https://github.com/jerry12122/Claude-Code-Mini-App/blob/@TAG@/docs/privacy.md) · [第三方依賴](https://github.com/jerry12122/Claude-Code-Mini-App/blob/@TAG@/docs/third-party-dependencies.md)。文件供申請準備，不表示已獲 SignPath 核准或本版已有簽章。
+
 Setup 程式位於 `%LOCALAPPDATA%\Programs\ClaudeMiniApp`，資料位於 `%LOCALAPPDATA%\ClaudeMiniApp\data`，WebView2 profile 為其中的 `webview2`；解除安裝保留資料。提供開始功能表項目與選用桌面捷徑。重裝／解除安裝前先完成工作並從系統匣「結束」，關閉視窗只會隱藏；執行中或檔案鎖定時會拒絕維護，不會強制關閉。Setup 拒絕降版及覆蓋無法判定版本的既有 EXE。便攜版請依[手動遷移指引](https://github.com/jerry12122/Claude-Code-Mini-App/blob/@TAG@/docs/getting-started.zh-TW.md#便攜版遷移至安裝版)，在首次啟動前備份並搬移資料。
 
 ## 桌面版應用程式內更新（Windows）

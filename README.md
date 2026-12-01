@@ -97,6 +97,9 @@ Older versions are not supported and may render without colors or with broken di
 |---|---|
 | Install, sign in, and get your first reply | [`docs/getting-started.md`](docs/getting-started.md) |
 | All features in detail | [`docs/features.md`](docs/features.md) |
+| Code signing policy (draft; signing not enabled) | [`docs/code-signing-policy.md`](docs/code-signing-policy.md) |
+| Privacy and data transfers | [`docs/privacy.md`](docs/privacy.md) |
+| Third-party dependencies and distribution scope | [`docs/third-party-dependencies.md`](docs/third-party-dependencies.md) |
 | Spec & API / WebSocket | [`docs/spec/plan.md`](docs/spec/plan.md) |
 | Config reference | [`config.example.yaml`](config.example.yaml) |
 | Claude / Cursor / Codex / Kiro / Antigravity CLI | [`docs/spec/`](docs/spec/) |

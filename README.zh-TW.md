@@ -95,6 +95,9 @@
 |---|---|
 | 安裝、登入與第一則回覆 | [`docs/getting-started.zh-TW.md`](docs/getting-started.zh-TW.md) |
 | 每項功能詳述 | [`docs/features.zh-TW.md`](docs/features.zh-TW.md) |
+| Code signing policy（簽章政策草稿；尚未啟用簽署） | [`docs/code-signing-policy.md`](docs/code-signing-policy.md) |
+| 隱私與資料傳輸說明（英文） | [`docs/privacy.md`](docs/privacy.md) |
+| 第三方依賴與分發範圍（英文） | [`docs/third-party-dependencies.md`](docs/third-party-dependencies.md) |
 | 規格、API / WebSocket | [`docs/spec/plan.md`](docs/spec/plan.md) |
 | 設定欄位 | [`config.example.yaml`](config.example.yaml) |
 | 各 CLI 參考 | [`docs/spec/`](docs/spec/) |
