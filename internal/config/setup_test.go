@@ -125,8 +125,8 @@ func TestRenderConfigRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Load: %v\n%s", err, raw)
 			}
-			if cfg.Web.Password != tt.in.Password {
-				t.Fatalf("password = %q，預期 %q", cfg.Web.Password, tt.in.Password)
+			if cfg.Web.Password != "" || !CheckPassword(cfg.Web.PasswordHash, tt.in.Password) {
+				t.Fatal("設定應只保留可驗證原密碼的 bcrypt hash")
 			}
 			if cfg.Server.Port != tt.in.Port || cfg.DB.Path != tt.in.DBPath || cfg.NoAuth {
 				t.Fatalf("載入結果不符: port=%d db=%q no_auth=%v", cfg.Server.Port, cfg.DB.Path, cfg.NoAuth)

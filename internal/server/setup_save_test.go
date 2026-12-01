@@ -93,7 +93,7 @@ func TestSetupSaveWritesConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Web.Password != "longpassword" || cfg.BotToken != "" || len(cfg.WhitelistTgIDs) != 0 || strings.Contains(string(text), "bot_token") {
+	if cfg.Web.Password != "" || !config.CheckPassword(cfg.Web.PasswordHash, "longpassword") || strings.Contains(string(text), "longpassword") || cfg.BotToken != "" || len(cfg.WhitelistTgIDs) != 0 || strings.Contains(string(text), "bot_token") {
 		t.Fatalf("載入結果 token=%q ids=%v 檔案含 bot_token=%v", cfg.BotToken, cfg.WhitelistTgIDs, strings.Contains(string(text), "bot_token"))
 	}
 }
@@ -216,8 +216,13 @@ func TestSetupSaveConcurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Web.Password != winner || strings.Contains(string(text), passwords[0]) == strings.Contains(string(text), passwords[1]) {
-		t.Fatalf("檔案密碼=%q winner=%q", cfg.Web.Password, winner)
+	if cfg.Web.Password != "" || !config.CheckPassword(cfg.Web.PasswordHash, winner) || strings.Contains(string(text), passwords[0]) || strings.Contains(string(text), passwords[1]) {
+		t.Fatal("設定沒有只保留成功儲存密碼的 hash")
+	}
+	for _, candidate := range passwords {
+		if config.CheckPassword(cfg.Web.PasswordHash, candidate) != (candidate == winner) {
+			t.Fatal("失敗的並行儲存者仍可通過密碼比對")
+		}
 	}
 }
 
@@ -245,7 +250,8 @@ func TestSetupSaveSwitches(t *testing.T) {
 	t.Chdir(dir)
 	port := freePort(t)
 	srv, err := startSetup(context.Background(), port, setupOptions{
-		check: func(context.Context) []clicheck.Tool { return nil },
+		check:       func(context.Context) []clicheck.Tool { return nil },
+		startNormal: isolatedPasswordStart,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -355,7 +361,7 @@ func TestSetupSaveStartFailed(t *testing.T) {
 			if err := os.Mkdir(dbPath, 0700); err != nil {
 				return nil, err
 			}
-			return startNormal(ctx)
+			return isolatedPasswordStart(ctx)
 		},
 	})
 	dbPath = filepath.Join(dir, "app.db")

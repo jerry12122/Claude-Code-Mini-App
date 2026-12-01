@@ -169,6 +169,7 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	}
 	sessions := auth.NewStore(sessionTTL)
 	telegramSessions := auth.NewStore(sessionTTL)
+	password := &webPassword{hash: cfg.Web.PasswordHash, sessions: sessions, persist: cfg.SavePasswordHash}
 
 	database, err := db.Open(cfg.DB.Path)
 	if err != nil {
@@ -255,7 +256,7 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 		if cfg.NoAuth {
 			return c.Status(400).JSON(fiber.Map{"error": "no_auth 模式下不需登入"})
 		}
-		if cfg.Web.Password == "" {
+		if cfg.Web.PasswordHash == "" {
 			return c.Status(400).JSON(fiber.Map{"error": "伺服器未設定 web 密碼"})
 		}
 
@@ -272,50 +273,56 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 		if err := c.BodyParser(&body); err != nil || body.Password == "" {
 			return c.Status(400).JSON(fiber.Map{"error": "請提供 password 欄位"})
 		}
-		if body.Password != cfg.Web.Password {
+		if len(body.Password) > 72 {
+			return c.Status(400).JSON(fiber.Map{"error": "密碼不可超過 72 個 UTF-8 位元組"})
+		}
+		valid, loginErr := password.login(body.Password, func() error {
+			var bindTgID int64
+			if body.TgUserID != 0 {
+				allowed, err := database.IsUserAllowed(body.TgUserID)
+				if err != nil {
+					return c.Status(500).JSON(fiber.Map{"error": "DB 錯誤"})
+				}
+				if !allowed {
+					slog.Warn("[auth] Web 登入拒絕：不在白名單", "tg_user_id", body.TgUserID)
+					return c.Status(403).JSON(fiber.Map{"error": "tg_user_id 不在白名單內"})
+				}
+				bindTgID = body.TgUserID
+			} else {
+				if cfg.Web.DefaultNotifyTgID != 0 {
+					ok, err := database.IsUserAllowed(cfg.Web.DefaultNotifyTgID)
+					if err != nil {
+						return c.Status(500).JSON(fiber.Map{"error": "DB 錯誤"})
+					}
+					if ok {
+						bindTgID = cfg.Web.DefaultNotifyTgID
+					} else {
+						slog.Warn("[auth] default_notify_tg_id 不在白名單，略過", "tg_id", cfg.Web.DefaultNotifyTgID)
+					}
+				}
+				if bindTgID == 0 {
+					autoID, err := database.DefaultNotifyTgIDIfSingle()
+					if err != nil {
+						return c.Status(500).JSON(fiber.Map{"error": "DB 錯誤"})
+					}
+					bindTgID = autoID
+				}
+			}
+
+			token, err := sessions.Create(bindTgID)
+			if err != nil {
+				return c.Status(500).JSON(fiber.Map{"error": "無法建立 session"})
+			}
+			slog.Info("[auth] Web 登入成功", "ip", ip)
+			return c.JSON(fiber.Map{"ok": true, "token": token})
+		})
+		if !valid {
 			slog.Warn("[auth] Web 密碼錯誤", "ip", ip)
 			return c.Status(401).JSON(fiber.Map{"error": "密碼錯誤"})
 		}
-
-		var bindTgID int64
-		if body.TgUserID != 0 {
-			allowed, err := database.IsUserAllowed(body.TgUserID)
-			if err != nil {
-				return c.Status(500).JSON(fiber.Map{"error": "DB 錯誤"})
-			}
-			if !allowed {
-				slog.Warn("[auth] Web 登入拒絕：不在白名單", "tg_user_id", body.TgUserID)
-				return c.Status(403).JSON(fiber.Map{"error": "tg_user_id 不在白名單內"})
-			}
-			bindTgID = body.TgUserID
-		} else {
-			if cfg.Web.DefaultNotifyTgID != 0 {
-				ok, err := database.IsUserAllowed(cfg.Web.DefaultNotifyTgID)
-				if err != nil {
-					return c.Status(500).JSON(fiber.Map{"error": "DB 錯誤"})
-				}
-				if ok {
-					bindTgID = cfg.Web.DefaultNotifyTgID
-				} else {
-					slog.Warn("[auth] default_notify_tg_id 不在白名單，略過", "tg_id", cfg.Web.DefaultNotifyTgID)
-				}
-			}
-			if bindTgID == 0 {
-				autoID, err := database.DefaultNotifyTgIDIfSingle()
-				if err != nil {
-					return c.Status(500).JSON(fiber.Map{"error": "DB 錯誤"})
-				}
-				bindTgID = autoID
-			}
-		}
-
-		token, err := sessions.Create(bindTgID)
-		if err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": "無法建立 session"})
-		}
-		slog.Info("[auth] Web 登入成功", "ip", ip)
-		return c.JSON(fiber.Map{"ok": true, "token": token})
+		return loginErr
 	})
+	password.register(app, cfg, allowedNets)
 
 	app.Post("/auth/telegram", api.JoinLimiter(), smallJSONBody, func(c *fiber.Ctx) error {
 		if cfg.NoAuth {
@@ -519,7 +526,8 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	app.Put("/settings/global-instruction", authMiddleware, sth.PutGlobalInstruction)
 
 	app.Get("/config", authMiddleware, func(c *fiber.Ctx) error {
-		return c.JSON(fiber.Map{"shell_enabled": cfg.Shell.Enabled, "max_message_bytes": cfg.Server.MaxMessageBytes, "version": version.Version, "sha": version.Revision()})
+		web, _ := sessions.Validate(strings.TrimPrefix(c.Get("Authorization"), "Bearer "))
+		return c.JSON(fiber.Map{"password_change": !cfg.NoAuth && strings.HasPrefix(c.Get("Authorization"), "Bearer ") && web, "shell_enabled": cfg.Shell.Enabled, "max_message_bytes": cfg.Server.MaxMessageBytes, "version": version.Version, "sha": version.Revision()})
 	})
 
 	oh := api.NewOpenHandler(database)

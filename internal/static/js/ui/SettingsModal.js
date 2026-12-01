@@ -236,7 +236,7 @@ function generalPatch(general, patch, confirm) {
   return { put: true, next: { ...general, ...patch } };
 }
 
-function GeneralSection() {
+function GeneralSection({ passwordChange = false } = {}) {
   const [general, setGeneral] = useState(() => ({ ...GENERAL_DEFAULTS }));
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -341,6 +341,7 @@ function GeneralSection() {
         </fieldset>
         <button type="submit" disabled={loading || saving} className="rounded border border-ra-line-strong px-3 py-2 text-[15px]" style={{ marginTop: 8, minHeight: 44, minWidth: 44 }}>儲存佇列送出方式</button>
       </form>
+      {passwordChange && <PasswordSettings />}
       <GlobalInstructionSettings />
       <GeneralCheckbox
         title="開啟 VSCode"
@@ -756,7 +757,7 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
           </div>}
           {/* 日誌頁自己管捲動（清單內捲、頂部工具列固定），所以外層不捲 */}
           <div className={`app-scroll min-h-0 min-w-0 flex-1 overscroll-contain px-6 ${section === 'logs' ? 'overflow-hidden py-4' : 'overflow-y-auto py-6'} ${mobile ? '[&_button]:min-h-12 [&_input[type=text]]:min-h-12 [&_input[type=number]]:min-h-12 [&_select]:min-h-12' : ''}`}>
-            {section === 'general' && <GeneralSection />}
+            {section === 'general' && <GeneralSection passwordChange={buildInfo?.password_change === true} />}
             {section === 'appearance' && <AppearanceSection draft={draft} setDraft={setDraft} />}
             {section === 'shares' && <SharesSection onJumpToSession={onJumpToSession} />}
             {section === 'system' && <SystemStatsSection />}

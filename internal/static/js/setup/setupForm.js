@@ -2,10 +2,11 @@
 // 這個檔會以傳統 script 載入，也會被 Node vm 載入；要給測試用的只能是 function 宣告。
 
 function setupPasswordError(pw) {
-  var text = String(pw == null ? '' : pw).trim();
-  if (text === '') return '密碼不可為空';
-  if (text === 'change-me') return '密碼不可使用 change-me';
+  var text = String(pw == null ? '' : pw);
+  if (text.trim() === '') return '密碼不可為空';
+  if (text.trim() === 'change-me') return '密碼不可使用預設密碼';
   if (Array.from(text).length < 8) return '密碼至少需要 8 個字元';
+  if (new TextEncoder().encode(text).length > 72) return '密碼不可超過 72 個 UTF-8 位元組';
   return '';
 }
 

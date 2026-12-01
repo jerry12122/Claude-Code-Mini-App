@@ -571,6 +571,21 @@ const apiFetch = async (url, opts = {}) => {
   return res;
 };
 
+// 只有成功持久化才清登入；403 的錯目前密碼可留在表單重試。
+async function changeWebPassword(current, next) {
+  const res = await apiFetch('/auth/password', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ current_password: current, new_password: next }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    const error = new Error(data.error || '密碼未儲存，請稍後重試');
+    error.code = data.code;
+    throw error;
+  }
+  clearWebSession();
+}
+
 // WebSocket：同源 ws/wss；TMA 用 query initData；Web 用 query token（瀏覽器無法自訂 WS Header）
 const wsBaseURL = (path) => {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';

@@ -62,7 +62,7 @@ On first launch, leave `config.yaml` absent. The app opens a setup wizard; an ex
 The wizard guides you through:
 
 1. **Local CLI check:** see which agents are installed and their versions. Missing tools show official install links; you can still finish setup without one.
-2. **Sign-in and storage:** enter a password of at least 8 characters, or generate one and keep it somewhere safe. Blank passwords and `change-me` are rejected. Keep port `8080` and `./claude-miniapp.db` unless you need different values; the database directory must already exist and be writable. **Allow LAN devices to sign in** is off by default.
+2. **Sign-in and storage:** enter a password of at least 8 characters and at most 72 UTF-8 bytes, or generate one and keep it somewhere safe. Symbols, Unicode and leading/trailing spaces are preserved; overlong input is rejected, never truncated. Blank passwords and `change-me` are rejected. Keep port `8080` and `./claude-miniapp.db` unless you need different values; the database directory must already exist and be writable. **Allow LAN devices to sign in** is off by default.
 3. **Telegram Mini App:** off by default. Desktop and browser use need no Bot Token, domain, or tunnel. Turn it on only if needed, then supply your BotFather token and numeric Telegram user IDs. Telegram requires an externally reachable HTTPS URL; the wizard does not create a tunnel.
 4. **Review and save:** writes a minimal `config.yaml` in the app's working directory (`%LOCALAPPDATA%\ClaudeMiniApp\data` for installed desktop; beside the portable desktop executable). With the same port, it switches to password sign-in immediately. If you change the port, fully quit and restart, then open the new URL shown on screen.
 
@@ -76,16 +76,16 @@ ssh -N -L 8080:127.0.0.1:8080 user@your-server
 
 Keep SSH running and open the complete `http://127.0.0.1:8080/?setup=…` URL from the remote server's log in your local browser. Keep local port 8080 free; the Host check requires the forwarded port to match. A LAN URL or public tunnel cannot be used for first-run setup.
 
-**File permissions:** the configuration contains your password and any Bot Token in plaintext. Unix writes it with mode `0600`; Windows inherits its folder's permissions, so use a private writable folder. Saving requires a filesystem that supports hard links (for example NTFS); if writing fails on a removable drive, move the app to a supported writable drive and retry.
+**File permissions:** the configuration stores only a bcrypt `web.password_hash` for the web password. Any Bot Token remains a separate plaintext credential. Unix writes it with mode `0600`; Windows inherits its folder's permissions, so use a private writable folder. Saving requires a filesystem that supports hard links (for example NTFS); if writing fails on a removable drive, move the app to a supported writable drive and retry.
 
 ### Manual configuration (optional)
 
-Instead of the wizard, create `config.yaml` in the data directory for installed desktop, or the app directory for portable/server, with the following, replacing the example password. This enables local password sign-in without Telegram:
+Instead of the wizard, create `config.yaml` in the data directory for installed desktop, or the app directory for portable/server, with the following, replacing the placeholder with a bcrypt hash produced by a trusted local tool (or use the wizard to generate and store it). Do not put the plaintext password in shell arguments or command history. This enables local password sign-in without Telegram:
 
 ```yaml
 no_auth: false
 web:
-  password: "REPLACE_WITH_YOUR_OWN_LONG_PASSWORD"
+  password_hash: "REPLACE_WITH_BCRYPT_HASH"
   allowed_cidrs:
     - "127.0.0.0/8"
     - "::1/128"
@@ -95,11 +95,17 @@ db:
   path: "./claude-miniapp.db"
 ```
 
+On the next start, an existing string `web.password` is converted in place to bcrypt before the configuration is used. The app makes no plaintext backup; comments and unknown settings are retained where possible. Conflicting fields, invalid hashes, passwords over 72 UTF-8 bytes, credential aliases/merges, migration locks, symlinks, or replacement errors stop startup instead of disabling authentication or falling back to plaintext. Mini-App migrations are serialized; detected external edits abort the migration. Keep configuration edits separate from startup.
+
 The desktop window uses this same password. See the [configuration example](../config.example.yaml) for advanced options. The wizard never offers `no_auth`; leave authentication enabled for normal use.
+
+### Change the web password
+
+While signed in with the web password, open **Settings → General → Change web password**. Enter the current and new password; symbols, Unicode and spaces are preserved within the same 8-character/72-UTF-8-byte rules. Saving stores only bcrypt and signs out every password-based device, including its open WebSockets. Sign in again with the new password. Telegram, share and MCP credentials, history and drafts are kept. A wrong current password or failed save keeps the existing login and password.
 
 ## 4. Start and sign in
 
-**Windows desktop:** Open the installed app from the Start menu, or double-click the portable `claude-miniapp-desktop.exe`. Its window opens automatically. Complete the wizard on first launch; with an existing configuration, enter your `web.password`.
+**Windows desktop:** Open the installed app from the Start menu, or double-click the portable `claude-miniapp-desktop.exe`. Its window opens automatically. Complete the wizard on first launch; with an existing configuration, enter the original password, not its stored hash.
 
 **Windows server:** Open PowerShell in the extracted folder and run:
 

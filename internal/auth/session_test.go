@@ -5,6 +5,38 @@ import (
 	"time"
 )
 
+func TestDeleteAllRevokesOnlyThisStore(t *testing.T) {
+	web, telegram := NewStore(time.Hour), NewStore(time.Hour)
+	a, _ := web.Create(0)
+	b, _ := web.Create(1)
+	other, _ := telegram.Create(1)
+	_, as, _ := web.Lifetime(a)
+	_, bs, _ := web.Lifetime(b)
+	_, ts, _ := telegram.Lifetime(other)
+	web.DeleteAll()
+	web.DeleteAll()
+	for _, token := range []string{a, b} {
+		if valid, _ := web.Validate(token); valid {
+			t.Fatal("revoked token survived")
+		}
+	}
+	for _, signal := range []<-chan struct{}{as, bs} {
+		select {
+		case <-signal:
+		default:
+			t.Fatal("socket revocation not signalled")
+		}
+	}
+	select {
+	case <-ts:
+		t.Fatal("other store revoked")
+	default:
+	}
+	if valid, _ := telegram.Validate(other); !valid {
+		t.Fatal("other store token lost")
+	}
+}
+
 func TestValidate_ValidToken(t *testing.T) {
 	store := NewStore(time.Hour)
 	token, err := store.Create(0)

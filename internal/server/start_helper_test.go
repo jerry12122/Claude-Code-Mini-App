@@ -75,7 +75,7 @@ func startTestServer(t *testing.T, configYAML string) string {
 	if err := os.WriteFile("config.yaml", []byte(body), 0600); err != nil {
 		t.Fatal(err)
 	}
-	srv, err := Start(context.Background())
+	srv, err := isolatedPasswordStart(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

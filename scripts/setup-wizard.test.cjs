@@ -7,7 +7,7 @@ const { test } = require('node:test');
 
 const targetFile = path.join(__dirname, '../internal/static/js/setup/setupForm.js');
 const source = fs.readFileSync(targetFile, 'utf8');
-const context = vm.createContext({ console, crypto: webcrypto });
+const context = vm.createContext({ console, crypto: webcrypto, TextEncoder });
 vm.runInContext(source, context);
 
 const {
@@ -39,6 +39,17 @@ test('TestPasswordRules', () => {
   assert.notEqual(setupPasswordError('一二三四五六七'), '');
   assert.equal(setupPasswordError('一二三四五六七八'), '');
   assert.equal(setupPasswordError('  longpassword  '), '');
+});
+
+test('Password byte limits and spaces preserve JSON bytes', () => {
+  assert.equal(setupPasswordError(' 123456 '), '');
+  assert.equal(setupPasswordError('x'.repeat(72)), '');
+  assert.match(setupPasswordError('x'.repeat(73)), /72/);
+  assert.equal(setupPasswordError('界'.repeat(24)), '');
+  assert.match(setupPasswordError('界'.repeat(25)), /72/);
+  const password = '  abcdefgh\'"\\#:$`!?中文  ';
+  assert.equal(setupPasswordError(password), '');
+  assert.equal(JSON.parse(JSON.stringify(buildSetupPayload(validForm({ password })))).password, password);
 });
 
 test('TestGeneratedPasswordValid', () => {

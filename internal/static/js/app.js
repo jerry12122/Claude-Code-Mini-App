@@ -6,6 +6,7 @@ function PasswordView({ onSuccess }) {
 
   const submit = async () => {
     if (!pwd.trim()) return;
+    if (new TextEncoder().encode(pwd).length > 72) { setError('密碼不可超過 72 個 UTF-8 位元組'); return; }
     setLoading(true);
     setError('');
     try {
@@ -52,6 +53,9 @@ function PasswordView({ onSuccess }) {
         </div>
         <input
           type="password"
+          name="password"
+          aria-label="登入密碼"
+          autoComplete="current-password"
           value={pwd}
           onChange={e => setPwd(e.target.value)}
           onKeyDown={handleKey}
@@ -446,7 +450,7 @@ function App() {
   }, [tabGroups.groups]);
 
   useEffect(() => {
-    registerSessionExpiredHandler(() => { setAuthed(false); setChecking(false); });
+    registerSessionExpiredHandler(() => { setSettingsOpen(false); setAuthed(false); setChecking(false); });
     return () => registerSessionExpiredHandler(null);
   }, []);
 

@@ -37,6 +37,7 @@ function SetupWizard({ status }) {
   const [cliNote, setCliNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [outcome, setOutcome] = useState(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     const found = readSetupToken(location.search);
@@ -113,9 +114,11 @@ function SetupWizard({ status }) {
         {name === 'account' && (
           <div className="space-y-3">
             <label className="block text-sm text-gray-400">登入密碼
-              <input type="text" value={form.password} onChange={(e) => setField({ password: e.target.value })} className="mt-1 w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-sm text-gray-200" />
+              <input id="setup-password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={8} aria-describedby="setup-password-help setup-password-error" aria-invalid={!!form.password && !!errors.password} value={form.password} onChange={(e) => setField({ password: e.target.value })} className="mt-1 w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-sm text-gray-200" />
             </label>
-            {errors.password && <div className="text-red-400 text-xs">{errors.password}</div>}
+            <div id="setup-password-help" className="text-gray-400 text-xs">至少 8 個字元，最多 72 個 UTF-8 位元組；可用符號及空白。</div>
+            <div id="setup-password-error" className="text-red-400 text-xs" aria-live="polite">{errors.password || ''}</div>
+            <button type="button" aria-controls="setup-password" aria-pressed={showPassword} onClick={() => setShowPassword((prev) => !prev)} style={{ minHeight: 48, marginRight: 12 }} className="text-sm text-violet-400">{showPassword ? '隱藏密碼' : '顯示密碼'}</button>
             <button type="button" onClick={() => setForm(setupApplyGeneratedPassword(form))} className="text-sm text-violet-400">產生隨機密碼</button>
             <label className="block text-sm text-gray-400">連接埠
               <input type="number" value={form.port} onChange={(e) => setField({ port: e.target.value === '' ? '' : Number(e.target.value) })} className="mt-1 w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-sm text-gray-200" />

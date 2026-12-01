@@ -19,8 +19,8 @@ import (
 	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/config"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
-	"github.com/spf13/viper"
 )
 
 var roomEditRuns atomic.Int32
@@ -46,7 +46,11 @@ func newRoomEditHTTP(t *testing.T) *roomEditHTTP {
 	t.Setenv("MINIAPP_TEST_LOOPBACK", "1")
 	password := rand.Text()
 	base := startTestServer(t, "web:\n  password: "+password+"\n")
-	database, err := db.Open(viper.GetString("db.path"))
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	database, err := db.Open(cfg.DB.Path)
 	if err != nil {
 		t.Fatal(err)
 	}

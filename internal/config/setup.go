@@ -102,7 +102,7 @@ func checkDBDir(p string) *FieldError {
 }
 
 type setupWeb struct {
-	Password     string   `yaml:"password"`
+	PasswordHash string   `yaml:"password_hash"`
 	AllowedCIDRs []string `yaml:"allowed_cidrs"`
 }
 
@@ -116,11 +116,15 @@ type setupDB struct {
 
 // RenderConfig 只輸出精靈要寫的欄位。其餘設定沿用程式預設值，所以不出現在檔案裡。
 func RenderConfig(in SetupInput) ([]byte, error) {
+	hash, err := HashPassword(in.Password)
+	if err != nil {
+		return nil, err
+	}
 	cidrs := []string{"127.0.0.0/8", "::1/128"}
 	if in.AllowLAN {
 		cidrs = append(cidrs, "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 	}
-	web := setupWeb{Password: in.Password, AllowedCIDRs: cidrs}
+	web := setupWeb{PasswordHash: hash, AllowedCIDRs: cidrs}
 	if !in.MiniApp.Enabled {
 		body := struct {
 			Web    setupWeb    `yaml:"web"`

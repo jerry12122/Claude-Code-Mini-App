@@ -98,6 +98,16 @@ func (s *Store) Delete(token string) {
 	s.mu.Unlock()
 }
 
+// DeleteAll 撤銷此 store 的全部憑證，並通知既有 WebSocket；其他 store 不受影響。
+func (s *Store) DeleteAll() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for token, ent := range s.sessions {
+		close(ent.revoked)
+		delete(s.sessions, token)
+	}
+}
+
 // cleanup 每小時清除過期的 session。
 func (s *Store) cleanup() {
 	ticker := time.NewTicker(time.Hour)

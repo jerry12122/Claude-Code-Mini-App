@@ -1,16 +1,16 @@
 # 首次使用：docs/getting-started.zh-TW.md（English: docs/getting-started.md）
 # 沒有 config.yaml 時會開啟首次設定精靈，通常不需手動複製本檔。
 # bot_token 僅在使用 Telegram Mini App 時需要；只用桌面版／網頁可省略，
-# 但 web.password 必須至少 8 個字元且不可為 change-me。
+# 但必須設定 web.password_hash；建議由首次設定精靈產生。
 bot_token: "YOUR_BOT_TOKEN_HERE"
 
 whitelist_tg_ids:
   - 123456789  # Your Telegram user ID (get it from @userinfobot)
 
 web:
-  # 桌面版與網頁共用的登入密碼；開始使用前務必更換 change-me。
+  # 桌面版與網頁共用 bcrypt hash；這是無效佔位值，必須先更換。
   # 透過 POST /auth/login 傳入，非 query param。
-  password: "change-me"
+  password_hash: "REPLACE_WITH_BCRYPT_HASH"
 
   # 允許使用 web 密碼登入的 IP 範圍（內網 + 本機）
   # 只有可信代理送來的轉發標頭會影響 IP 判斷

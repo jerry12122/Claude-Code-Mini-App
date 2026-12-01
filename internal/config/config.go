@@ -1,9 +1,11 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
-	"strings"
+	"os"
+	"path/filepath"
 
 	"github.com/spf13/viper"
 )
@@ -12,22 +14,8 @@ import (
 // 檔案在但 YAML 壞掉或欄位非法不是這個錯誤，避免首次設定精靈把壞檔當成首次使用而覆寫。
 var ErrConfigMissing = errors.New("找不到 config.yaml")
 
-// PasswordValid 檢查網頁密碼能否單獨當登入方式。設定載入與設定精靈共用這一份規則。
-func PasswordValid(pw string) error {
-	pw = strings.TrimSpace(pw)
-	switch {
-	case pw == "":
-		return errors.New("web.password 為空")
-	case pw == "change-me":
-		return errors.New("web.password 仍是 change-me")
-	case len([]rune(pw)) < 8:
-		return errors.New("web.password 少於 8 個字元")
-	default:
-		return nil
-	}
-}
-
 type Config struct {
+	passwordFile   string
 	BotToken       string  `mapstructure:"bot_token"`
 	WhitelistTgIDs []int64 `mapstructure:"whitelist_tg_ids"`
 	Web            Web     `mapstructure:"web"`
@@ -65,7 +53,8 @@ type Shell struct {
 }
 
 type Web struct {
-	Password          string   `mapstructure:"password"`
+	Password          string   `mapstructure:"password" json:"-" yaml:"-"` // 僅辨識舊設定；Load 成功後必為空。
+	PasswordHash      string   `mapstructure:"password_hash" json:"-" yaml:"password_hash,omitempty"`
 	AllowedCIDRs      []string `mapstructure:"allowed_cidrs"`
 	TrustedProxies    []string `mapstructure:"trusted_proxies"`
 	SessionTTL        string   `mapstructure:"session_ttl"`
@@ -91,58 +80,87 @@ type TelegramClient struct {
 }
 
 func Load() (*Config, error) {
-	viper.SetConfigName("config")
-	viper.SetConfigType("yaml")
-	viper.AddConfigPath(".")
+	v := viper.New()
+	v.SetConfigName("config")
+	v.SetConfigType("yaml")
+	v.AddConfigPath(".")
 
 	// 預設值
-	viper.SetDefault("no_auth", false)
-	viper.SetDefault("server.port", 8080)
-	viper.SetDefault("server.max_message_bytes", 16<<20)
-	viper.SetDefault("db.path", "./claude-miniapp.db")
-	viper.SetDefault("web.session_ttl", "168h")
-	viper.SetDefault("web.trusted_proxies", []string{"127.0.0.1/32", "::1/128"})
-	viper.SetDefault("web.allowed_cidrs", []string{
+	v.SetDefault("no_auth", false)
+	v.SetDefault("server.port", 8080)
+	v.SetDefault("server.max_message_bytes", 16<<20)
+	v.SetDefault("db.path", "./claude-miniapp.db")
+	v.SetDefault("web.session_ttl", "168h")
+	v.SetDefault("web.trusted_proxies", []string{"127.0.0.1/32", "::1/128"})
+	v.SetDefault("web.allowed_cidrs", []string{
 		"127.0.0.0/8",
 		"10.0.0.0/8",
 		"172.16.0.0/12",
 		"192.168.0.0/16",
 	})
-	viper.SetDefault("shell.enabled", false)
-	viper.SetDefault("shell.timeout", "60s")
-	viper.SetDefault("shell.max_output_bytes", 524288)
-	viper.SetDefault("notify.on_error", true)
-	viper.SetDefault("notify.on_cancel", false)
-	viper.SetDefault("notify.on_shell_error", true)
-	viper.SetDefault("notify.error_preview_len", 800)
-	viper.SetDefault("notify.include_prompt", true)
-	viper.SetDefault("notify.prompt_preview_len", 120)
-	viper.SetDefault("mcp_max_hops", 5)
-	viper.SetDefault("quota_guard_percent", 90)
-	viper.SetDefault("telegram_client.enabled", false)
-	viper.SetDefault("telegram_client.session_file", "./telegram.session")
+	v.SetDefault("shell.enabled", false)
+	v.SetDefault("shell.timeout", "60s")
+	v.SetDefault("shell.max_output_bytes", 524288)
+	v.SetDefault("notify.on_error", true)
+	v.SetDefault("notify.on_cancel", false)
+	v.SetDefault("notify.on_shell_error", true)
+	v.SetDefault("notify.error_preview_len", 800)
+	v.SetDefault("notify.include_prompt", true)
+	v.SetDefault("notify.prompt_preview_len", 120)
+	v.SetDefault("mcp_max_hops", 5)
+	v.SetDefault("quota_guard_percent", 90)
+	v.SetDefault("telegram_client.enabled", false)
+	v.SetDefault("telegram_client.session_file", "./telegram.session")
 
-	if err := viper.ReadInConfig(); err != nil {
+	if err := v.ReadInConfig(); err != nil {
 		var missing viper.ConfigFileNotFoundError
 		if errors.As(err, &missing) {
 			return nil, fmt.Errorf("%w: %w", ErrConfigMissing, err)
 		}
-		return nil, fmt.Errorf("讀取 config.yaml 失敗: %w", err)
+		return nil, errors.New("讀取 config.yaml 失敗；請檢查設定格式與存取權限")
 	}
 
+	raw, err := os.ReadFile(v.ConfigFileUsed())
+	if err != nil {
+		return nil, errors.New("無法讀取設定檔")
+	}
+	body, legacy, err := preparePasswordConfig(raw)
+	if err != nil {
+		return nil, err
+	}
+	if err := v.ReadConfig(bytes.NewReader(body)); err != nil {
+		return nil, errors.New("解析設定失敗")
+	}
 	var cfg Config
-	if err := viper.Unmarshal(&cfg); err != nil {
-		return nil, fmt.Errorf("解析設定失敗: %w", err)
+	if err := v.Unmarshal(&cfg); err != nil {
+		return nil, errors.New("解析設定失敗")
+	}
+	if cfg.Web.Password != "" || (cfg.Web.PasswordHash != "" && !passwordHashValid(cfg.Web.PasswordHash)) {
+		return nil, errors.New("web 密碼設定無效；請只設定有效的 web.password_hash")
 	}
 
 	if cfg.BotToken == "" && !cfg.NoAuth {
-		if err := PasswordValid(cfg.Web.Password); err != nil {
-			return nil, fmt.Errorf("需要 bot_token 或 web.password: %w", err)
+		if cfg.Web.PasswordHash == "" {
+			return nil, errors.New("需要 bot_token 或 web.password_hash")
+		}
+		if legacy != nil {
+			if err := PasswordValid(*legacy); err != nil {
+				return nil, fmt.Errorf("需要 bot_token 或 web.password_hash: %w", err)
+			}
 		}
 	}
 
 	if cfg.Server.MaxMessageBytes < 1 || cfg.Server.MaxMessageBytes > 256<<20 {
 		return nil, errors.New("server.max_message_bytes 須介於 1 到 268435456")
+	}
+	if legacy != nil {
+		if err := migratePasswordFile(v.ConfigFileUsed(), raw, body, replacePasswordFile); err != nil {
+			return nil, err
+		}
+	}
+	cfg.passwordFile, err = filepath.Abs(v.ConfigFileUsed())
+	if err != nil {
+		return nil, errors.New("無法定位密碼設定檔")
 	}
 	return &cfg, nil
 }
