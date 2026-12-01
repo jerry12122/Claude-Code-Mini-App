@@ -209,6 +209,7 @@ func NewHandler(database *db.DB, botToken string, shellCfg ShellOpts, quotaSvc *
 		// 訪客身分由 authMiddleware 寫入 Locals；擁有者沒有這些值。訪客一律沒有 tg_id，不觸發 Telegram 通知。
 		h.shareID, _ = h.c.Locals("share_id").(int64)
 		h.isGuest = h.shareID != 0
+		h.quietPresence = !h.isGuest && h.c.Query("sync_messages") == "0"
 		h.guestNick, _ = h.c.Locals("share_nickname").(string)
 		guestRole, _ := h.c.Locals("share_role").(string)
 		guestMode, _ := h.c.Locals("share_mode").(string)
@@ -261,34 +262,38 @@ func NewHandler(database *db.DB, botToken string, shellCfg ShellOpts, quotaSvc *
 		defer unsub()
 
 		// 在線名單登記；訪客另有 kick（結束分享）與到期 timer。
-		entry := &connEntry{sessionID: h.sessionID, shareID: h.shareID, nickname: h.guestNick}
-		// kick 可能由到期 timer 或 KickShare 從別的 goroutine 呼叫；handler 返回後 fiber 會回收 conn，
-		// 所以以 kickMu + finished 保證 kick 不會在 handler 結束後碰到已回收的連線。
-		var kickMu sync.Mutex
-		finished := false
-		entry.kick = func(reason string) {
-			kickMu.Lock()
-			defer kickMu.Unlock()
-			if finished {
-				return
+		// 背景 owner（sync_messages=0）不登記在線名單，也不廣播 join/leave。
+		var entry *connEntry
+		if !h.quietPresence {
+			entry = &connEntry{sessionID: h.sessionID, shareID: h.shareID, nickname: h.guestNick}
+			// kick 可能由到期 timer 或 KickShare 從別的 goroutine 呼叫；handler 返回後 fiber 會回收 conn，
+			// 所以以 kickMu + finished 保證 kick 不會在 handler 結束後碰到已回收的連線。
+			var kickMu sync.Mutex
+			finished := false
+			entry.kick = func(reason string) {
+				kickMu.Lock()
+				defer kickMu.Unlock()
+				if finished {
+					return
+				}
+				h.send(serverMsg{Type: "share_ended", Content: reason})
 			}
-			h.send(serverMsg{Type: "share_ended", Content: reason})
+			defer func() {
+				kickMu.Lock()
+				finished = true
+				kickMu.Unlock()
+			}()
+			removePresence := presenceAdd(entry)
+			if h.isGuest {
+				slog.Info(fmt.Sprintf("[ws] 訪客 %q 連線 share=%d role=%s", h.guestNick, h.shareID, guestRole))
+				expiry := time.AfterFunc(time.Until(guestExpires), func() { entry.kick(shareEndExpired) })
+				defer expiry.Stop()
+			}
+			defer func() {
+				removePresence()
+				announcePresence(h.sessionID, "leave", entry.displayName(), h.isGuest)
+			}()
 		}
-		defer func() {
-			kickMu.Lock()
-			finished = true
-			kickMu.Unlock()
-		}()
-		removePresence := presenceAdd(entry)
-		if h.isGuest {
-			slog.Info(fmt.Sprintf("[ws] 訪客 %q 連線 share=%d role=%s", h.guestNick, h.shareID, guestRole))
-			expiry := time.AfterFunc(time.Until(guestExpires), func() { entry.kick(shareEndExpired) })
-			defer expiry.Stop()
-		}
-		defer func() {
-			removePresence()
-			announcePresence(h.sessionID, "leave", entry.displayName(), h.isGuest)
-		}()
 
 		if !h.sendInitialSync(entry) {
 			return

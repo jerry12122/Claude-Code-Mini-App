@@ -33,6 +33,7 @@ type wsConn struct {
 	mcpAgent        bool
 	shareID         int64
 	isGuest         bool
+	quietPresence   bool
 	guestNick       string
 	author          string
 	readOnly        bool
