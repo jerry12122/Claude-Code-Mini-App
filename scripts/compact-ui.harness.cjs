@@ -66,6 +66,13 @@ function consumeFrames(socket, url) {
       try { msg = JSON.parse(payload.toString()); } catch (_) { continue; }
       frames.push({ url, msg });
       if (msg.type !== 'compact') continue;
+      if (url.includes('agy-demo')) {
+        wsSend(socket, JSON.stringify({ type: 'status', value: 'COMPACTING' }));
+        wsSend(socket, JSON.stringify({ type: 'compact', value: 'running', content: '正在壓縮上下文' }));
+        wsSend(socket, JSON.stringify({ type: 'compact', value: 'done', content: '已壓縮上下文' }));
+        wsSend(socket, JSON.stringify({ type: 'status', value: 'IDLE' }));
+        continue;
+      }
       if (failNext) {
         wsSend(socket, JSON.stringify({ type: 'compact', value: 'failed', content: '沒有收到壓縮確認' }));
         continue;
@@ -222,6 +229,16 @@ function pressEnter(ta, composing){
     await waitFor(()=>toasts.some(t=>t.message==='此 runner 尚未驗證，不能壓縮'),'cursor toast');
     root.render(null);
     await new Promise(r=>setTimeout(r,40));
+    composerDrafts.set('agy-demo',{text:'',attachments:[{id:'draft-agy-file',name:'agy-keep.png',status:'ready',attachmentId:'att-2'}],mentions:[],filesRestored:true});
+    root.render(React.createElement(ChatView,{session:{id:'agy-demo',name:'Antigravity',agent_type:'antigravity',agent_session_id:'agy-provider-session',permission_mode:'acceptEdits',input_mode:'agent',work_dir:'repo'},onBack(){}}));
+    await waitFor(()=>document.body.textContent.includes('Antigravity')&&document.body.textContent.includes('agy-keep.png')&&document.querySelector('[data-chat-input]')&&!document.querySelector('[data-chat-input]').disabled,'agy ready');
+    setText('/');
+    await waitFor(()=>option('/compact')&&!option('/compact').textContent.includes('尚未驗證'),'agy slash menu');
+    option('/compact').click();
+    await waitFor(()=>toasts.some(t=>t.message==='已壓縮上下文'),'agy compact toast');
+    const agyText=document.getElementById('host').textContent;
+    root.render(null);
+    await new Promise(r=>setTimeout(r,40));
     root.render(React.createElement(ChatView,{session:{id:'guest-demo',name:'分享',agent_type:'claude',agent_session_id:'provider-session',permission_mode:'acceptEdits',input_mode:'agent',work_dir:'repo'},guest:{role:'editor',mode:'live',nickname:'編輯',expires_at:Date.now()+3600000},onBack(){}}));
     await waitFor(()=>document.body.textContent.includes('編輯')&&document.querySelector('[data-chat-input]')&&!document.querySelector('[data-chat-input]').disabled,'guest ready');
     setText('/compact');
@@ -236,6 +253,7 @@ function pressEnter(ta, composing){
       imeCount:afterIME.filter(f=>f.msg&&f.msg.type==='compact').length,
       cursorReason,
       claudeKept:{history:claudeText.includes('keep-history'),file:claudeText.includes('keep.png'),summary:claudeText.includes('summary')},
+      agyKept:{file:agyText.includes('agy-keep.png'),summary:agyText.includes('summary')},
       laterCompact:all.filter(f=>f.msg&&f.msg.type==='compact').map(f=>({url:f.url.split('?')[0],type:f.msg.type})),
     };
   }catch(err){
@@ -308,12 +326,14 @@ function launch() {
       assert.equal(data.claudeKept.history, true, 'history missing');
       assert.equal(data.claudeKept.file, true, 'attachment draft missing');
       assert.equal(data.claudeKept.summary, false, 'summary visible');
+      assert.equal(data.agyKept.file, true, 'agy attachment draft missing');
+      assert.equal(data.agyKept.summary, false, 'agy summary visible');
       assert.ok(data.toasts.some((t) => t.message === '已壓縮上下文' && !t.error));
       assert.ok(data.toasts.some((t) => t.message === '沒有收到壓縮確認' && t.error));
       assert.ok(String(data.cursorReason).includes('尚未驗證'));
       assert.ok(data.toasts.some((t) => t.message === '此 runner 尚未驗證，不能壓縮'));
       assert.ok(data.toasts.some((t) => t.message === '分享連線不能壓縮'));
-      assert.ok(data.laterCompact.every((f) => f.url === '/sessions/demo/ws'), JSON.stringify(data.laterCompact));
+      assert.ok(data.laterCompact.every((f) => f.url === '/sessions/demo/ws' || f.url === '/sessions/agy-demo/ws'), JSON.stringify(data.laterCompact));
       console.log('UI_EXIT:0');
       finish(0);
     } catch (err) {

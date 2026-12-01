@@ -68,7 +68,11 @@ func (h *wsConn) compactRejectReason() string {
 	if err != nil || len(rooms) > 0 {
 		return "聊天室不能壓縮"
 	}
-	if s.AgentType != agent.TypeClaude {
+	typ := s.AgentType
+	if typ == agent.TypeGemini {
+		typ = agent.TypeAntigravity
+	}
+	if typ != agent.TypeClaude && typ != agent.TypeAntigravity {
 		return "此 runner 尚未驗證，不能壓縮"
 	}
 	if s.InputMode == "shell" || strings.TrimSpace(s.ShellPending) != "" || shellTaskActive(h.sessionID) || peekShellPending(h.sessionID) != nil {
@@ -110,7 +114,7 @@ func (h *wsConn) runCompact(ctx context.Context, cancel context.CancelFunc, done
 		h.finishCompactLocked(done, taskID, success, terminal)
 	}()
 	fail := func(content string) { terminal = content }
-	runner, err := agent.NewRunner(agent.TypeClaude)
+	runner, err := agent.NewRunner(s.AgentType)
 	if err != nil {
 		fail("壓縮行程失敗")
 		return

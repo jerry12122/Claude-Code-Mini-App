@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/antigravity"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 )
 
@@ -112,8 +113,10 @@ func (s *compactScript) prompts() []string {
 func useCompactScript(t *testing.T, script *compactScript) {
 	t.Helper()
 	agent.Register(agent.TypeClaude, func() agent.Runner { return script })
+	agent.Register(agent.TypeAntigravity, func() agent.Runner { return script })
 	t.Cleanup(func() {
 		agent.Register(agent.TypeClaude, func() agent.Runner { return fakeClaude{} })
+		agent.Register(agent.TypeAntigravity, func() agent.Runner { return &antigravity.Runner{} })
 	})
 }
 
@@ -258,8 +261,22 @@ func TestCompactGuards(t *testing.T) {
 		expectCompactReject(t, wsURL, s.ID, "沒有可續接的會話")
 	})
 	t.Run("unsupported", func(t *testing.T) {
-		s := seedCompactSession(t, database, agent.TypeCursor, "agent", true)
-		expectCompactReject(t, wsURL, s.ID, "此 runner 尚未驗證，不能壓縮")
+		for _, runnerType := range []string{agent.TypeCursor, agent.TypeCodex, agent.TypeKiroACP} {
+			s := seedCompactSession(t, database, runnerType, "agent", true)
+			expectCompactReject(t, wsURL, s.ID, "此 runner 尚未驗證，不能壓縮")
+		}
+	})
+	t.Run("allowed runners pass reject reason", func(t *testing.T) {
+		for _, runnerType := range []string{agent.TypeClaude, agent.TypeAntigravity, agent.TypeGemini} {
+			s := seedCompactSession(t, database, runnerType, "agent", true)
+			client := dialClient(t, wsURL(s.ID))
+			client.await(t, "sync", isType("sync"))
+			client.send(t, map[string]any{"type": "compact"})
+			done := client.await(t, "compact done", compactValue("done"))
+			if done["content"] != "已壓縮上下文" {
+				t.Fatalf("runner %s compact failed: %v", runnerType, done)
+			}
+		}
 	})
 	t.Run("shell", func(t *testing.T) {
 		s := seedCompactSession(t, database, agent.TypeClaude, "shell", true)

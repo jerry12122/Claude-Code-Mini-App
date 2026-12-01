@@ -40,14 +40,15 @@ const SLASH_COMMANDS = [
   },
   {
     command: '/compact',
-    description: '壓縮目前 Claude 上下文',
+    description: '壓縮目前上下文',
   },
 ];
 
 function compactRejectCopy(agentType, inputMode, isGuest, providerSessionID) {
   if (isGuest) return '分享連線不能壓縮';
   if (inputMode === 'shell') return 'Shell 模式不能壓縮';
-  if (agentType !== 'claude') return '此 runner 尚未驗證，不能壓縮';
+  const t = String(agentType || 'claude').toLowerCase();
+  if (t !== 'claude' && t !== 'antigravity' && t !== 'gemini') return '此 runner 尚未驗證，不能壓縮';
   if (!providerSessionID) return '沒有可續接的會話';
   return '';
 }

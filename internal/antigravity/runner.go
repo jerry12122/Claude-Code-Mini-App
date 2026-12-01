@@ -122,6 +122,9 @@ type dispatchState struct {
 	sawResult       bool
 	sessionID       string
 	accumulatedText string
+	compact         bool
+	expectSession   string
+	boundarySession string
 }
 
 func (r *Runner) execAndParseNDJSON(ctx context.Context, opts agent.RunOptions, args []string, cb agent.EventCallback) error {
@@ -150,7 +153,9 @@ func (r *Runner) execAndParseNDJSON(ctx context.Context, opts agent.RunOptions, 
 	scanner.Buffer(make([]byte, 1024*1024), 2*1024*1024)
 
 	st := dispatchState{
-		sessionID: opts.SessionID,
+		sessionID:     opts.SessionID,
+		compact:       strings.TrimSpace(opts.Prompt) == "/compact",
+		expectSession: strings.TrimSpace(opts.SessionID),
 	}
 
 	for scanner.Scan() {
@@ -168,7 +173,7 @@ func (r *Runner) execAndParseNDJSON(ctx context.Context, opts agent.RunOptions, 
 
 	waitErr := cmd.Wait()
 	stderr := stderrBuf.String()
-	if waitErr != nil && ctx.Err() == nil && !st.sawResult {
+	if waitErr != nil && ctx.Err() == nil && (!st.sawResult || st.compact) {
 		cb(agent.Event{
 			Type:      agent.EventError,
 			Err:       &runnerError{stderr: stderr, waitErr: waitErr},
@@ -208,119 +213,161 @@ func (r *Runner) dispatch(e *StreamTopEvent, cb agent.EventCallback, st *dispatc
 			cb(agent.Event{Type: agent.EventSessionInit, SessionID: e.ConversationID})
 		}
 	case "step_update":
-		if e.StepUpdate == nil {
-			return
-		}
-		su := e.StepUpdate
-		if su.ConversationID != "" && st.sessionID == "" {
-			st.sessionID = su.ConversationID
-		}
-
-		switch su.StepType {
-		case "agent_response":
-			if su.TextDelta != "" {
-				if !st.streamStartSent {
-					st.streamStartSent = true
-					cb(agent.Event{Type: agent.EventStreamStart})
-				}
-				st.accumulatedText += su.TextDelta
-				cb(agent.Event{Type: agent.EventDelta, Text: su.TextDelta})
-			}
-		case "tool":
-			toolName := su.ToolName
-			if toolName == "" && su.ToolInfo != nil {
-				toolName = su.ToolInfo.Name
-			}
-
-			if su.State == "ACTIVE" {
-				var params json.RawMessage
-				if su.ToolInfo != nil {
-					params = su.ToolInfo.Parameters
-				}
-				cb(agent.Event{
-					Type: agent.EventActivity,
-					Text: "執行工具：" + agent.ToolActivity(toolName, params),
-				})
-				cb(agent.Event{
-					Type: agent.EventToolStarted,
-					Tool: &agent.ToolCall{
-						CallID:    fmt.Sprintf("step-%d", su.StepIndex),
-						Name:      toolName,
-						Arguments: params,
-					},
-				})
-			} else if su.State == "DONE" || su.State == "ERROR" {
-				var output string
-				var errMsg string
-				if su.ToolInfo != nil {
-					output = su.ToolInfo.OutputText()
-					if su.ToolInfo.Error != nil {
-						errMsg = su.ToolInfo.Error.Message
-					}
-				}
-				label := "工具已完成：" + agent.ToolActivity(toolName, nil)
-				if su.State == "ERROR" {
-					label = "工具失敗：" + agent.ToolActivity(toolName, nil)
-					if errMsg != "" {
-						label += "：" + errMsg
-					}
-				}
-				cb(agent.Event{Type: agent.EventActivity, Text: label})
-				cb(agent.Event{
-					Type: agent.EventToolCompleted,
-					Tool: &agent.ToolCall{
-						CallID:     fmt.Sprintf("step-%d", su.StepIndex),
-						Name:       toolName,
-						Output:     output,
-						OK:         su.State == "DONE",
-						ErrMessage: errMsg,
-					},
-				})
-			}
-		}
+		r.dispatchStepUpdate(e, cb, st)
 	case "result":
-		st.sawResult = true
-		res := e.Result
-		if res == nil {
-			cb(agent.Event{Type: agent.EventDone, SessionID: st.sessionID})
+		r.dispatchResult(e, cb, st)
+	}
+}
+
+func (r *Runner) dispatchStepUpdate(e *StreamTopEvent, cb agent.EventCallback, st *dispatchState) {
+	if e.StepUpdate == nil {
+		return
+	}
+	su := e.StepUpdate
+	if su.ConversationID != "" && st.sessionID == "" {
+		st.sessionID = su.ConversationID
+	}
+
+	if st.compact && su.StepType == "checkpoint" && su.State == "DONE" {
+		convID := strings.TrimSpace(su.ConversationID)
+		if convID == "" {
+			convID = strings.TrimSpace(e.ConversationID)
+		}
+		if convID == "" {
 			return
 		}
+		st.boundarySession = convID
+		cb(agent.Event{Type: agent.EventCompactBoundary, SessionID: convID})
+		return
+	}
 
-		if res.ConversationID != "" {
-			st.sessionID = res.ConversationID
+	switch su.StepType {
+	case "agent_response":
+		if st.compact {
+			return
+		}
+		if su.TextDelta != "" {
+			if !st.streamStartSent {
+				st.streamStartSent = true
+				cb(agent.Event{Type: agent.EventStreamStart})
+			}
+			st.accumulatedText += su.TextDelta
+			cb(agent.Event{Type: agent.EventDelta, Text: su.TextDelta})
+		}
+	case "tool":
+		toolName := su.ToolName
+		if toolName == "" && su.ToolInfo != nil {
+			toolName = su.ToolInfo.Name
 		}
 
-		if res.Status == "ERROR" {
-			errMsg := res.Error
-			if errMsg == "" {
-				errMsg = "antigravity execution failed"
+		if su.State == "ACTIVE" {
+			var params json.RawMessage
+			if su.ToolInfo != nil {
+				params = su.ToolInfo.Parameters
 			}
 			cb(agent.Event{
-				Type:      agent.EventError,
-				SessionID: st.sessionID,
-				Err:       errors.New(errMsg),
+				Type: agent.EventActivity,
+				Text: "執行工具：" + agent.ToolActivity(toolName, params),
 			})
-			return
-		}
-
-		if len(res.DeniedActions) > 0 {
-			var actions []string
-			for _, a := range res.DeniedActions {
-				actions = append(actions, a.DisplayName)
+			cb(agent.Event{
+				Type: agent.EventToolStarted,
+				Tool: &agent.ToolCall{
+					CallID:    fmt.Sprintf("step-%d", su.StepIndex),
+					Name:      toolName,
+					Arguments: params,
+				},
+			})
+		} else if su.State == "DONE" || su.State == "ERROR" {
+			var output string
+			var errMsg string
+			if su.ToolInfo != nil {
+				output = su.ToolInfo.OutputText()
+				if su.ToolInfo.Error != nil {
+					errMsg = su.ToolInfo.Error.Message
+				}
 			}
-			slog.Info(fmt.Sprintf("[antigravity] 部分操作受權限限制已略過: %s", strings.Join(actions, ", ")))
+			label := "工具已完成：" + agent.ToolActivity(toolName, nil)
+			if su.State == "ERROR" {
+				label = "工具失敗：" + agent.ToolActivity(toolName, nil)
+				if errMsg != "" {
+					label += "：" + errMsg
+				}
+			}
+			cb(agent.Event{Type: agent.EventActivity, Text: label})
+			cb(agent.Event{
+				Type: agent.EventToolCompleted,
+				Tool: &agent.ToolCall{
+					CallID:     fmt.Sprintf("step-%d", su.StepIndex),
+					Name:       toolName,
+					Output:     output,
+					OK:         su.State == "DONE",
+					ErrMessage: errMsg,
+				},
+			})
 		}
+	}
+}
 
-		resultText := res.Response
+func (r *Runner) dispatchResult(e *StreamTopEvent, cb agent.EventCallback, st *dispatchState) {
+	st.sawResult = true
+	res := e.Result
+	if res == nil {
+		cb(agent.Event{Type: agent.EventDone, SessionID: st.sessionID})
+		return
+	}
+
+	resConvID := strings.TrimSpace(res.ConversationID)
+	if resConvID == "" {
+		resConvID = strings.TrimSpace(e.ConversationID)
+	}
+	if resConvID != "" {
+		st.sessionID = resConvID
+	}
+
+	if res.Status == "ERROR" {
+		errMsg := res.Error
+		if errMsg == "" {
+			errMsg = "antigravity execution failed"
+		}
+		cb(agent.Event{
+			Type:      agent.EventError,
+			SessionID: st.sessionID,
+			Err:       errors.New(errMsg),
+		})
+		return
+	}
+
+	if len(res.DeniedActions) > 0 {
+		var actions []string
+		for _, a := range res.DeniedActions {
+			actions = append(actions, a.DisplayName)
+		}
+		slog.Info(fmt.Sprintf("[antigravity] 部分操作受權限限制已略過: %s", strings.Join(actions, ", ")))
+	}
+
+	native := st.compact && st.expectSession != "" &&
+		st.boundarySession != "" && st.boundarySession == st.expectSession &&
+		resConvID != "" && resConvID == st.expectSession &&
+		res.Status == "SUCCESS"
+
+	doneSessionID := resConvID
+	if doneSessionID == "" && !st.compact {
+		doneSessionID = st.sessionID
+	}
+
+	resultText := ""
+	if !st.compact {
+		resultText = res.Response
 		if resultText == "" {
 			resultText = st.accumulatedText
 		}
-		cb(agent.Event{
-			Type:       agent.EventDone,
-			SessionID:  st.sessionID,
-			ResultText: resultText,
-		})
 	}
+	cb(agent.Event{
+		Type:          agent.EventDone,
+		SessionID:     doneSessionID,
+		ResultText:    resultText,
+		CompactNative: native,
+	})
 }
 
 // mapPermissionArgs 完整映射 4 種 permission_mode 至 agy 旗標。
