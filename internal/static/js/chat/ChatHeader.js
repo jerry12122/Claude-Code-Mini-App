@@ -132,6 +132,7 @@ function ChatSessionHeader({
   onClosePane = null,
 }) {
   const isGuest = !!guest;
+  const floatingTG = !isGuest && isTMA && ['ios', 'android'].includes(tgApp.platform);
   const git = useGitStatus(!isGuest && session.git_branch ? session.id : null, state);
   const gitBadge = isGuest ? <GitBranchBadge branch={session.git_branch} compact />
     : session.git_branch ? <GitControls key={session.id} session={session} state={state} git={git} /> : null;
@@ -153,21 +154,21 @@ function ChatSessionHeader({
   // tailwind-keep: gap-x-4 gap-y-2 min-w-[7rem] gap-y-1 px-7 lg:block
   return (
     <div
-      className="ra-chat-header shrink-0 border-b border-ra-line-soft bg-ra-bg"
+      className={`ra-chat-header shrink-0 border-b border-ra-line-soft bg-ra-bg${floatingTG ? ' ra-tg-floating-header' : ''}`}
       style={{ paddingTop: 'calc(var(--tg-content-safe-top, 0px) + env(safe-area-inset-top, 0px))' }}
     >
       {/* 手機預設單列；會話資訊與次要操作按需展開。 */}
       <div className="ra-chat-header-mobile lg:hidden flex items-start gap-1 px-3 pt-2 pb-1">
         {showBack && !isGuest && (
           <button type="button" onClick={onBack} aria-label="回到會話列表"
-            className="shrink-0 flex h-11 w-11 items-center justify-center rounded-lg text-ra-t3 hover:text-ra-t1 focus-visible:ring-2 focus-visible:ring-violet-400">
+            className="ra-chat-back shrink-0 flex h-11 w-11 items-center justify-center rounded-lg text-ra-t3 hover:text-ra-t1 focus-visible:ring-2 focus-visible:ring-violet-400">
             ←
           </button>
         )}
         <details key={session.id} className="ra-mobile-session-details min-w-0 flex-1">
-          <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400" title="會話資訊與操作">
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ra-t1">{session.name || '未命名'}</span>
-            <SessionStateChip state={state} className="shrink-0" />
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400" title="會話資訊與操作" aria-label={floatingTG ? `會話資訊與操作：${session.name || '未命名'}` : undefined}>
+            <span className="ra-mobile-header-name min-w-0 flex-1 truncate text-sm font-semibold text-ra-t1" title={session.name || '未命名'}>{session.name || '未命名'}</span>
+            <SessionStateChip state={state} className="ra-mobile-header-state shrink-0" />
             {isGuest && <GuestRoleChip guest={guest} />}
             <svg className="ra-mobile-header-chevron shrink-0 text-ra-t4" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="m6 9 6 6 6-6" />

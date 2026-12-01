@@ -777,6 +777,50 @@
     html[data-theme="light"] .ra-agent-glyph {
       filter: brightness(0.55) saturate(1.6);
     }
+    /* TG 行動端只在安全內容區浮動；不占用原生 Close/More，也不要求 fullscreen。 */
+    @media (max-width: 639px), (max-width: 1023px) and (max-height: 500px) and (pointer: coarse) {
+      [data-chat-pane]:has(> .ra-tg-floating-header) {
+        position: relative;
+        --ra-tg-chrome-top: calc(max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + max(var(--tg-content-safe-area-inset-top, 0px), var(--tg-content-safe-top, 0px)));
+        --ra-tg-chrome-clearance: calc(var(--ra-tg-chrome-top) + 64px);
+      }
+      body .ra-chat-header.ra-tg-floating-header {
+        position: absolute; inset: 0 0 auto; z-index: 20;
+        padding: var(--ra-tg-chrome-top) 0 0 !important;
+        background: transparent !important; border: 0; pointer-events: none;
+      }
+      .ra-tg-floating-header .ra-chat-header-mobile {
+        display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px;
+        align-items: center; gap: 8px; padding: 8px max(12px, calc(max(env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px)) + var(--tg-content-safe-area-inset-right, 0px))) 8px max(12px, calc(max(env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px)) + var(--tg-content-safe-area-inset-left, 0px)));
+      }
+      .ra-tg-floating-header .ra-chat-back,
+      .ra-tg-floating-header .ra-mobile-session-details { pointer-events: auto; }
+      .ra-tg-floating-header .ra-chat-back {
+        width: 44px; height: 44px; border-radius: 50%;
+        color: oklch(var(--ra-t1)); background: oklch(var(--ra-card) / .78);
+        border: 1px solid oklch(var(--ra-line) / .55);
+        backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      }
+      .ra-tg-floating-header .ra-mobile-session-details { grid-column: 2; min-width: 0; }
+      .ra-tg-floating-header summary { gap: 6px; padding: 0; min-height: 44px; }
+      .ra-tg-floating-header .ra-mobile-header-state { order: -1; min-height: 30px; border-radius: 999px; }
+      .ra-tg-floating-header .ra-mobile-header-name {
+        padding: 9px 12px; border-radius: 999px;
+        background: oklch(var(--ra-card) / .78); border: 1px solid oklch(var(--ra-line) / .55);
+        backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      }
+      .ra-tg-floating-header .ra-mobile-header-chevron { width: 12px; }
+      .ra-tg-floating-header .ra-mobile-session-details > div {
+        position: absolute; inset-inline: 12px; top: calc(var(--ra-tg-chrome-top) + 60px);
+        padding: 16px; max-height: calc(100dvh - var(--ra-tg-chrome-top) - 80px); overflow: auto;
+        border: 1px solid oklch(var(--ra-line) / .6); border-radius: 18px;
+        background: oklch(var(--ra-bg) / .94); box-shadow: 0 12px 32px #0005;
+        backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      }
+      [data-chat-pane]:has(> .ra-tg-floating-header) > .relative > .app-scroll {
+        padding-top: var(--ra-tg-chrome-clearance); scroll-padding-top: var(--ra-tg-chrome-clearance);
+      }
+    }
   </style>
   <style>
     @media (pointer: coarse) {
