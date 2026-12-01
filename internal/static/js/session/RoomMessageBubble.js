@@ -93,6 +93,7 @@ const RoomMessageBubble = React.memo(function RoomMessageBubble({ m, expanded, o
     );
   }
   const assistant = meta.side === 'assistant';
+  const fallback = assistant && !meta.pending && !meta.body && !m.attachments?.length && !meta.interrupted && !m.queued && !m.local;
   // 版型對齊一般聊天：自己的訊息是右側氣泡，助理是左側「頭像＋名稱列＋無邊框正文」，時間放在氣泡下方。
   const shell = meta.mine
     ? 'bubble-user text-white px-4 py-3 text-sm w-fit max-w-full min-w-0'
@@ -141,8 +142,8 @@ const RoomMessageBubble = React.memo(function RoomMessageBubble({ m, expanded, o
               : <p className="mt-1 text-xs text-ra-t4">這段文字來自訊息原文，沒有經過驗證的來源紀錄。</p>}
           </details> : null}
           {m.attachments?.length ? <div className={m.text ? 'mt-2' : ''}><MessageAttachments items={m.attachments} onPreview={onPreview} /></div> : null}
-          {meta.pending && !html ? <div className="flex gap-1 py-1" aria-label="串流中"><span className="dot" /><span className="dot" /><span className="dot" /></div> : null}
-          {meta.pending && html ? <span className="streaming-tail select-none" aria-hidden="true">...</span> : null}
+          {meta.pending ? <span className="streaming-tail select-none" aria-hidden="true">...</span> : null}
+          {fallback ? <div className="flex gap-1 py-1" aria-label="載入中"><span className="dot" /><span className="dot" /><span className="dot" /></div> : null}
           {(m.local || m.queued) ? <div className="mt-1 flex items-center gap-2">
             <p className={'text-[11px] ' + (m.delivery === 'failed' ? 'text-red-300' : meta.mine ? 'text-white/70' : 'text-ra-t3')} role="status">{m.delivery === 'failed' ? '傳送失敗' : m.delivery === 'sending' ? '傳送中' : '已排隊'}</p>
             {canEdit ? <button type="button" aria-label="編輯排隊訊息" title="編輯排隊訊息" onClick={() => editApi.onBegin(m)} style={{ minWidth: 24, minHeight: 24 }} className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white hover:bg-white/10">
