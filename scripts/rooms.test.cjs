@@ -624,16 +624,16 @@ function queueUiChecks() {
   vm.runInContext(src.slice(start, end), ctx);
   const out = vm.runInContext('roomQueueManualOutcome', ctx);
   const outcome = (...args) => plain(out(...args));
-  assert.deepEqual(outcome(0, 2, true), { notice: '', clearError: false, pending: 0, refreshing: false });
-  assert.deepEqual(outcome(3, 3, true), { notice: '已重新同步', clearError: true, pending: 0, refreshing: false });
-  assert.deepEqual(outcome(3, 4, true), { notice: '已重新同步', clearError: true, pending: 0, refreshing: false });
-  assert.deepEqual(outcome(3, 3, false), { notice: '', clearError: false, pending: 3, refreshing: false });
+  assert.deepEqual(outcome(0, 2, true), { synced: false, clearError: false, pending: 0, refreshing: false });
+  assert.deepEqual(outcome(3, 3, true), { synced: true, clearError: true, pending: 0, refreshing: false });
+  assert.deepEqual(outcome(3, 4, true), { synced: true, clearError: true, pending: 0, refreshing: false });
+  assert.deepEqual(outcome(3, 3, false), { synced: false, clearError: false, pending: 3, refreshing: false });
   assert.equal(out(5, 4, true).refreshing, true);
   assert.equal(out(5, 4, false).clearError, false);
   const view = read('session/RoomView.js');
   const controls = read('session/RoomControls.js');
-  assert.ok(view.includes('queueState.notice'), '成功同步要清掉舊批次錯誤');
-  assert.ok(controls.includes('重新同步中') && controls.includes('正在重新同步佇列'), '按鈕要有等待與狀態文字');
+  assert.ok(view.includes('queueState.syncSeq') && view.includes("showToast('已重新同步')"), '成功同步要清掉舊批次錯誤並改用 toast');
+  assert.ok(controls.includes('重新同步中') && controls.includes('正在重新同步佇列') && !controls.includes('notice'), '按鈕要有等待與狀態文字且佇列面板不留成功提示');
   assert.ok(!src.includes('batchReady: true'), '不得猜批次能力為 true');
 }
 
