@@ -52,6 +52,10 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		h.broadcast(serverMsg{Type: "error", Content: err.Error()})
 		return
 	}
+	if isCodexQuestionsMode(s) {
+		h.broadcast(serverMsg{Type: "error", Code: "unsupported", Content: errCodexQuestionsUnsupported.Error()})
+		return
+	}
 	runnerPrompt := prompt
 	firstInstruction := false
 	if g := s.GlobalInstruction; userMsgID > 0 && g.Text != "" {
@@ -666,6 +670,13 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 func (h *wsConn) startInput(input clientMsg, queued *db.QueuedMessage) error {
 	if queued != nil && queued.BatchID != "" {
 		return h.startQueuedBatch(queued)
+	}
+	s, err := h.database.GetSession(h.sessionID)
+	if err != nil {
+		return err
+	}
+	if isCodexQuestionsMode(s) {
+		return errCodexQuestionsUnsupported
 	}
 	prompt, err := attachmentPrompt(h.database, h.sessionID, input.Data, input.AttachmentIDs)
 	if err != nil {

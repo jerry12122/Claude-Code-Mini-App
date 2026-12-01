@@ -282,12 +282,17 @@ func (h *ShareHandler) guestSessionInfo(sessionID string) (fiber.Map, error) {
 	if err != nil {
 		return nil, err
 	}
+	codexMode := s.CodexMode
+	if codexMode == "" {
+		codexMode = db.CodexModeExec
+	}
 	return fiber.Map{
 		"id":              s.ID,
 		"name":            s.Name,
 		"agent_type":      s.AgentType,
 		"permission_mode": s.PermissionMode,
 		"input_mode":      s.InputMode,
+		"codex_mode":      codexMode,
 		"model":           s.Model,
 		"effort":          s.Effort,
 	}, nil

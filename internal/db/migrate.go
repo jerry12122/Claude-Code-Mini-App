@@ -25,6 +25,11 @@ var migrations = []migration{
 	{name: "room_job_records", upTx: migrateRoomJobRecords},
 	{name: "session_categories", upTx: migrateSessionCategories},
 	{name: "manual_unread", upTx: migrateManualUnread},
+	{name: "codex_mode", upTx: migrateCodexMode},
+}
+
+func migrateCodexMode(tx *sql.Tx) error {
+	return addSessionColumn(tx, "codex_mode", "TEXT NOT NULL DEFAULT 'exec'")
 }
 
 // runMigrations 把資料庫從目前的 user_version 升到 len(list)。

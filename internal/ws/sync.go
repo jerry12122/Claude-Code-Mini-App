@@ -15,6 +15,7 @@ type SyncPayload struct {
 	UIState         string
 	Messages        json.RawMessage
 	InputMode       string
+	CodexMode       string
 	ShellType       string
 	ShellPendingCmd *shellPendingInfo
 	// Telegram：sync 不帶歷史；TelegramScope 為目前已驗證的 account/peer（未驗證時為 nil）。
@@ -107,10 +108,18 @@ func buildSyncPayload(database *db.DB, sessionID string, limits ...int) (SyncPay
 	if im == "" {
 		im = "agent"
 	}
+	cm := ""
+	if sess.AgentType == agent.TypeCodex {
+		cm = sess.CodexMode
+		if cm == "" {
+			cm = db.CodexModeExec
+		}
+	}
 	return SyncPayload{
 		UIState:         uiState,
 		Messages:        raw,
 		InputMode:       im,
+		CodexMode:       cm,
 		ShellType:       shellTypeString(),
 		ShellPendingCmd: peekShellPending(sess.ID),
 		TelegramScope:   scope,

@@ -39,6 +39,7 @@ func (h *wsConn) sendInitialSync(entry *connEntry) bool {
 		Messages:       syncData.Messages,
 		HistoryHasMore: syncData.HistoryHasMore,
 		InputMode:      syncData.InputMode,
+		CodexMode:      syncData.CodexMode,
 		ShellType:      syncData.ShellType,
 		ShellPending:   syncData.ShellPendingCmd,
 	}

@@ -3,10 +3,25 @@ package db
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
 )
+
+const (
+	CodexModeExec      = "exec"
+	CodexModeQuestions = "questions"
+)
+
+var (
+	ErrInvalidCodexMode     = errors.New("無效的 Codex 模式，只支援 exec 或 questions")
+	ErrCodexModeUnsupported = errors.New("只有 Codex 會話支援設定 codex_mode")
+)
+
+func ValidCodexMode(mode string) bool {
+	return mode == CodexModeExec || mode == CodexModeQuestions
+}
 
 // Session-level status for sidebar badges and background tasks.
 const (
@@ -37,6 +52,8 @@ type Session struct {
 	CliExtraArgs []string `json:"cli_extra_args"`
 	// InputMode：agent（AI 對話）或 shell（本機指令）。
 	InputMode string `json:"input_mode"`
+	// CodexMode：Codex 會話執行模式（exec 或 questions）；其餘會話預設為 exec。
+	CodexMode string `json:"codex_mode"`
 	// ShellPending 為待確認的 shell 指令 JSON（見 docs/shell-allowlist-schema.md）；空字串表示無。
 	ShellPending string `json:"shell_pending,omitempty"`
 	// ActiveModel 為此 session 最後已知的 model 顯示名稱。
@@ -82,36 +99,58 @@ func (db *DB) CreateSessionWithInstruction(name, description, workDir, permissio
 }
 
 func (db *DB) CreateSessionWithInstructions(name, description, workDir, permissionMode, agentType string, cliExtraArgs []string, inputMode, disguiseAgent, instruction string, global GlobalInstruction) (*Session, error) {
+	return db.CreateSessionRecord(Session{
+		Name: name, Description: description, WorkDir: workDir, PermissionMode: permissionMode,
+		AgentType: agentType, CliExtraArgs: cliExtraArgs, InputMode: inputMode, DisguiseAgent: disguiseAgent,
+		SystemInstruction: instruction, GlobalInstruction: global,
+	})
+}
+
+func (db *DB) CreateSessionRecord(s Session) (*Session, error) {
 	id := uuid.New().String()
-	workDir = strings.TrimSpace(workDir)
+	workDir := strings.TrimSpace(s.WorkDir)
+	permissionMode := s.PermissionMode
 	if permissionMode == "" {
 		permissionMode = "default"
 	}
+	agentType := s.AgentType
 	if agentType == "" {
 		agentType = "claude"
 	}
+	inputMode := s.InputMode
 	if inputMode == "" {
 		inputMode = "agent"
 	}
 	if inputMode != "agent" && inputMode != "shell" {
 		inputMode = "agent"
 	}
+	codexMode := s.CodexMode
+	if codexMode == "" {
+		codexMode = CodexModeExec
+	} else {
+		if agentType != "codex" {
+			return nil, ErrCodexModeUnsupported
+		}
+		if !ValidCodexMode(codexMode) {
+			return nil, ErrInvalidCodexMode
+		}
+	}
 	if err := db.AddWorkDir(workDir); err != nil {
 		return nil, err
 	}
 	extraJSON := "[]"
-	if len(cliExtraArgs) > 0 {
-		b, err := json.Marshal(cliExtraArgs)
+	if len(s.CliExtraArgs) > 0 {
+		b, err := json.Marshal(s.CliExtraArgs)
 		if err != nil {
 			return nil, err
 		}
 		extraJSON = string(b)
 	}
-	disguise := strings.TrimSpace(disguiseAgent)
+	disguise := strings.TrimSpace(s.DisguiseAgent)
 	_, err := db.Exec(
-		`INSERT INTO sessions (id, name, description, work_dir, permission_mode, agent_type, cli_extra_args, input_mode, disguise_agent, system_instruction, global_instruction_text, global_instruction_mode, last_read_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
-		id, name, description, workDir, permissionMode, agentType, extraJSON, inputMode, disguise, strings.TrimSpace(instruction), global.Text, global.Mode,
+		`INSERT INTO sessions (id, name, description, work_dir, permission_mode, agent_type, cli_extra_args, input_mode, codex_mode, disguise_agent, system_instruction, global_instruction_text, global_instruction_mode, last_read_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+		id, s.Name, s.Description, workDir, permissionMode, agentType, extraJSON, inputMode, codexMode, disguise, strings.TrimSpace(s.SystemInstruction), s.GlobalInstruction.Text, s.GlobalInstruction.Mode,
 	)
 	if err != nil {
 		return nil, err
@@ -121,7 +160,7 @@ func (db *DB) CreateSessionWithInstructions(name, description, workDir, permissi
 
 func (db *DB) GetSession(id string) (*Session, error) {
 	row := db.QueryRow(
-		`SELECT s.id, s.agent_type, s.agent_session_id, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
+		`SELECT s.id, s.agent_type, s.agent_session_id, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
 		       s.global_instruction_text, s.global_instruction_mode, s.category_id, s.manual_unread, s.manual_unread_revision,
 		       COALESCE((SELECT json_group_array(m.id ORDER BY m.id) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram'), '[]'),
 		       (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram') AS unread_count
@@ -132,7 +171,7 @@ func (db *DB) GetSession(id string) (*Session, error) {
 
 func (db *DB) ListSessions() ([]*Session, error) {
 	rows, err := db.Query(
-		`SELECT s.id, s.agent_type, s.agent_session_id, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
+		`SELECT s.id, s.agent_type, s.agent_session_id, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
 		       s.global_instruction_text, s.global_instruction_mode, s.category_id, s.manual_unread, s.manual_unread_revision,
 		       COALESCE((SELECT json_group_array(m.id ORDER BY m.id) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram'), '[]'),
 		       (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram') AS unread_count
@@ -355,6 +394,29 @@ func (db *DB) UpdateSessionInputMode(id, mode string) error {
 	return err
 }
 
+// UpdateCodexMode 更新 Codex 會話的互動模式（exec 或 questions），不改變 thread 與其他設定。
+func (db *DB) UpdateCodexMode(id, mode string) error {
+	if !ValidCodexMode(mode) {
+		return ErrInvalidCodexMode
+	}
+	res, err := db.Exec(`UPDATE sessions SET codex_mode = ? WHERE id = ? AND agent_type = 'codex'`, mode, id)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		var agentType string
+		if err := db.QueryRow(`SELECT agent_type FROM sessions WHERE id = ?`, id).Scan(&agentType); err != nil {
+			return err
+		}
+		return ErrCodexModeUnsupported
+	}
+	return nil
+}
+
 type scanner interface {
 	Scan(...any) error
 }
@@ -367,7 +429,7 @@ func scanSession(s scanner) (*Session, error) {
 	var unreadIDs sql.NullString
 	err := s.Scan(
 		&sess.ID, &sess.AgentType, &sess.AgentSessionID, &sess.Name, &sess.Description,
-		&sess.WorkDir, &sess.PermissionMode, &allowedTools, &sess.PendingDenials, &sess.LastActive, &sess.Status, &extraJSON, &sess.InputMode, &sess.ShellPending,
+		&sess.WorkDir, &sess.PermissionMode, &allowedTools, &sess.PendingDenials, &sess.LastActive, &sess.Status, &extraJSON, &sess.InputMode, &sess.CodexMode, &sess.ShellPending,
 		&sess.ActiveModel, &sess.ActiveModelSource, &sess.ActiveModelAt, &sess.Model, &sess.Effort, &sess.LastReadAt, &sess.DisguiseAgent, &sess.LastErrorText, &sess.LastErrorAt, &sess.Pinned, &sess.SystemInstruction,
 		&sess.GlobalInstruction.Text, &sess.GlobalInstruction.Mode, &categoryID, &sess.ManualUnread, &sess.ManualUnreadRevision, &unreadIDs, &sess.UnreadCount,
 	)
@@ -393,6 +455,9 @@ func scanSession(s scanner) (*Session, error) {
 	}
 	if sess.InputMode == "" {
 		sess.InputMode = "agent"
+	}
+	if sess.CodexMode == "" {
+		sess.CodexMode = CodexModeExec
 	}
 	if categoryID.Valid {
 		id := categoryID.String

@@ -136,6 +136,7 @@ type serverMsg struct {
 	RetryTools   bool               `json:"retry_tools,omitempty"` // 舊 Claude 重跑：本輪放行整個工具，而非單次操作
 	Messages     json.RawMessage    `json:"messages,omitempty"`
 	InputMode    string             `json:"input_mode,omitempty"`
+	CodexMode    string             `json:"codex_mode,omitempty"`
 	ShellType    string             `json:"shell_type,omitempty"`
 	WorkDir      string             `json:"work_dir,omitempty"`
 	Command      string             `json:"command,omitempty"`
