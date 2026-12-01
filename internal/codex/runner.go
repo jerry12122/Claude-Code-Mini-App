@@ -30,7 +30,22 @@ type Runner struct{}
 
 func (r *Runner) Name() string { return agent.TypeCodex }
 
+// SetDefaultCollaborationMode 透過短命 codex app-server 將既定執行緒切回 Default 模式（不啟動新回合）。
+func (r *Runner) SetDefaultCollaborationMode(ctx context.Context, opts agent.RunOptions) error {
+	return runSetDefaultCollaborationMode(ctx, opts)
+}
+
 func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
+	switch mode := optionExtraArg(opts.ExtraArgs, agent.ArgCodexMode); mode {
+	case "", "exec":
+		// 既有 codex exec 行為完全保留，不變更任何旗標或事件流。
+	case "questions":
+		return r.runQuestionsAppServer(ctx, opts, cb)
+	default:
+		err := fmt.Errorf("codex: unsupported codex_mode %q", mode)
+		cb(agent.Event{Type: agent.EventError, Err: err})
+		return err
+	}
 	start := time.Now()
 	codexBin, err := ResolveBin()
 	if err != nil {
