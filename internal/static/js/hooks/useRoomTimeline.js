@@ -22,33 +22,58 @@ function roomQueueHintForScope(snapshot, scope) {
 // pendingToken 是使用者按下重新同步的世代。較舊的回應不覆蓋；失敗留下 token，讓隨後成功的那次清掉舊錯誤。
 function roomQueueManualOutcome(pendingToken, mine, ok) {
   const pending = pendingToken || 0;
-  if (!pending || mine < pending) return { notice: '', clearError: false, pending, refreshing: pending > mine };
-  if (!ok) return { notice: '', clearError: false, pending, refreshing: false };
-  return { notice: '已重新同步', clearError: true, pending: 0, refreshing: false };
+  if (!pending || mine < pending) return { synced: false, clearError: false, pending, refreshing: pending > mine };
+  if (!ok) return { synced: false, clearError: false, pending, refreshing: false };
+  return { synced: true, clearError: true, pending: 0, refreshing: false };
 }
 
-function useRoomQueue(roomId, pmId) {
+function useRoomQueue(roomId, pmId, { onManualSynced } = {}) {
   const scope = roomId + ':' + pmId;
   const current = useRef(scope); current.current = scope;
   const generation = useRef(0);
   const requestRef = useRef(null);
   const handoffNotified = useRef('');
   const manualPending = useRef(0);
-  const [snapshot, setSnapshot] = useState({ scope, rows: [], error: '', ready: false, refreshing: false, notice: '' });
+  const manualNotify = useRef(0);
+  const mountedRef = useRef(false);
+  const onManualSyncedRef = useRef(onManualSynced);
+  onManualSyncedRef.current = onManualSynced;
+  const [snapshot, setSnapshot] = useState({ scope, rows: [], error: '', ready: false, refreshing: false, syncSeq: 0 });
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const refresh = useCallback(async (manual) => {
     if (!pmId) return;
     const mine = ++generation.current;
     manual = manual === true;
-    if (manual) manualPending.current = mine;
+    if (manual) {
+      manualPending.current = mine;
+      manualNotify.current = mine;
+    }
     requestRef.current?.abort();
     const controller = new AbortController(); requestRef.current = controller;
-    if (manual) setSnapshot((s) => ({ ...s, scope, refreshing: true, notice: '' }));
+    if (manual) setSnapshot((s) => ({ ...s, scope, refreshing: true }));
     const apply = (ok, rows, hint, message) => {
-      if (controller.signal.aborted || current.current !== scope || mine !== generation.current) return null;
+      if (!mountedRef.current || controller.signal.aborted || current.current !== scope || mine !== generation.current) return null;
       const outcome = roomQueueManualOutcome(manualPending.current, mine, ok);
       manualPending.current = outcome.pending;
-      if (ok) setSnapshot((s) => ({ scope, rows, error: '', ready: true, batchReady: hint, refreshing: outcome.refreshing, notice: outcome.notice || (s.scope === scope ? s.notice : '') || '' }));
-      else setSnapshot((s) => ({ scope, rows: s.scope === scope ? s.rows : [], error: message, ready: false, batchReady: null, refreshing: outcome.refreshing, notice: '' }));
+      const shouldToast = outcome.synced && manualNotify.current > 0 && mine >= manualNotify.current;
+      if (outcome.synced || (!ok && manualNotify.current > 0 && mine >= manualNotify.current)) {
+        manualNotify.current = 0;
+      }
+      if (ok) {
+        setSnapshot((s) => ({
+          scope, rows, error: '', ready: true, batchReady: hint, refreshing: outcome.refreshing,
+          syncSeq: (s.scope === scope ? (s.syncSeq || 0) : 0) + (outcome.clearError ? 1 : 0),
+        }));
+      } else {
+        setSnapshot((s) => ({
+          scope, rows: s.scope === scope ? s.rows : [], error: message, ready: false, batchReady: null, refreshing: outcome.refreshing,
+          syncSeq: s.scope === scope ? (s.syncSeq || 0) : 0,
+        }));
+      }
+      if (shouldToast) onManualSyncedRef.current?.();
       return outcome;
     };
     try {
@@ -76,13 +101,14 @@ function useRoomQueue(roomId, pmId) {
   }, [roomId, pmId, scope]);
   useEffect(() => {
     manualPending.current = 0;
+    manualNotify.current = 0;
     refresh();
     const stop = startRoomPoller({ tick: refresh });
     window.addEventListener(ROOMS_CHANGED_EVENT, refresh);
     return () => { ++generation.current; requestRef.current?.abort(); stop(); window.removeEventListener(ROOMS_CHANGED_EVENT, refresh); };
   }, [refresh]);
-  const shown = snapshot.scope === scope ? snapshot : { rows: [], error: '', ready: false, refreshing: false, notice: '' };
-  return { rows: shown.rows, error: shown.error, ready: shown.ready === true, refreshing: !!shown.refreshing, notice: shown.notice || '', batchReady: roomQueueHintForScope(snapshot, scope), refresh };
+  const shown = snapshot.scope === scope ? snapshot : { rows: [], error: '', ready: false, refreshing: false, syncSeq: 0 };
+  return { rows: shown.rows, error: shown.error, ready: shown.ready === true, refreshing: !!shown.refreshing, syncSeq: shown.syncSeq || 0, batchReady: roomQueueHintForScope(snapshot, scope), refresh };
 }
 
 async function roomApiError(res, fallback) {

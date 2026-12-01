@@ -325,7 +325,8 @@ def main():
                     ]
                     gate.mode = "ok"
                 held[0]["go"].set()
-                expect(panel.get_by_text("已重新同步")).to_be_visible()
+                expect(page.locator("body > [popover][role=status]", has_text="已重新同步")).to_have_count(1)
+                expect(panel.get_by_text("已重新同步")).to_have_count(0)
                 expect(panel.get_by_text("已更新")).to_be_visible()
                 expect(panel.get_by_text("舊批次錯誤")).to_have_count(0)
                 page.screenshot(path=str(out / "resync-success.png"))
@@ -336,6 +337,7 @@ def main():
                 ok, failed = gate.wait_held(mark, 1)
                 assert ok, "失敗請求沒有進伺服器"
                 expect(panel.get_by_role("alert")).to_contain_text("同步失敗")
+                expect(page.locator("body > [popover][role=status]", has_text="已重新同步")).to_have_count(0)
                 expect(panel.get_by_text("已重新同步")).to_have_count(0)
                 with gate.cv:
                     gate.mode = "hold"
