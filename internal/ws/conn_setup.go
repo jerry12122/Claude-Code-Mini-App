@@ -62,7 +62,9 @@ func (h *wsConn) sendInitialSync(entry *connEntry) bool {
 	}
 	syncMsg.Lingering = syncData.UIState == StateIdle && taskIsActive(h.sessionID)
 	h.send(syncMsg.withTaskTiming(h.sessionID))
-	announcePresence(h.sessionID, "join", entry.displayName(), h.isGuest)
+	if !h.quietPresence && entry != nil {
+		announcePresence(h.sessionID, "join", entry.displayName(), h.isGuest)
+	}
 
 	// 進入會話時若 quota cache 已過期，背景補打一次並推播更新（cache 未過期則 RefreshAfterRun 內部直接跳過）。
 	if h.quotaSvc != nil && agent.IsEnabled(h.agentType) {
