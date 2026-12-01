@@ -27,7 +27,9 @@ func (f *CodexFetcher) Fetch(ctx context.Context) (Snapshot, error) {
 		err = errors.Join(ctx.Err(), err)
 	}
 	var rpcErr *codexQuotaRPCError
-	if ctx.Err() == nil && errors.As(err, &rpcErr) && rpcErr.method == "account/rateLimits/read" && strings.EqualFold(strings.TrimSpace(rpcErr.message), "chatgpt authentication required") {
+	if ctx.Err() == nil && errors.As(err, &rpcErr) && rpcErr.method == "account/rateLimits/read" &&
+		(strings.EqualFold(strings.TrimSpace(rpcErr.message), "chatgpt authentication required") ||
+			strings.EqualFold(strings.TrimSpace(rpcErr.message), "chatgpt authentication required to read rate limits")) {
 		var fallbackErr error
 		if info, fallbackErr = cockpitCodexQuota(ctx, cockpitDir()); fallbackErr == nil && ctx.Err() == nil {
 			return Snapshot{Provider: agent.TypeCodex, DisplayText: "歷史估計（非即時） · " + FormatDisplay(agent.TypeCodex, info), Windows: windowsFromInfo(info), Stale: true}, nil

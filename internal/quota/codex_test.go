@@ -1,6 +1,7 @@
 package quota
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -38,6 +39,14 @@ func fakeCodexOnPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	resolved, err := exec.LookPath("codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolvedBytes, err := os.ReadFile(resolved)
+	if err != nil || filepath.Clean(resolved) != filepath.Join(dir, name) || !bytes.Equal(resolvedBytes, data) {
+		t.Fatal("fake Codex CLI path or byte identity mismatch")
+	}
 }
 
 func TestCodexQuotaRPC(t *testing.T) {
@@ -103,6 +112,12 @@ func TestCodexQuotaProcess(t *testing.T) {
 		_ = dec.Decode(&extra)
 		os.Exit(0)
 	}
+	if mode == "auth-initialize-long" {
+		_ = enc.Encode(map[string]any{"id": id, "error": map[string]any{"code": -32600, "message": "chatgpt authentication required to read rate limits"}})
+		var extra any
+		_ = dec.Decode(&extra)
+		os.Exit(0)
+	}
 	if mode == "timeout" {
 		time.Sleep(time.Minute)
 		os.Exit(1)
@@ -119,8 +134,12 @@ func TestCodexQuotaProcess(t *testing.T) {
 		_ = enc.Encode(map[string]any{"id": id, "error": map[string]any{"code": -32000, "message": "sign in required"}})
 	case "auth-error":
 		_ = enc.Encode(map[string]any{"id": id, "error": map[string]any{"code": -32000, "message": "chatgpt authentication required"}})
+	case "auth-error-long":
+		_ = enc.Encode(map[string]any{"id": id, "error": map[string]any{"code": -32600, "message": "chatgpt authentication required to read rate limits"}})
 	case "auth-unrelated":
 		_ = enc.Encode(map[string]any{"id": id, "error": map[string]any{"code": -32000, "message": "network failed, not chatgpt authentication required"}})
+	case "auth-unrelated-long":
+		_ = enc.Encode(map[string]any{"id": id, "error": map[string]any{"code": -32600, "message": "network failed, not chatgpt authentication required to read rate limits"}})
 	case "missing-result":
 		_ = enc.Encode(map[string]any{"id": id, "result": nil})
 	case "server-request":

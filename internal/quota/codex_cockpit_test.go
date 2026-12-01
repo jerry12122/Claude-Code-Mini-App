@@ -40,7 +40,10 @@ func TestCodexFetcherCockpitFallback(t *testing.T) {
 		missing, stale bool
 	}{
 		{"success", true, false}, {"auth-error", false, true}, {"auth-error", true, false},
-		{"rpc-error", false, false}, {"auth-unrelated", false, false}, {"auth-initialize", false, false}, {"timeout", false, false}, {"cancelled", false, false},
+		{"auth-error-long", false, true}, {"auth-error-long", true, false},
+		{"rpc-error", false, false}, {"auth-unrelated", false, false}, {"auth-unrelated-long", false, false},
+		{"auth-initialize", false, false}, {"auth-initialize-long", false, false},
+		{"timeout", false, false}, {"cancelled", false, false},
 	} {
 		t.Run(tc.mode+map[bool]string{true: "/missing", false: "/history"}[tc.missing], func(t *testing.T) {
 			dir := t.TempDir()
@@ -97,14 +100,84 @@ func TestCodexFetcherCockpitFallback(t *testing.T) {
 			if tc.mode == "cancelled" && !errors.Is(err, context.Canceled) {
 				t.Fatal(err)
 			}
-			if tc.mode == "auth-error" {
+			if tc.mode == "auth-error" || tc.mode == "auth-error-long" {
 				var rpc *codexQuotaRPCError
 				if !errors.As(err, &rpc) || !strings.Contains(err.Error(), "chatgpt authentication required") || !strings.Contains(err.Error(), "cockpit fallback") {
 					t.Fatalf("fallback 失敗遺失原 RPC：%v", err)
 				}
 			}
-			if tc.mode != "auth-error" && strings.Contains(err.Error(), "cockpit fallback") {
+			if tc.mode != "auth-error" && tc.mode != "auth-error-long" && strings.Contains(err.Error(), "cockpit fallback") {
 				t.Fatalf("非指定 auth 錯誤被 fallback 掩蓋：%v", err)
+			}
+		})
+	}
+}
+
+func TestCodexCockpitServiceChain(t *testing.T) {
+	fakeCodexOnPath(t)
+	for _, tc := range []struct {
+		name, mode string
+		history    bool
+		warm       bool
+	}{
+		{"long_cold_success", "auth-error-long", true, false},
+		{"short_cold_success", "auth-error", true, false},
+		{"long_warm_success", "auth-error-long", true, true},
+		{"long_missing_history_warm_preserved", "auth-error-long", false, true},
+		{"long_missing_history_cold_rejected", "auth-error-long", false, false},
+		{"wrong_method_control", "auth-initialize-long", true, false},
+		{"network_negative_control", "auth-unrelated-long", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tc.history {
+				cockpitHistoryFixture(t, dir, cockpitSchema+`INSERT INTO quota_samples VALUES('synthetic208','unused',1,100,72,96);`)
+			}
+			t.Setenv("CMA_COCKPIT_DIR", dir)
+			t.Setenv("QUOTA_TEST_CODEX_PROCESS", tc.mode)
+			service := NewService()
+			const previous = "歷史估計（非即時） · 5h 40% · Week 20%"
+			if tc.warm {
+				service.Store("codex", Snapshot{Provider: "codex", DisplayText: previous, Stale: true})
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			snap, fetchErr := service.RefreshManual(ctx, "codex")
+			after := service.Get("codex").ToPayload()
+			all := service.GetAll()["codex"].ToPayload()
+
+			const wantLiteral = "歷史估計（非即時） · 5h 28% · Week 4%"
+			if tc.history && (tc.mode == "auth-error" || tc.mode == "auth-error-long") {
+				if fetchErr != nil || snap.DisplayText != wantLiteral || !snap.Stale || !snap.UpdatedAt.IsZero() || snap.ToPayload().UpdatedAt != "" || len(snap.Windows) != 2 {
+					t.Fatalf("EXPECTED_HISTORY: got=%q stale=%v windows=%d error=%v", snap.DisplayText, snap.Stale, len(snap.Windows), fetchErr)
+				}
+				checkWindows(t, snap.Windows, []wantWindow{{"session", 28}, {"weekly", 4}})
+				for _, w := range snap.Windows {
+					if w.ResetsAt != "" {
+						t.Fatal("歷史估計不可包含 reset 時間")
+					}
+				}
+				if after.DisplayText != wantLiteral || all.DisplayText != wantLiteral || !after.Stale || after.UpdatedAt != "" {
+					t.Fatalf("cache/payload 遺失歷史資料：%+v", after)
+				}
+				return
+			}
+
+			// 負向或缺失歷史檢查
+			if fetchErr == nil {
+				t.Fatalf("預期應報錯但成功：%+v", snap)
+			}
+			if tc.warm {
+				if snap.DisplayText != previous || after.DisplayText != previous || snap.Error == "" || !snap.Stale || snap.ToPayload().UpdatedAt != "" {
+					t.Fatalf("warm cache 應保留：%+v", snap)
+				}
+			} else {
+				if snap.DisplayText != "—" || len(snap.Windows) != 0 || after.DisplayText != "—" {
+					t.Fatalf("無效情境誤入 fallback：%+v", snap)
+				}
+			}
+			if (tc.mode == "auth-initialize-long" || tc.mode == "auth-unrelated-long") && strings.Contains(fetchErr.Error(), "cockpit fallback") {
+				t.Fatalf("非指定 auth 錯誤被 fallback 掩蓋：%v", fetchErr)
 			}
 		})
 	}
