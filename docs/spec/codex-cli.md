@@ -330,5 +330,12 @@ Codex 內建 `codex mcp` 管理 MCP server，也能用 `codex mcp-server` 把 Co
 
 如果只用一句話定義 Codex provider：
 
-**Codex 應被視為「支援 session resume、typed item event stream、native structured output、可配置 sandbox/approval 的 CLI/app-server agent provider」**。 
+**Codex 應被視為「支援 session resume、typed item event stream、native structured output、可配置 sandbox/approval 的 CLI/app-server agent provider」**。
+
+## Questions 模式短命 `app-server` 控制（2026-12-01 / Task 2.2）
+
+- 一般聊天（`ArgCodexMode` 為空或 `"exec"`）維持既有 `codex exec --json` 參數、認證檢查與事件流，不做任何 fallback 重送。
+- 當 `opts.ExtraArgs[agent.ArgCodexMode] == "questions"`：每次執行啟動單輪短命 `codex app-server`，完成 `initialize`（`capabilities.experimentalApi: true`）→ `initialized` → `thread/start`（僅建線程時帶 `developerInstructions`，固定 `approvalPolicy: "never"`、`sandbox: "read-only"`）或 `thread/resume`（校驗回傳 `thread.id`、`cwd`、`model`、`approvalPolicy`、`sandbox`）→ `turn/start`（`collaborationMode: {"mode": "plan", "settings": {"model", "reasoning_effort", "developer_instructions": null}}`）。
+- 僅在收到相符 `(threadId, turnId)` 且 `status == "completed"` 的 `turn/completed`，並確認關閉 stdin 後子進程正常結束，才發出單一 `EventDone`；在尚無 Task 3.1 問題回呼前，遇 `item/tool/requestUserInput` 或未授權 server request 一律保留原 JSON-RPC `id` 回報 `-32601` 錯誤並以失敗收束。
+- `Runner.SetDefaultCollaborationMode` 供 Task 2.3 使用：需非空 `SessionID`，啟動短命 `codex app-server` 執行 `initialize` → `initialized` → `thread/resume` → `thread/settings/update`（`mode: "default"`、`developer_instructions: null`，不發 `turn/start`），並等待同線程 `thread/settings/updated` 且子進程正常結束後回傳 `nil`。
 
