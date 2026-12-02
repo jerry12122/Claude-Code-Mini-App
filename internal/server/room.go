@@ -49,6 +49,9 @@ func (r roomRuntime) registerRoutes(app *fiber.App, auth fiber.Handler, quotaSvc
 	h.UpdateMembers = func(ctx context.Context, roomID string, name *string, members *[]db.RoomMember, expected ...string) error {
 		return ws.UpdateRoomMembers(ctx, r.db, roomID, name, members, expected...)
 	}
+	h.NotifyQueue = func(sessionID string) {
+		ws.BroadcastQueue(r.db, sessionID)
+	}
 	app.Get("/rooms", auth, h.List)
 	app.Post("/rooms", auth, h.Create)
 	app.Get("/rooms/:id", auth, h.Get)
@@ -137,9 +140,13 @@ func (r roomRuntime) watch(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := r.db.DeliverRoomReports(); err != nil {
+			reportedPMs, err := r.db.DeliverRoomReportsAndListPMs()
+			if err != nil {
 				slog.Error("[room] monitor", "err", err)
 				continue
+			}
+			for _, pmID := range reportedPMs {
+				ws.BroadcastQueue(r.db, pmID)
 			}
 			ids, err := r.db.RoomSessionsToWake()
 			if err != nil {

@@ -38,6 +38,7 @@ type RoomsHandler struct {
 	EditQueued    func(context.Context, string, string, int64, string, string) error
 	BatchQueued   func(context.Context, string, string, string, []db.QueueBatchItem, string) (string, error)
 	UpdateMembers func(context.Context, string, *string, *[]db.RoomMember, ...string) error
+	NotifyQueue   func(sessionID string)
 }
 
 func NewRoomsHandler(database *db.DB, q QuotaReader) *RoomsHandler {
@@ -127,6 +128,9 @@ func (h *RoomsHandler) SendToPM(c *fiber.Ctx) error {
 			return jsonErr(c, 409, err.Error())
 		}
 		return roomsInternal(c, "send", err)
+	}
+	if h.NotifyQueue != nil {
+		h.NotifyQueue(body.PMID)
 	}
 	return c.SendStatus(fiber.StatusAccepted)
 }

@@ -46,6 +46,7 @@ class Gate:
         self.http = []
         self.frames = []
         self.batch_ready = True
+        self.pm_ws_queue = None
         self.rows = [
             {"id": 1, "content": "第一則", "author": "", "source_session_id": ""},
             {"id": 2, "content": "第二則", "author": "", "source_session_id": ""},
@@ -242,8 +243,37 @@ class Handler(BaseHTTPRequestHandler):
         json_response(self, 404, {"error": "missing"})
 
 
+def ws_rows():
+    """PM owner WS 的權威佇列：預設把 gate.rows 標成本室 room-user 來源；聊天頁階段用 gate.pm_ws_queue 覆寫。"""
+    if gate.pm_ws_queue is not None:
+        return [dict(r) for r in gate.pm_ws_queue]
+    return [dict(r, author="room-user:room-1") for r in gate.rows]
+
+
+def queue_update_frame():
+    return json.dumps({"type": "queue_update", "queue": ws_rows(), "queue_paused": False})
+
+
+def push_queue():
+    """像伺服器一樣把目前權威佇列推給最新一條 PM WS；沒有 PM WS 就失敗，不靜默略過。"""
+    pm_sockets = [sock for sock in sockets if "/sessions/s-pm/" in sock.url]
+    assert pm_sockets, [sock.url for sock in sockets]
+    pm_sockets[-1].send(queue_update_frame())
+
+
+def sent_types():
+    out_types = []
+    for frame in gate.frames:
+        if isinstance(frame, str) and frame.startswith("{"):
+            try:
+                out_types.append(json.loads(frame).get("type"))
+            except json.JSONDecodeError:
+                pass
+    return out_types
+
+
 def sync_for(session_id):
-    queue = CHAT_QUEUE if session_id == "s-pm" else [
+    queue = ws_rows() if session_id == "s-pm" else [
         {"id": 4, "content": "收斂worker", "author": "room-user:room-1", "source_session_id": ""},
         {"id": 9, "content": "私人第二筆", "author": "", "source_session_id": ""},
     ]
@@ -290,6 +320,8 @@ def main():
                             msg = json.loads(payload)
                         except (TypeError, json.JSONDecodeError):
                             return
+                        if msg.get("type") == "queue_sync":
+                            ws.send(queue_update_frame())
                         if msg.get("type") == "queue_edit":
                             ws.send(json.dumps({"type": "queue_edit_success", "request_id": msg.get("request_id"), "id": msg.get("id")}))
 
@@ -316,6 +348,7 @@ def main():
                 panel.get_by_role("button", name="重新同步").click()
                 ok, held = gate.wait_held(mark, 1)
                 assert ok, gate.tickets
+                assert pump(page, lambda: "queue_sync" in sent_types()), gate.frames[-4:]
                 expect(panel.get_by_text("正在重新同步佇列…")).to_be_visible()
                 expect(panel.get_by_role("button", name="重新同步中")).to_be_disabled()
                 with gate.cv:
@@ -324,6 +357,7 @@ def main():
                         {"id": 2, "content": "第二則", "author": "", "source_session_id": ""},
                     ]
                     gate.mode = "ok"
+                push_queue()
                 held[0]["go"].set()
                 expect(page.locator("body > [popover][role=status]", has_text="已重新同步")).to_have_count(1)
                 expect(panel.get_by_text("已重新同步")).to_have_count(0)
@@ -355,10 +389,19 @@ def main():
                 both[0]["rows"] = [{"id": 1, "content": "舊回應", "author": "", "source_session_id": ""}]
                 both[1]["rows"] = [{"id": 1, "content": "新回應", "author": "", "source_session_id": ""}]
                 both[1]["mode"] = "ok"
+                with gate.cv:
+                    gate.rows = [{"id": 1, "content": "WS權威", "author": "", "source_session_id": ""}]
+                push_queue()
+                expect(panel.get_by_text("WS權威")).to_be_visible()
                 both[1]["go"].set()
-                expect(panel.get_by_text("新回應")).to_be_visible()
+                page.wait_for_timeout(400)
+                expect(panel.get_by_text("新回應")).to_have_count(0)
+                expect(panel.get_by_text("WS權威")).to_be_visible()
                 both[0]["go"].set()
+                page.wait_for_timeout(400)
                 expect(panel.get_by_text("舊回應")).to_have_count(0)
+                expect(panel.get_by_text("新回應")).to_have_count(0)
+                expect(panel.get_by_text("WS權威")).to_be_visible()
                 with gate.cv:
                     gate.mode = "hold"
                     gate.rows = [
@@ -374,11 +417,13 @@ def main():
                 expect(page.get_by_text("已重新同步")).to_have_count(0)
                 late[0]["rows"] = [{"id": 8, "content": "房間一舊回應", "author": "", "source_session_id": ""}]
                 late[0]["go"].set()
+                page.wait_for_timeout(400)
                 expect(page.get_by_text("房間一舊回應")).to_have_count(0)
                 expect(page.get_by_text("已重新同步")).to_have_count(0)
                 page.screenshot(path=str(out / "resync-handoff.png"))
                 with gate.cv:
                     gate.mode = "ok"
+                    gate.pm_ws_queue = CHAT_QUEUE
                 page.locator(".ra-session-card", has_text="PM會話").click()
                 expect(page.get_by_text("收斂worker")).to_be_visible()
                 expect(page.get_by_text("立刻執行會中斷目前執行中的動作。")).to_have_count(0)

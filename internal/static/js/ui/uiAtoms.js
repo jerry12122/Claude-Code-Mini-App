@@ -742,3 +742,47 @@ function MessageCopyButton({ text, className }) {
     </button>
   );
 }
+
+const QUEUE_RUN_NOW_AGENTS = new Set(['claude', 'codex', 'cursor']);
+
+function queueCanRunNow({ canAct = true, shareOver = false, inputMode = 'agent', agentType = 'claude', state = 'IDLE', lingering = false } = {}) {
+  const running = state === 'THINKING' || state === 'STREAMING';
+  return !!canAct && !shareOver && inputMode !== 'shell' && QUEUE_RUN_NOW_AGENTS.has(agentType) && (running || (!!lingering && state === 'IDLE'));
+}
+
+function queueCanResume({ count = 0, paused = false, state = 'IDLE' } = {}) {
+  return count > 0 && (!!paused || state === 'IDLE' || state === 'SHELL_IDLE');
+}
+
+function queueStatusLabel(count, paused) {
+  return paused ? `⏸ 佇列已暫停（${count}）` : `佇列（${count}）· 完成後依序執行`;
+}
+
+function QueueResumeButton({ onClick, disabled, className = '', style }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} style={style}
+      className={className || 'px-2 py-0.5 rounded bg-[oklch(0.62_0.19_275)] hover:brightness-110 disabled:opacity-40 text-white'}>
+      繼續
+    </button>
+  );
+}
+
+function QueueRunNowButton({ onClick, disabled, className = '', style }) {
+  return (
+    <button type="button" onClick={onClick} onMouseDown={(e) => e.preventDefault()} disabled={disabled} style={style}
+      aria-label="立刻執行" title="立刻執行"
+      className={className || 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-ra-line-strong text-ra-t2 hover:text-cyan-400 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400'}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="M12 19V5m-7 7 7-7 7 7" /></svg>
+    </button>
+  );
+}
+
+function QueueRemoveButton({ onClick, disabled, className = '', style }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} style={style}
+      aria-label="移除這則排隊訊息" title="移除這則排隊訊息"
+      className={className || 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-ra-t4 hover:text-red-300 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-400'}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="M18 6 6 18M6 6l12 12" /></svg>
+    </button>
+  );
+}

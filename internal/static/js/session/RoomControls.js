@@ -1,10 +1,4 @@
-function RoomMemberActions({ member }) {
-  const session = { ...member, id: member.session_id, name: member.session_name };
-  // 只在成員需要回應時連線。sync_messages=0 不帶歷史，isFocused 為 false 不標已讀，也不送 room_drain。
-  // 連上仍會廣播 presence、收到該 session 的額度／佇列快照，額度快取過期時伺服器可能補刷新；
-  // 該 session 仍有效的授權或問答會被還原。閒置成員不連線。
-  const socket = useChatSocket({ session, agentType: member.agent_type || 'claude',
-    showPermModeSelect: false, showEffortSelect: false, isFocused: false, syncMessages: false });
+function RoomMemberActionCard({ member, socket }) {
   const pending = ['AWAITING_CONFIRM', 'AWAITING_INPUT', 'AWAITING_SHELL_CONFIRM', 'SHELL_AWAITING_APPROVAL'].includes(socket.state);
   if (!pending && socket.connected) return null;
   return (
@@ -14,6 +8,16 @@ function RoomMemberActions({ member }) {
       <SessionActionCards socket={socket} canAct={member.agent_type !== 'kiro'} />
     </section>
   );
+}
+
+function RoomMemberActions({ member }) {
+  const session = { ...member, id: member.session_id, name: member.session_name };
+  // 只在非 PM 成員需要回應時連線；PM 共用 RoomView 的單一 owner WS。
+  // 擁有者使用 sync_messages=0 不帶歷史、不登記或廣播 presence；isFocused=false 不標已讀，也不送 room_drain。
+  // 額度快取過期時伺服器可能背景補刷；該 session 仍有效的授權、問答與佇列狀態會同步還原。閒置成員不連線。
+  const socket = useChatSocket({ session, agentType: member.agent_type || 'claude',
+    showPermModeSelect: false, showEffortSelect: false, isFocused: false, syncMessages: false });
+  return <RoomMemberActionCard member={member} socket={socket} />;
 }
 
 function roomLocalAttachment(item) {
@@ -36,38 +40,60 @@ function roomLocalAttachment(item) {
   };
 }
 
-function RoomQueuePanel({ queue, error, busy, ready, batchReady, edit, editPresent, editApi, onBatch, onRefresh, refreshing, locals }) {
-  const batch = queue.find(q => q.batch_id)?.batch_id;
-  const blocked = !batch && queue.length >= 2 && batchReady !== true;
-  const reasonId = 'room-batch-reason-' + (queue[0] ? queue[0].id : 'none');
+function RoomQueuePanel({ roomId, queue, paused, canResume, canRunNow, canAct = true, wsConnected, pendingId, wsBatching, error, busy, ready, batchReady, edit, editPresent, editApi, onBatch, onRunNow, onRemove, onResume, onRefresh, refreshing, locals }) {
+  const roomUserAuthor = roomId ? 'room-user:' + roomId : '';
+  const roomUserItems = roomUserAuthor ? queue.filter(q => q.author === roomUserAuthor && !q.source_session_id) : queue;
+  const roomBatch = roomUserItems.find(q => q.batch_id)?.batch_id;
+  const anyBatch = queue.some(q => q.batch_id);
+  const otherBatch = anyBatch && !roomBatch;
+  const blocked = !roomBatch && !anyBatch && roomUserItems.length >= 2 && batchReady !== true;
+  const reasonId = 'room-batch-reason-' + (roomUserItems[0] ? roomUserItems[0].id : 'none');
   const reason = batchReady === false ? '這幾則中間有其他來源訊息，無法一起送；會依原順序執行' : '無法確認能否一起送，請重新同步';
+  const isEditing = !!edit;
+  const anyBusy = busy || !!wsBatching || pendingId != null;
   if (!queue.length && !edit && !error && !locals.length && !refreshing) return null;
   return <section role="region" aria-label="排隊中的訊息" className="room-queue-panel shrink-0 border-t border-ra-line-soft bg-ra-card px-3 text-xs" style={{ maxHeight: '40vh', overflowY: 'auto' }}>
-    <div className="flex items-center justify-between gap-2 text-ra-t3">
-      <span>佇列（{queue.length}）· 完成後依序執行</span>
-      <button type="button" onClick={onRefresh} disabled={busy || refreshing} aria-busy={refreshing ? 'true' : undefined} className="room-queue-btn px-2">{refreshing ? '重新同步中' : '重新同步'}</button>
-      {batch ? <button type="button" disabled={busy || !!edit || !ready} onClick={() => onBatch(batch)} className="room-queue-btn px-2">取消批次</button> : queue.length >= 2 && batchReady === true ?
-        <button type="button" disabled={busy || !!edit || !ready} onClick={() => onBatch('')} className="room-queue-btn px-2">一起送</button> : blocked ?
-        <button type="button" aria-disabled="true" aria-describedby={reasonId} className="room-queue-btn px-2"
-          onClick={(event) => event.preventDefault()}
-          onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); } }}>一起送</button> : null}
+    <div className="flex flex-wrap items-center justify-between gap-2 text-ra-t3">
+      <span>{queueStatusLabel(queue.length, paused)}</span>
+      <div className="flex items-center gap-1.5">
+        <button type="button" onClick={onRefresh} disabled={anyBusy || refreshing} aria-busy={refreshing ? 'true' : undefined} className="room-queue-btn px-2">{refreshing ? '重新同步中' : '重新同步'}</button>
+        {roomBatch ? <button type="button" disabled={anyBusy || isEditing || !ready} onClick={() => onBatch(roomBatch)} className="room-queue-btn px-2">取消批次</button> : !anyBatch && roomUserItems.length >= 2 && batchReady === true ?
+          <button type="button" disabled={anyBusy || isEditing || !ready} onClick={() => onBatch('')} className="room-queue-btn px-2">一起送</button> : blocked ?
+          <button type="button" aria-disabled="true" aria-describedby={reasonId} className="room-queue-btn px-2"
+            onClick={(event) => event.preventDefault()}
+            onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); } }}>一起送</button> : null}
+        {canResume ? <QueueResumeButton onClick={onResume} disabled={!wsConnected || anyBusy || isEditing || anyBatch || !canAct}
+          className="room-queue-btn rounded bg-[oklch(0.62_0.19_275)] px-2 text-white hover:brightness-110 disabled:opacity-40" /> : null}
+      </div>
     </div>
     {refreshing ? <p role="status">正在重新同步佇列…</p> : null}
     {blocked ? <p id={reasonId} role="status">{reason}</p> : null}
-    {batch ? <p role="status" className="text-violet-400">已安排本輪結束後一起送；先取消批次才能修改</p> : null}
+    {roomBatch ? <p role="status" className="text-violet-400">已安排本輪結束後一起送；先取消批次才能修改</p> : null}
+    {otherBatch ? <p role="status" className="text-violet-400">已安排其他來源批次；解除後才能在工作室一起送或移除</p> : null}
+    {pendingId != null ? <p role="status">立刻執行請求處理中…</p> : null}
     {busy ? <p role="status">等待伺服器確認…</p> : null}
     {error ? <p role="alert" className="text-rose-400">{error}</p> : null}
-    <ol>{queue.map((q, i) => <li key={q.id}>
-      {edit?.msgId === q.id && edit.expectedPm === q.pm_id ? <RoomQueueEditor edit={edit} api={editApi} /> :
-        <article data-queued="true" data-queue-id={q.id} className="room-queue-item flex min-w-0 items-center gap-1.5 text-ra-t2">
-          <span>{i + 1}.</span><span className="min-w-0 flex-1 truncate" title={[q.content, queueAttachmentCaption(q, i + 1)].filter(Boolean).join(' ')}>{[q.content || '（附件）', queueAttachmentCaption(q, i + 1)].filter(Boolean).join(' ')}</span>
-          {q.attachments?.map(a => <span key={a.id} className="truncate">{a.name || '附件'}</span>)}
-          <button type="button" aria-label="編輯排隊訊息" title="編輯排隊訊息" disabled={!!edit || busy || !!q.batch_id || !ready} onClick={() => editApi.onBegin(q)}
-            className="room-queue-edit-btn inline-flex shrink-0 items-center justify-center rounded border border-ra-line-strong text-ra-t2 disabled:opacity-40">
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2"><path d="m16 3 5 5M4 20l4-1L21 6l-5-5L3 14l-1 7Z" /></svg>
-          </button>
-        </article>}
-    </li>)}</ol>
+    <ol>{queue.map((q, i) => {
+      const canEdit = !roomUserAuthor || (q.author === roomUserAuthor && !q.source_session_id);
+      const editingThis = canEdit && edit?.msgId === q.id && edit.expectedPm === q.pm_id;
+      return <li key={q.id}>
+        {editingThis ? <RoomQueueEditor edit={edit} api={editApi} /> :
+          <article data-queued="true" data-queue-id={q.id} className="room-queue-item flex min-w-0 items-center gap-1.5 text-ra-t2">
+            <span>{i + 1}.</span><span className="min-w-0 flex-1 truncate" title={[q.content, queueAttachmentCaption(q, i + 1)].filter(Boolean).join(' ')}>{[q.content || '（附件）', queueAttachmentCaption(q, i + 1)].filter(Boolean).join(' ')}</span>
+            {q.attachments?.map(a => <span key={a.id} className="truncate">{a.name || '附件'}</span>)}
+            {canRunNow ? <QueueRunNowButton onClick={() => onRunNow?.(q.id)}
+              disabled={!wsConnected || anyBusy || isEditing || !!q.batch_id || !canAct}
+              className="room-queue-edit-btn inline-flex shrink-0 items-center justify-center rounded border border-ra-line-strong text-ra-t2 hover:text-cyan-400 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400" /> : null}
+            {canEdit ? <button type="button" aria-label="編輯排隊訊息" title="編輯排隊訊息" disabled={isEditing || anyBusy || !!q.batch_id || !ready} onClick={() => editApi.onBegin(q)}
+              className="room-queue-edit-btn inline-flex shrink-0 items-center justify-center rounded border border-ra-line-strong text-ra-t2 disabled:opacity-40">
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2"><path d="m16 3 5 5M4 20l4-1L21 6l-5-5L3 14l-1 7Z" /></svg>
+            </button> : null}
+            <QueueRemoveButton onClick={() => onRemove?.(q.id)}
+              disabled={!wsConnected || anyBusy || isEditing || !!q.batch_id || !canAct}
+              className="room-queue-edit-btn inline-flex shrink-0 items-center justify-center rounded text-ra-t4 hover:text-red-300 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-400" />
+          </article>}
+      </li>;
+    })}</ol>
     {edit && !editPresent ? <RoomQueueEditor edit={edit} api={editApi} note="這則排隊訊息已不在佇列中（已出列或交接），草稿已保留。" /> : null}
     {locals.map(m => <RoomMessageBubble key={m.id} m={m} />)}
   </section>;

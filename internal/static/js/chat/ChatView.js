@@ -1360,8 +1360,8 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
               sessionId={session.id}
               items={queue}
               paused={queuePaused}
-              canResume={queue.length > 0 && (queuePaused || state === 'IDLE' || state === 'SHELL_IDLE')}
-              canRunNow={canAct && !shareOver && inputMode !== 'shell' && ['claude', 'codex', 'cursor'].includes(agentType) && (agentRunning || (lingering && state === 'IDLE'))}
+              canResume={queueCanResume({ count: queue.length, paused: queuePaused, state })}
+              canRunNow={queueCanRunNow({ canAct, shareOver, inputMode, agentType, state, lingering })}
               pendingId={queueRunNowId}
               connected={connected}
               onRunNow={(id) => { if (!queueEditRef.current && !queueOperationPending()) sendOrToast({ type: 'queue_run_now', id }); }}
@@ -1722,7 +1722,7 @@ function QueuedMessages({ items, paused, canResume, canRunNow, pendingId, connec
   return (
     <div className="mb-2 rounded-lg border border-ra-line bg-ra-card px-2 py-1.5 text-xs" aria-label="排隊中的訊息">
       <div className="flex items-center justify-between mb-1 text-ra-t4">
-        <span>{paused ? `⏸ 佇列已暫停（${queueItems.length}）` : `佇列（${queueItems.length}）· 完成後依序執行`}</span>
+        <span>{queueStatusLabel(queueItems.length, paused)}</span>
         <div className="flex items-center gap-1.5">
           {!isGuest && batchItems.length >= 2 && !queueItems.some(q => q.batch_id) && (
             <button type="button" onClick={() => onBatch?.(batchItems)}
@@ -1733,11 +1733,10 @@ function QueuedMessages({ items, paused, canResume, canRunNow, pendingId, connec
             </button>
           )}
           {canResume && (
-            <button type="button" onClick={onResume} disabled={!connected || isEditing || batching || pendingId != null || queueItems.some(q => q.batch_id)}
+            <QueueResumeButton onClick={onResume}
+              disabled={!connected || isEditing || batching || pendingId != null || queueItems.some(q => q.batch_id)}
               style={{ minHeight: 44, minWidth: 44 }}
-              className="px-2 py-0.5 rounded bg-[oklch(0.62_0.19_275)] hover:brightness-110 text-white">
-              繼續
-            </button>
+              className="px-2 py-0.5 rounded bg-[oklch(0.62_0.19_275)] hover:brightness-110 text-white" />
           )}
         </div>
       </div>
@@ -1769,14 +1768,9 @@ function QueuedMessages({ items, paused, canResume, canRunNow, pendingId, connec
                 <span className="shrink-0 font-mono text-[10px] text-ra-t5">{i + 1}.</span>
                 <span className="min-w-0 flex-1 truncate" title={[attachmentQueueSummary(q, sessionId), queueAttachmentCaption(q, i + 1)].filter(Boolean).join(' ')}>{[attachmentQueueSummary(q, sessionId), queueAttachmentCaption(q, i + 1)].filter(Boolean).join(' ')}</span>
                 {canRunNow && (
-                  <button type="button" onClick={() => onRunNow(q.id)}
-                    onMouseDown={(e) => e.preventDefault()}
+                  <QueueRunNowButton onClick={() => onRunNow(q.id)}
                     disabled={!connected || pendingId != null || isEditing || batching || !!q.batch_id}
-                    style={{ minHeight: 24, minWidth: 24, height: 24, width: 24 }}
-                    aria-label="立刻執行" title="立刻執行"
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-ra-line-strong text-ra-t2 hover:text-cyan-400 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="M12 19V5m-7 7 7-7 7 7" /></svg>
-                  </button>
+                    style={{ minHeight: 24, minWidth: 24, height: 24, width: 24 }} />
                 )}
                 {canEdit && (
                   <button type="button" onClick={() => editApi?.onBegin(q)}
@@ -1787,13 +1781,10 @@ function QueuedMessages({ items, paused, canResume, canRunNow, pendingId, connec
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="m16 3 5 5M4 20l4-1L21 6l-5-5L3 14l-1 7Z" /></svg>
                   </button>
                 )}
-                <button type="button" onClick={() => onRemove(q.id)}
+                <QueueRemoveButton onClick={() => onRemove(q.id)}
                   disabled={!connected || isEditing || batching || pendingId != null || !!q.batch_id}
                   style={{ minHeight: 24, minWidth: 24, height: 24, width: 24 }}
-                  aria-label="移除這則排隊訊息" title="移除這則排隊訊息"
-                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-ra-t4 hover:text-red-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-400">
-                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="M18 6 6 18M6 6l12 12" /></svg>
-                </button>
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-ra-t4 hover:text-red-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-400" />
               </li>
             );
           })}

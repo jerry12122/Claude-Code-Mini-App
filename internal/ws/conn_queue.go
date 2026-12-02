@@ -11,17 +11,31 @@ import (
 	_ "github.com/jerry12122/Claude-Code-Mini-App/internal/claude"
 	_ "github.com/jerry12122/Claude-Code-Mini-App/internal/codex"
 	_ "github.com/jerry12122/Claude-Code-Mini-App/internal/cursor"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 	_ "github.com/jerry12122/Claude-Code-Mini-App/internal/kiro"
 	_ "github.com/jerry12122/Claude-Code-Mini-App/internal/kiroacp"
 )
 
-func (h *wsConn) broadcastQueue() {
-	msg, err := queueUpdate(h.database, h.sessionID)
+// broadcastQueueUnlocked 讀取目前佇列與暫停狀態並廣播 queue_update（呼叫端須已持有 dispatchLock(sessionID)）。
+func broadcastQueueUnlocked(database *db.DB, sessionID string) {
+	msg, err := queueUpdate(database, sessionID)
 	if err != nil {
 		slog.Info(fmt.Sprintf("[ws] queue update: %v", err))
 		return
 	}
-	h.broadcast(msg)
+	hub.Broadcast(sessionID, msg)
+}
+
+// BroadcastQueue 在 session dispatchLock 內讀取並廣播 queue_update，避免與進出列／編輯交錯產生舊快照亂序。
+func BroadcastQueue(database *db.DB, sessionID string) {
+	dl := dispatchLock(sessionID)
+	dl.Lock()
+	defer dl.Unlock()
+	broadcastQueueUnlocked(database, sessionID)
+}
+
+func (h *wsConn) broadcastQueue() {
+	broadcastQueueUnlocked(h.database, h.sessionID)
 }
 
 func (h *wsConn) pauseQueue() {

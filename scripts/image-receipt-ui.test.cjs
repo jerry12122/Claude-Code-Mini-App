@@ -9,7 +9,9 @@ const { spawn } = require('node:child_process');
 
 const repo = path.resolve(__dirname, '..');
 const root = path.join(repo, 'internal/static/js');
-const chrome = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+// 預設用本機 Chrome；Chrome 158 的 headless=new 對 --dump-dom 可能不輸出，可用 IMAGE_UI_BROWSER 指向 chrome-headless-shell。
+// 輸出為空時下方會以「沒有前端結果」失敗，不會當成通過。
+const chrome = process.env.IMAGE_UI_BROWSER || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const files = [
   'hooks/useGitStatus.js', 'chat/GitControls.js', 'hooks/tabGroups.js', 'ui/SplitLayout.js',
   'core/toast.js', 'hooks/composerDrafts.js', 'hooks/cliArgs.js', 'hooks/messageRows.js',
@@ -194,6 +196,7 @@ function writeComposerFiles(){return Promise.resolve()}
 function restoreComposerFiles(a){return a}
 function socketPayloadError(){return ''}
 function expandMentionPrompt(text){return text}
+const isTMA=false; // core/core.js 不在 harness 載入清單；ChatHeader 以 isTMA 判斷 Telegram 浮動標題，這裡固定為非 TMA。
 function workDirGroupShortLabel(){return 'repo'}
 function filterMentionSessions(){return []}
 function mentionQueryAtCursor(){return null}

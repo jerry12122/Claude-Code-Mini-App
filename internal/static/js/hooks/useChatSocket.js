@@ -22,6 +22,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   const [modelSel, setModelSel]   = useState(() => session.model || '');
   const [effortSel, setEffortSel] = useState(() => session.effort || '');
   const [histLoaded, setHistLoaded] = useState(false);
+  const [syncedSessionId, setSyncedSessionId] = useState('');
   /** Telegram：{ nextCursor, hasMore, syncState }；null＝尚未載入（較舊頁的載入 UI 由後續任務處理） */
   const [tgPaging, setTgPaging] = useState(null);
   const [historyPaging, setHistoryPaging] = useState(null);
@@ -106,6 +107,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     setHistoryPaging(null);
     tgScopeRef.current = '';
     setHistLoaded(false);
+    setSyncedSessionId('');
     setConnected(false);
     clearTimeout(quotaTimerRef.current);
     quotaTimerRef.current = null;
@@ -226,6 +228,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   // 載入歷史 + 建立 WS
   useEffect(() => {
     connGenRef.current += 1;
+    if (!session?.id) return undefined;
     const effectGen = connGenRef.current;
     let cancelled = false;
 
@@ -431,6 +434,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
  if (msg.max_message_bytes > 0) socketMessageLimit = msg.max_message_bytes;
           receivedSync = true;
           clearTimeout(syncTimer);
+          setSyncedSessionId(session.id);
           if (!isTG) setHistLoaded(true);
           if (msg.value !== 'AWAITING_INPUT') setQuestion(null);
           setQuestionError('');
@@ -934,7 +938,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
 
   const send = useCallback((obj) => {
     const ws = wsRef.current;
-    if (!ws || ws.readyState !== 1) return false;
+    if (!session?.id || !ws || ws.readyState !== 1) return false;
     if (ws._sessionId !== activeSessionRef.current || ws._sessionId !== session.id) return false;
     const runNow = obj.type === 'queue_run_now';
     if ((runNow || obj.type === 'queue_remove' || obj.type === 'queue_resume') && queueOperationPending()) return false;
@@ -1086,6 +1090,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     modelSel, setModelSel,
     effortSel, setEffortSel,
     histLoaded,
+    syncedSessionId,
     tgPaging, historyPaging, loadOlder,
     connected,
     inputMode, setInputMode,

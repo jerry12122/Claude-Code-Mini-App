@@ -53,7 +53,9 @@ function useRoomQueue(roomId, pmId, { onManualSynced } = {}) {
     }
     requestRef.current?.abort();
     const controller = new AbortController(); requestRef.current = controller;
-    if (manual) setSnapshot((s) => ({ ...s, scope, refreshing: true }));
+    if (manual) setSnapshot((s) => (s.scope === scope
+      ? { ...s, refreshing: true }
+      : { scope, rows: [], error: '', ready: false, batchReady: null, refreshing: true, syncSeq: 0 }));
     const apply = (ok, rows, hint, message) => {
       if (!mountedRef.current || controller.signal.aborted || current.current !== scope || mine !== generation.current) return null;
       const outcome = roomQueueManualOutcome(manualPending.current, mine, ok);
@@ -102,11 +104,15 @@ function useRoomQueue(roomId, pmId, { onManualSynced } = {}) {
   useEffect(() => {
     manualPending.current = 0;
     manualNotify.current = 0;
+    if (!pmId) {
+      setSnapshot({ scope, rows: [], error: '', ready: false, batchReady: null, refreshing: false, syncSeq: 0 });
+      return undefined;
+    }
     refresh();
     const stop = startRoomPoller({ tick: refresh });
     window.addEventListener(ROOMS_CHANGED_EVENT, refresh);
     return () => { ++generation.current; requestRef.current?.abort(); stop(); window.removeEventListener(ROOMS_CHANGED_EVENT, refresh); };
-  }, [refresh]);
+  }, [refresh, pmId, scope]);
   const shown = snapshot.scope === scope ? snapshot : { rows: [], error: '', ready: false, refreshing: false, syncSeq: 0 };
   return { rows: shown.rows, error: shown.error, ready: shown.ready === true, refreshing: !!shown.refreshing, syncSeq: shown.syncSeq || 0, batchReady: roomQueueHintForScope(snapshot, scope), refresh };
 }

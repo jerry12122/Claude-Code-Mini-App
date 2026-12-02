@@ -88,6 +88,21 @@ func (h *wsConn) handleMsg(msg clientMsg) {
 		h.onQueueBatch(msg)
 	case "queue_run_now":
 		h.dispatcher.RunNow(msg.ID)
+	case "queue_sync":
+		if h.isGuest || h.roomWake || h.mcpAgent {
+			h.send(serverMsg{Type: "error", Content: "只有擁有者可以同步完整佇列"})
+			return
+		}
+		dl := dispatchLock(h.sessionID)
+		dl.Lock()
+		update, err := queueUpdate(h.database, h.sessionID)
+		dl.Unlock()
+		if err != nil {
+			slog.Info(fmt.Sprintf("[ws] queue_sync: %v", err))
+			h.send(serverMsg{Type: "error", Content: "同步佇列失敗，請稍後再試"})
+			return
+		}
+		h.send(update)
 	case "set_input_mode":
 		h.onSetInputMode(msg)
 	case "shell_run":
