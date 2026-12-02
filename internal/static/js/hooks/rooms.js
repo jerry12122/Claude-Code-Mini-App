@@ -180,14 +180,33 @@ function roomAgentLabel(agentType) {
   return AGENT_LABEL[agentType] || agentType || 'Claude';
 }
 
-/** 額度顯示：後端對「從未取得」也標 stale，這時只有佔位 —，不該呈現成「過期的數字」。 */
-function roomQuotaView(q) {
-  const raw = q && typeof q.display_text === 'string' ? q.display_text.trim() : '';
-  if (!raw || raw === '—') return { text: '—', stale: false, title: '尚無額度資料' };
-  const at = q.updated_at ? formatMessageTime(q.updated_at) : '';
-  const when = at ? `（更新於 ${at}）` : '';
-  if (q.stale) return { text: raw, stale: true, title: `額度資料已過期，數字可能不準${when}` };
-  return { text: raw, stale: false, title: `額度${when}` };
+/** 結構化窗口優先。Cursor 只有供應商回傳的百分比可用，Kiro credits 可用實際點數換算。 */
+function roomQuotaView(q, agentType = q?.provider) {
+  const windows = Array.isArray(q?.windows) ? q.windows : [];
+  let peak = null;
+  for (const [key, label] of quotaLayoutFor(agentType)?.tip || []) {
+    const win = windows.find((w) => w?.key === key);
+    const pct = key === 'credits' ? quotaWinPercent(win) : win?.percent;
+    if (!Number.isFinite(pct) || pct < 0) continue;
+    if (!peak || pct > peak.pct) peak = { pct, text: `${label.replace(/Week$/, '1W')} ${quotaFmtNum(pct)}%` };
+    if (key === 'billing_total') break;
+  }
+  // 舊的 5h／週快照可能只有 display_text，仍只選一個有明確標籤的百分比。
+  if (!windows.length && (!agentType || agentType === 'claude' || agentType === 'codex')) {
+    for (const [text, number] of String(q?.display_text || '').matchAll(/(?:\b(?:5h|1W|Week)|週)\s+(\d+(?:\.\d+)?)%/gi)) {
+      const pct = Number(number);
+      if (!peak || pct > peak.pct) peak = { pct, text };
+    }
+  }
+  const text = peak?.text || '—';
+  const stale = !!q?.stale && !!peak;
+  const status = [stale && '已過期', q?.fetching ? '更新中' : q?.error ? '更新失敗' : ''].filter(Boolean).join(' · ');
+  const summary = peak ? `額度 ${text}` : '尚無額度資料';
+  const at = q?.updated_at ? formatMessageTime(q.updated_at) : '';
+  const tip = q && quotaTooltip({ ...q, windows: agentType === 'cursor'
+    ? windows.filter((w) => Number.isFinite(w?.percent) && w.percent >= 0) : windows }, agentType);
+  const title = [summary, status, at ? `更新於 ${at}` : '', tip].filter(Boolean).join('；');
+  return { text, stale, status, title };
 }
 
 /** 成員狀態只看後端欄位。額度百分比與錯誤文字都不決定是否暫停或需要處理。 */
@@ -231,7 +250,7 @@ function roomUnboundWorkers(members, jobs) {
 
 /** 標頭晶片所需欄位。狀態文字來自 roomMemberState，不靠顏色點單獨表達。 */
 function roomChip(member) {
-  const q = roomQuotaView(member.quota);
+  const q = roomQuotaView(member.quota, member.agent_type);
   const state = roomMemberState(member);
   return {
     sessionId: member.session_id,
@@ -249,6 +268,7 @@ function roomChip(member) {
     lastErrorAt: state.errorAt,
     quotaText: q.text,
     quotaStale: q.stale,
+    quotaStatus: q.status,
     quotaTitle: q.title,
   };
 }

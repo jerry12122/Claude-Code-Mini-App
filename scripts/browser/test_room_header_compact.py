@@ -33,7 +33,8 @@ def test_compact_header(page, login):
           const members = [
             {...base, session_name:'閒置成員'},
             {...base, session_name:'執行成員', status:'running', queue_length:2},
-            {...base, session_name:'額度成員', role:'pm', status:'running', quota:{display_text:'5h 17% / 週 18%', stale:true}},
+            {...base, session_name:'額度成員', role:'pm', status:'running',
+              quota:{windows:[{key:'session',percent:17},{key:'weekly',percent:18}], stale:true}},
             ...['confirm','input','shell'].map(attention => ({...base, session_name:attention, attention})),
             {...base, session_name:'暫停', queue_paused:true, queue_length:3},
             {...base, session_name:'錯誤', last_error:'精確錯誤內容'},
@@ -73,8 +74,9 @@ def test_compact_header(page, login):
         for d, status in zip(data[3:], ['待你授權','待你回答','待你確認指令','佇列已暫停','錯誤']):
             if status not in d['text']:
                 problems.append((width, 'missing visible badge', d))
-        if width >= 1024 and not data[2]['strike']:
-            problems.append((width, 'missing stale quota'))
+        quota = data[2]
+        if quota['strike'] or '1W 18%' not in quota['text'] or '已過期' not in quota['text'] or '5h 17%' in quota['text']:
+            problems.append((width, 'missing peak, stale status or readable quota', quota))
         expected = 32 if width >= 640 else 16
         if padding['left'] != expected or padding['right'] != expected or abs(padding['available']-padding['content']) > 1:
             problems.append((width, 'padding/width', padding))

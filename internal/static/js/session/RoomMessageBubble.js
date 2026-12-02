@@ -24,9 +24,11 @@ function roomDeliveryExcerpt(text) {
 
 function RoomCopyFull({ text }) {
   return (
-    <button type="button" className="room-copy-full px-2 text-xs font-semibold hover:underline"
+    <button type="button" className="room-copy-full rounded-md hover:bg-ra-raised" aria-label="複製全文" title="複製全文"
       onClick={() => copyText(text).then((ok) => showToast(ok ? '已複製全文' : '複製失敗', ok ? undefined : { error: true }))}>
-      複製全文
+      <svg className="icon-copy" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" />
+      </svg>
     </button>
   );
 }
@@ -97,7 +99,8 @@ const RoomMessageBubble = React.memo(function RoomMessageBubble({ m, grouped, so
   const text = event?.body ?? meta.body;
   const full = m.text || text;
   const markdown = assistant || report;
-  const html = useMemo(() => markdown && text ? parseMarkdown(text, { streaming: meta.pending }) : null,
+  const html = useMemo(() => markdown && text ? parseMarkdown(text, { streaming: meta.pending })
+    .replaceAll('<div class="table-wrap">', '<div class="table-wrap" tabindex="0" role="region" aria-label="訊息表格">') : null,
     [markdown, text, meta.pending]);
   const excerpt = useMemo(() => markdown && !meta.pending && !meta.interrupted && text ? roomDeliveryExcerpt(text) : '',
     [markdown, meta.pending, meta.interrupted, text]);

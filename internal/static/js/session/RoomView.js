@@ -35,10 +35,9 @@ function RoomMemberChip({ member, onOpen, compact = false, filter }) {
           {chip.stateExtra || (chip.queuePaused && !chip.attention) ? <span className="shrink-0 text-[10px] text-ra-t2">{chip.stateExtra || chip.statePrimary.replace('佇列已暫停，', '')}</span> : null}
           {chip.lastError ? <span className="shrink-0 rounded bg-ra-raised px-1.5 text-[10px] font-semibold text-rose-400">錯誤紀錄</span> : null}
         </span>
-        {!compact && chip.quotaText !== '—' ? <span className={`truncate text-[10px] ${chip.quotaStale ? 'text-amber-400' : 'text-ra-t4'}`}>
-          {chip.quotaStale ? <s>{chip.quotaText}</s> : chip.quotaText}
-          {chip.quotaStale ? <span className="ml-1 no-underline">額度資料已過期</span> : null}
-        </span> : null}
+        <span className="truncate text-xs text-ra-t2">
+          {chip.quotaText}{chip.quotaStatus ? <span className="ml-1 text-ra-t3">{chip.quotaStatus}</span> : null}
+        </span>
       </span>
     </button>
   );

@@ -126,6 +126,73 @@ async function roomApiError(res, fallback) {
   }
 }
 
+const ROOM_QUOTA_COOLDOWN_MS = 60000;
+const roomQuotaAttempts = new Map();
+
+function roomQuotaProvider(member) {
+  const provider = member.quota?.provider || member.agent_type;
+  if (provider === 'gemini') return 'antigravity';
+  if (provider === 'kiroacp') return 'kiro';
+  return Object.hasOwn(QUOTA_LAYOUTS, provider) ? provider : '';
+}
+
+async function refreshRoomQuota(provider, attempt) {
+  attempt.pending = true;
+  let cooling = false;
+  try {
+    const res = await apiFetch(`/quota/${provider}/refresh`, { method: 'POST', timeoutMs: 45000 });
+    const q = await res.json();
+    // 既有 API 在冷卻時仍回 200 與快照，交給下一輪重試。
+    cooling = res.ok && q?.error === '請稍後再試（60 秒冷卻）';
+    if (cooling) return;
+    if (!res.ok || !q || q.error) throw new Error(q?.error || '無法刷新額度');
+    attempt.error = '';
+    attempt.misses = q.stale || q.fetching || !q.updated_at ? attempt.misses + 1 : 0;
+  } catch (err) {
+    attempt.error = err.message || '無法刷新額度';
+    attempt.misses++;
+  } finally {
+    const delay = cooling ? ROOM_QUOTA_COOLDOWN_MS
+      : Math.min(ROOM_QUOTA_COOLDOWN_MS * 2 ** attempt.misses, 900000);
+    attempt.nextAt = Date.now() + delay;
+    attempt.pending = false;
+  }
+}
+
+function roomQuotaMembers(members) {
+  const providers = new Map();
+  for (const member of members) {
+    const provider = roomQuotaProvider(member);
+    if (!provider) continue;
+    const q = member.quota;
+    const prev = providers.get(provider);
+    if (!prev || q?.fetching || (!prev.fetching && q?.updated_at && !q.stale)) providers.set(provider, q);
+  }
+  for (const [provider, q] of providers) {
+    if (q?.fetching) continue;
+    const attempt = roomQuotaAttempts.get(provider);
+    if (attempt?.pending) continue;
+    if (q?.updated_at && !q.stale) {
+      if (attempt) {
+        attempt.error = '';
+        attempt.misses = 0;
+        attempt.nextAt = Math.min(attempt.nextAt, Date.now() + ROOM_QUOTA_COOLDOWN_MS);
+      }
+    } else if (!document.hidden && !isGuestMode && (!attempt || Date.now() >= attempt.nextAt)) {
+      const next = attempt || { misses: 0, error: '' };
+      roomQuotaAttempts.set(provider, next);
+      // ponytail: 沿用房間輪詢讀全站快取；開始的請求留給其他工作室共用，卸載後不排新請求。
+      void refreshRoomQuota(provider, next);
+    }
+  }
+  return members.map((member) => {
+    const q = member.quota;
+    const attempt = roomQuotaAttempts.get(roomQuotaProvider(member));
+    if (!attempt || (q?.updated_at && !q.stale) || (!attempt.pending && !attempt.error)) return member;
+    return { ...member, quota: { ...q, fetching: q?.fetching || attempt.pending, error: q?.error || attempt.error } };
+  });
+}
+
 function useRoomDetail(roomId) {
   const [room, setRoom] = useState(null);
   const [error, setError] = useState('');
@@ -147,6 +214,7 @@ function useRoomDetail(roomId) {
       }
       const data = await res.json();
       if (mine !== generation.current) return;
+      if (Array.isArray(data.members)) data.members = roomQuotaMembers(data.members);
       roomRef.current = data;
       setRoom(data);
       setStale(false);

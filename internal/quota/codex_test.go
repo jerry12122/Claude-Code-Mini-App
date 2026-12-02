@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -154,15 +155,48 @@ func TestCodexQuotaProcess(t *testing.T) {
 }
 
 func TestQuotaFetchFailurePreservesCache(t *testing.T) {
-	t.Setenv("PATH", "")
-	t.Setenv("CC_AGY_BIN", "nonexistent-quota-test-agy")
 	for _, provider := range []string{"codex", "antigravity", "kiro", "kiroacp"} {
 		s := NewService()
+		s.UseFetch(func(context.Context, string) (Snapshot, error) {
+			return Snapshot{DisplayText: "—"}, errors.New("synthetic quota error")
+		})
 		previous := Snapshot{Provider: provider, DisplayText: "cached quota"}
-		s.cache[provider] = &cacheEntry{snap: previous, fetchedAt: time.Now()}
+		s.Store(provider, previous)
 		got, err := s.RefreshManual(context.Background(), provider)
 		if err == nil || got.DisplayText != previous.DisplayText || got.Error == "" {
 			t.Fatalf("%s: snapshot=%+v err=%v", provider, got, err)
 		}
+	}
+}
+
+func TestSharedKiroQuotaRefresh(t *testing.T) {
+	s := NewService()
+	started := make(chan string, 1)
+	release := make(chan struct{})
+	fetchDone := make(chan error, 1)
+	s.UseFetch(func(_ context.Context, provider string) (Snapshot, error) {
+		started <- provider
+		<-release
+		return Snapshot{Provider: provider, DisplayText: "Credits 40%", UpdatedAt: time.Now()}, nil
+	})
+	go func() {
+		_, err := s.RefreshManual(context.Background(), "kiroacp")
+		fetchDone <- err
+	}()
+	provider := <-started
+	during := s.Get("kiro")
+	aliasDuring := s.Get("kiroacp")
+	close(release)
+	if err := <-fetchDone; err != nil {
+		t.Fatal(err)
+	}
+	cooling, coolingErr := s.RefreshManual(context.Background(), "kiro")
+	if provider != "kiro" || !during.Fetching || !aliasDuring.Fetching ||
+		coolingErr != nil || cooling.Error == "" || cooling.Fetching {
+		t.Fatalf("provider=%q during=%+v alias=%+v cooldown=%+v err=%v", provider, during, aliasDuring, cooling, coolingErr)
+	}
+	all := s.GetAll()
+	if all["kiroacp"].DisplayText != "Credits 40%" || all["kiro"].DisplayText != all["kiroacp"].DisplayText {
+		t.Fatalf("alias=%+v kiro=%+v", all["kiroacp"], all["kiro"])
 	}
 }
