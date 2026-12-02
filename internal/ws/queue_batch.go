@@ -93,6 +93,13 @@ func (h *wsConn) onQueueBatch(msg clientMsg) {
 }
 
 func (h *wsConn) startQueuedBatch(q *db.QueuedMessage) error {
+	s, err := h.database.GetSession(h.sessionID)
+	if err != nil {
+		return err
+	}
+	if isCodexQuestionsMode(s) {
+		return errCodexQuestionsUnsupported
+	}
 	if _, _, err := h.database.QueueBatchInput(h.sessionID, *q); err != nil {
 		return err
 	}

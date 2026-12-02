@@ -33,9 +33,15 @@ func CreateSession(database *db.DB, session db.Session) (*db.Session, error) {
 	if err := ValidateInstructionArgs(&session, session.CliExtraArgs); err != nil {
 		return nil, err
 	}
-	return database.CreateSessionWithInstructions(session.Name, session.Description, session.WorkDir,
-		session.PermissionMode, session.AgentType, session.CliExtraArgs, session.InputMode,
-		session.DisguiseAgent, session.SystemInstruction, session.GlobalInstruction)
+	if session.CodexMode != "" {
+		if session.AgentType != agent.TypeCodex {
+			return nil, db.ErrCodexModeUnsupported
+		}
+		if !db.ValidCodexMode(session.CodexMode) {
+			return nil, db.ErrInvalidCodexMode
+		}
+	}
+	return database.CreateSessionRecord(session)
 }
 
 func nativeSystemInstruction(s *db.Session) string {

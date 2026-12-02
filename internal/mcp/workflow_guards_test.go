@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fasthttp/websocket"
 	fiberws "github.com/gofiber/contrib/websocket"
 	"github.com/gofiber/fiber/v2"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
@@ -274,32 +273,24 @@ func TestWorkflowAskSessionToPMRemainsExplicitQuestion(t *testing.T) {
 	}
 }
 
+// 真 MCP schema＋工作室批准：模型自己傳 confirmed／approval_id 不能核准；只有使用者在工作室回答才算。
 func TestWorkflowGlobalDeleteRealUserApproval(t *testing.T) {
-	database, d, base := guardSocketServer(t)
+	database, _, _ := guardSocketServer(t)
 	pm, _ := database.CreateSession("PM", "", "", "bypassPermissions", "claude", nil, "agent")
-	worker, _ := database.CreateSession("keep", "", "", "default", "claude", nil, "agent")
-	room, err := database.CreateRoom("room", []db.RoomMember{{SessionID: pm.ID, Role: db.RoomRolePM}, {SessionID: worker.ID, Role: db.RoomRoleWorker}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	user, _, err := websocket.DefaultDialer.Dial(base+pm.ID+"/ws", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer user.Close()
-	_ = user.SetReadDeadline(time.Now().Add(8 * time.Second))
-	for {
-		_, data, err := user.ReadMessage()
+	mk := func(name string) string {
+		s, err := database.CreateSession(name, "", "", "default", "claude", nil, "agent")
 		if err != nil {
 			t.Fatal(err)
 		}
-		var e struct{ Type string }
-		_ = json.Unmarshal(data, &e)
-		if e.Type == "sync" {
-			break
-		}
+		return s.ID
 	}
-	// 真 MCP schema；模型自行傳 confirmed 或 approval_id 仍不能核准。
+	one, w1, w2, w3 := mk("keep"), mk("w1"), mk("w2"), mk("w3")
+	room, err := database.CreateRoom("room", []db.RoomMember{{SessionID: pm.ID, Role: db.RoomRolePM}, {SessionID: one, Role: db.RoomRoleWorker},
+		{SessionID: w1, Role: db.RoomRoleWorker}, {SessionID: w2, Role: db.RoomRoleWorker}, {SessionID: w3, Role: db.RoomRoleWorker}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := deps{db: database}
 	srv := httptest.NewServer(NewHTTPHandler(database, nil, d.reg, 0))
 	defer srv.Close()
 	client, err := gomcp.NewClient(&gomcp.Implementation{Name: "user-approval", Version: "1"}, nil).Connect(t.Context(), &gomcp.StreamableClientTransport{Endpoint: srv.URL}, nil)
@@ -307,61 +298,81 @@ func TestWorkflowGlobalDeleteRealUserApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	forged, err := client.CallTool(t.Context(), &gomcp.CallToolParams{Name: "delete_session", Arguments: map[string]any{"session_id": worker.ID, "room_id": room.ID, "pm_session_id": pm.ID, "confirmed": true, "approval_id": "forged"}})
-	if err != nil {
-		t.Fatal(err)
+	call := func(name string, args map[string]any) *gomcp.CallToolResult {
+		res, err := client.CallTool(t.Context(), &gomcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
 	}
-	if !forged.IsError {
+	if !call("delete_session", map[string]any{"session_id": one, "room_id": room.ID, "pm_session_id": pm.ID, "confirmed": true, "approval_id": "forged"}).IsError {
 		t.Fatal("模型偽造批准欄位被接受")
 	}
-	result := make(chan *gomcp.CallToolResult, 1)
-	failure := make(chan error, 1)
+	// 名單含 PM、空名單：連批准卡都不該出現。
+	for name, ids := range map[string][]string{"含PM": {w1, pm.ID}, "空": {}} {
+		if !call("delete_sessions", map[string]any{"session_ids": ids, "room_id": room.ID, "pm_session_id": pm.ID, "expected_version": "x"}).IsError {
+			t.Fatalf("批次名單%s被接受", name)
+		}
+		if ws.PendingOperationApproval(room.ID) != nil {
+			t.Fatalf("批次名單%s仍產生批准卡", name)
+		}
+	}
 	board, err := database.RoomBoard(room.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() {
-		res, err := client.CallTool(t.Context(), &gomcp.CallToolParams{Name: "delete_session", Arguments: map[string]any{"session_id": worker.ID, "room_id": room.ID, "pm_session_id": pm.ID, "expected_version": board.Version}})
-		if err != nil {
-			failure <- err
-			return
-		}
-		result <- res
-	}()
-	for {
-		_, data, err := user.ReadMessage()
-		if err != nil {
-			t.Fatal(err)
-		}
-		var e struct {
-			Type     string
-			Question struct {
-				RequestID string `json:"request_id"`
+	answer := func(approve bool) {
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if a := ws.PendingOperationApproval(room.ID); a != nil {
+				for _, id := range []string{w1, w2, w3, one} {
+					if _, err := database.GetSession(id); err != nil {
+						t.Fatal("使用者批准前已刪除")
+					}
+				}
+				if err := ws.AnswerOperationApproval(room.ID, a.ID, approve); err != nil {
+					t.Fatal(err)
+				}
+				return
 			}
+			time.Sleep(5 * time.Millisecond)
 		}
-		_ = json.Unmarshal(data, &e)
-		if e.Type != "question_request" {
-			continue
-		}
-		if _, err := database.GetSession(worker.ID); err != nil {
-			t.Fatal("使用者批准前已刪除")
-		}
-		if err := user.WriteJSON(map[string]any{"type": "question_answer", "request_id": e.Question.RequestID, "answers": []any{map[string]any{"selected": []string{"批准這次操作"}}}}); err != nil {
-			t.Fatal(err)
-		}
-		break
+		t.Fatal("工作室沒有出現批准卡")
 	}
+	// 單筆：使用者取消 → 不刪。
+	res := make(chan *gomcp.CallToolResult, 1)
+	go func() {
+		res <- call("delete_session", map[string]any{"session_id": one, "room_id": room.ID, "pm_session_id": pm.ID, "expected_version": board.Version})
+	}()
+	answer(false)
+	if r := <-res; !r.IsError {
+		t.Fatal("使用者取消仍回成功")
+	}
+	if _, err := database.GetSession(one); err != nil {
+		t.Fatal("取消後資料消失")
+	}
+	// 批次：使用者批准一次 → 三位一起刪，名單外的留下。
+	board, _ = database.RoomBoard(room.ID)
+	go func() {
+		res <- call("delete_sessions", map[string]any{"session_ids": []string{w3, w1, w2}, "room_id": room.ID, "pm_session_id": pm.ID, "expected_version": board.Version})
+	}()
+	answer(true)
 	select {
-	case err := <-failure:
-		t.Fatal(err)
-	case res := <-result:
-		if res.IsError {
-			t.Fatalf("真正批准失敗：%+v", res)
+	case r := <-res:
+		if r.IsError {
+			t.Fatalf("批次批准失敗：%+v", r)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("刪除未完成")
+		t.Fatal("批次刪除未完成")
 	}
-	if _, err := database.GetSession(worker.ID); err == nil {
-		t.Fatal("目標仍存在")
+	for _, id := range []string{w1, w2, w3} {
+		if _, err := database.GetSession(id); err == nil {
+			t.Fatal("批次目標仍存在")
+		}
+	}
+	for _, id := range []string{pm.ID, one} {
+		if _, err := database.GetSession(id); err != nil {
+			t.Fatal("名單外成員被刪", err)
+		}
 	}
 }

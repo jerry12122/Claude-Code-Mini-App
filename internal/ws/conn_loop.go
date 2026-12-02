@@ -105,6 +105,8 @@ func (h *wsConn) handleMsg(msg clientMsg) {
 		h.send(update)
 	case "set_input_mode":
 		h.onSetInputMode(msg)
+	case "set_codex_mode":
+		h.onSetCodexMode(msg)
 	case "shell_run":
 		h.onShellRun(msg)
 	case "shell_approve":
@@ -223,6 +225,64 @@ func (h *wsConn) onSetInputMode(msg clientMsg) {
 		return
 	}
 	h.broadcast(serverMsg{Type: "input_mode_changed", Value: mode, ShellType: shellTypeString()})
+}
+
+func (h *wsConn) onSetCodexMode(msg clientMsg) {
+	if h.isGuest || h.mcpAgent || h.roomWake {
+		h.send(serverMsg{Type: "error", Code: "forbidden", Content: "只有擁有者可以切換 Codex 模式"})
+		return
+	}
+	if h.agentType != agent.TypeCodex {
+		h.send(serverMsg{Type: "error", Code: "invalid", Content: db.ErrCodexModeUnsupported.Error()})
+		return
+	}
+	mode := strings.TrimSpace(msg.Mode)
+	if !db.ValidCodexMode(mode) {
+		h.send(serverMsg{Type: "error", Code: "invalid", Content: db.ErrInvalidCodexMode.Error()})
+		return
+	}
+	withWorkAdmission(h.send, "", func() {
+		dl := dispatchLock(h.sessionID)
+		dl.Lock()
+		defer dl.Unlock()
+		s, err := h.database.GetSession(h.sessionID)
+		if err != nil {
+			h.send(serverMsg{Type: "error", Code: "failed", Content: err.Error()})
+			return
+		}
+		if s.AgentType != agent.TypeCodex {
+			h.send(serverMsg{Type: "error", Code: "invalid", Content: db.ErrCodexModeUnsupported.Error()})
+			return
+		}
+		_, permWait := permPending(h.sessionID)
+		if taskIsActive(h.sessionID) || shellTaskActive(h.sessionID) || runNowPending(h.sessionID) != nil ||
+			permWait || questionPending(h.sessionID) != nil || peekShellPending(h.sessionID) != nil ||
+			strings.TrimSpace(s.PendingDenials) != "" || strings.TrimSpace(s.ShellPending) != "" || s.Status != db.SessionStatusIdle {
+			h.send(serverMsg{Type: "error", Code: "busy", Content: "請等目前任務或待確認請求結束後再切換 Codex 模式"})
+			return
+		}
+		if qCount, qErr := h.database.CountQueuedMessages(h.sessionID); qErr != nil {
+			h.send(serverMsg{Type: "error", Code: "failed", Content: "無法確認佇列狀態，請稍後再試"})
+			return
+		} else if qCount > 0 {
+			h.send(serverMsg{Type: "error", Code: "busy", Content: "請先處理或清空佇列後再切換 Codex 模式"})
+			return
+		}
+		curMode := s.CodexMode
+		if curMode == "" {
+			curMode = db.CodexModeExec
+		}
+		if curMode == db.CodexModeQuestions && mode == db.CodexModeExec && strings.TrimSpace(s.AgentSessionID) != "" {
+			h.send(serverMsg{Type: "error", Code: "unsupported", Content: "已有對話執行緒的 Plan 問答會話目前不支援切換回一般執行"})
+			return
+		}
+		if err := h.database.UpdateCodexMode(h.sessionID, mode); err != nil {
+			slog.Info(fmt.Sprintf("[ws] UpdateCodexMode: %v", err))
+			h.send(serverMsg{Type: "error", Code: "failed", Content: "無法儲存 Codex 模式，請稍後再試"})
+			return
+		}
+		h.broadcast(serverMsg{Type: "codex_mode_changed", Value: mode, CodexMode: mode})
+	})
 }
 
 func (h *wsConn) onShellRun(msg clientMsg) {

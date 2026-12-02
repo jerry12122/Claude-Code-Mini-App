@@ -19,7 +19,7 @@ const files = [
   'chat/AttachmentCards.js', 'chat/ChatHeader.js', 'chat/ComposerTools.js', 'chat/SessionActionCards.js',
   'hooks/quotaResumeBanner.js', 'chat/QuotaResumeBanner.js', 'chat/VirtualMessages.js',
   'hooks/useChatSocket.js', 'chat/ChatView.js', 'hooks/rooms.js', 'hooks/roomPoller.js',
-  'hooks/useRoomTimeline.js', 'session/RoomMessageBubble.js', 'session/RoomControls.js', 'session/RoomView.js',
+  'hooks/useRoomTimeline.js', 'hooks/useRoomApproval.js', 'session/RoomMessageBubble.js', 'session/RoomControls.js', 'session/RoomApprovalCard.js', 'session/RoomView.js',
 ].filter((file) => fs.existsSync(path.join(root, file)));
 
 function pngChunk(type, data) {

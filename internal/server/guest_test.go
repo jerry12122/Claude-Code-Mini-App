@@ -93,6 +93,9 @@ func newGuestEnv(t *testing.T) *guestEnv {
 	app.Put("/rooms/:id", auth, roomsH.Update)
 	app.Delete("/rooms/:id", auth, roomsH.Delete)
 	app.Get("/rooms/:id/timeline", auth, roomsH.Timeline)
+	approvalRT := roomRuntime{db: database}
+	app.Get("/rooms/:id/approval", auth, approvalRT.approvalPending)
+	app.Post("/rooms/:id/approval", auth, approvalRT.approvalAnswer)
 	app.Post("/share/:token/join", api.JoinLimiter(), shareH.Join)
 	app.Use("/sessions/:id/ws", func(c *fiber.Ctx) error {
 		if fiberws.IsWebSocketUpgrade(c) {
@@ -261,6 +264,8 @@ func TestGuest_InvalidTokenAndOwnerRoutesForbidden(t *testing.T) {
 		{"PUT", "/rooms/x"},
 		{"DELETE", "/rooms/x"},
 		{"GET", "/rooms/x/timeline"},
+		{"GET", "/rooms/x/approval"},
+		{"POST", "/rooms/x/approval"},
 	} {
 		if code := e.status(tc.method, tc.path, tok); code != 403 {
 			t.Errorf("%s %s 訪客應 403，got %d", tc.method, tc.path, code)

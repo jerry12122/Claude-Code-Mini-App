@@ -159,6 +159,7 @@ func (h *SessionHandler) Create(c *fiber.Ctx) error {
 		AgentType         string          `json:"agent_type"`
 		CliExtraArgs      []string        `json:"cli_extra_args"`
 		InputMode         string          `json:"input_mode"`
+		CodexMode         json.RawMessage `json:"codex_mode"`
 		SystemInstruction json.RawMessage `json:"system_instruction"`
 		// Effort：選填，空字串＝不指定交給 CLI 用預設。沿用既有 set_effort 的自由字串，不另驗證合法值。
 		Effort string `json:"effort"`
@@ -238,12 +239,25 @@ func (h *SessionHandler) Create(c *fiber.Ctx) error {
 	if instruction != "" && (body.InputMode == "shell" || !agent.SupportsSystemInstruction(body.AgentType)) {
 		return c.Status(400).JSON(fiber.Map{"error": "system_instruction 僅支援 Claude、Codex、Antigravity 的 agent 模式"})
 	}
+	codexMode := ""
+	if body.CodexMode != nil {
+		if string(body.CodexMode) == "null" || json.Unmarshal(body.CodexMode, &codexMode) != nil {
+			return c.Status(400).JSON(fiber.Map{"error": "codex_mode 必須是字串"})
+		}
+		codexMode = strings.TrimSpace(codexMode)
+		if body.AgentType != agent.TypeCodex {
+			return c.Status(400).JSON(fiber.Map{"error": db.ErrCodexModeUnsupported.Error()})
+		}
+		if !db.ValidCodexMode(codexMode) {
+			return c.Status(400).JSON(fiber.Map{"error": db.ErrInvalidCodexMode.Error()})
+		}
+	}
 	s, err := ws.CreateSession(h.db, db.Session{
 		Name: body.Name, Description: body.Description, WorkDir: body.WorkDir, PermissionMode: body.PermissionMode,
-		AgentType: body.AgentType, CliExtraArgs: cliExtra, InputMode: body.InputMode, DisguiseAgent: disguiseAgent,
+		AgentType: body.AgentType, CliExtraArgs: cliExtra, InputMode: body.InputMode, CodexMode: codexMode, DisguiseAgent: disguiseAgent,
 		SystemInstruction: instruction,
 	})
-	if errors.Is(err, ws.ErrInstructionConflict) || errors.Is(err, ws.ErrInstructionTooLong) {
+	if errors.Is(err, ws.ErrInstructionConflict) || errors.Is(err, ws.ErrInstructionTooLong) || errors.Is(err, db.ErrInvalidCodexMode) || errors.Is(err, db.ErrCodexModeUnsupported) {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 	if err != nil {

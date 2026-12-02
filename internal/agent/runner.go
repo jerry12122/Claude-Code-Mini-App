@@ -155,4 +155,7 @@ const (
 	// Codex：轉成 -c model_reasoning_effort=<level>（無獨立旗標）
 	// Cursor：不支援獨立旗標，忽略
 	ArgEffort = "effort"
+
+	// ArgCodexMode 指定 Codex 的執行模式（"" 或 "exec" 為一般 exec，"questions" 為單輪短命 app-server Plan 模式）。
+	ArgCodexMode = "codex_mode"
 )

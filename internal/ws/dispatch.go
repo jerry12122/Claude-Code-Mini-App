@@ -9,8 +9,22 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 )
+
+var errCodexQuestionsUnsupported = errors.New("Codex Plan 問答執行通道尚未啟用")
+
+func isCodexQuestionsMode(s *db.Session) bool {
+	return s != nil && s.AgentType == agent.TypeCodex && s.CodexMode == db.CodexModeQuestions
+}
+
+func codexDispatchErrorCode(err error) string {
+	if errors.Is(err, errCodexQuestionsUnsupported) {
+		return "unsupported"
+	}
+	return ""
+}
 
 func idleDeliveryError(err error) string {
 	if errors.Is(err, db.ErrQueueBatchInvalid) {
@@ -74,6 +88,9 @@ func (d *sessionDispatcher) runNowItem(id int64) (*db.QueuedMessage, error) {
 	if !supportsRunNow(s.AgentType) {
 		return nil, fmt.Errorf("此 agent 不支援立刻執行")
 	}
+	if isCodexQuestionsMode(s) {
+		return nil, errCodexQuestionsUnsupported
+	}
 	_, permission := permPending(d.sessionID)
 	if permission || questionPending(d.sessionID) != nil || strings.TrimSpace(s.PendingDenials) != "" {
 		return nil, fmt.Errorf("請先處理待確認的授權或問題")
@@ -111,7 +128,7 @@ func (d *sessionDispatcher) RunNow(id int64) {
 	defer dl.Unlock()
 	q, err := d.runNowItem(id)
 	if err != nil {
-		d.reply(serverMsg{Type: "error", Content: err.Error()})
+		d.reply(serverMsg{Type: "error", Code: codexDispatchErrorCode(err), Content: err.Error()})
 		return
 	}
 	done := runNowPending(d.sessionID)
@@ -144,7 +161,7 @@ func (d *sessionDispatcher) RunNow(id int64) {
 		}
 	}
 	if _, err := d.runNowItem(id); err != nil {
-		d.reply(serverMsg{Type: "error", Content: err.Error()})
+		d.reply(serverMsg{Type: "error", Code: codexDispatchErrorCode(err), Content: err.Error()})
 		return
 	}
 	if taskIsActive(d.sessionID) {
@@ -152,7 +169,7 @@ func (d *sessionDispatcher) RunNow(id int64) {
 		return
 	}
 	if err := d.start(clientMsg{Data: q.Content, AttachmentIDs: q.AttachmentIDs, interrupted: done != nil}, q); err != nil {
-		d.reply(serverMsg{Type: "error", Content: err.Error()})
+		d.reply(serverMsg{Type: "error", Code: codexDispatchErrorCode(err), Content: err.Error()})
 	}
 	d.broadcastQueue()
 }
@@ -198,7 +215,7 @@ func (d *sessionDispatcher) drainLocked(guarded bool) {
 	}
 	if err := d.start(clientMsg{Data: q.Content, AttachmentIDs: q.AttachmentIDs}, &q); err != nil {
 		_ = d.database.SetQueuePaused(d.sessionID, true)
-		d.broadcast(serverMsg{Type: "error", Content: err.Error()})
+		d.broadcast(serverMsg{Type: "error", Code: codexDispatchErrorCode(err), Content: err.Error()})
 	}
 	d.broadcastQueue()
 }
@@ -209,7 +226,7 @@ func (d *sessionDispatcher) Dispatch(input clientMsg) {
 		if input.RequestID != "" {
 			kind = "input_rejected"
 		}
-		d.reply(serverMsg{Type: kind, RequestID: input.RequestID, Content: err.Error()})
+		d.reply(serverMsg{Type: kind, RequestID: input.RequestID, Code: codexDispatchErrorCode(err), Content: err.Error()})
 	}
 	uncertain := func(err error) {
 		if errors.Is(err, db.ErrInputConflict) {
@@ -261,6 +278,10 @@ func (d *sessionDispatcher) Dispatch(input clientMsg) {
 	}
 	if strings.TrimSpace(s.ShellPending) != "" {
 		reject(fmt.Errorf("請先處理待確認的 Shell 指令"))
+		return
+	}
+	if isCodexQuestionsMode(s) {
+		reject(errCodexQuestionsUnsupported)
 		return
 	}
 	if input.RequestID != "" {

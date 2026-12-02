@@ -83,8 +83,8 @@ func TestManualUnreadUpgradeFromVersion6(t *testing.T) {
 	if manual != 0 || revision != 0 {
 		t.Fatalf("舊資料預設 manual=%d revision=%d，want 0/0", manual, revision)
 	}
-	if got := userVersion(t, upgraded); got != 7 {
-		t.Fatalf("升級後 user_version=%d，want 7", got)
+	if got := userVersion(t, upgraded); got != len(migrations) {
+		t.Fatalf("升級後 user_version=%d，want %d", got, len(migrations))
 	}
 	var fk int
 	if err := upgraded.QueryRow(`PRAGMA foreign_keys`).Scan(&fk); err != nil || fk != 0 {
@@ -114,8 +114,8 @@ func TestManualUnreadUpgradeFromVersion6(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	if got := userVersion(t, reopened); got != 7 {
-		t.Fatalf("重開 user_version=%d，want 7", got)
+	if got := userVersion(t, reopened); got != len(migrations) {
+		t.Fatalf("重開 user_version=%d，want %d", got, len(migrations))
 	}
 	if err := reopened.QueryRow(`SELECT manual_unread, manual_unread_revision, category_id, content FROM sessions s JOIN messages m ON m.session_id=s.id WHERE s.id='s1'`).Scan(&manual, &revision, &categoryID, &content); err != nil || manual != 0 || revision != 0 || categoryID != cat.ID || content != "done-body" {
 		t.Fatalf("重開 manual=%d rev=%d cat=%s content=%s err=%v", manual, revision, categoryID, content, err)
