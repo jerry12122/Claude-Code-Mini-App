@@ -201,6 +201,7 @@ test('sync：不覆蓋已載入舊頁；離線（無 scope）保留；改綁後�
 
 function createHarness() {
   const ctx = loadContext();
+  ctx.isGuestMode = false;
   const sockets = [];
   const fetches = [];
   class FakeWS {
@@ -262,6 +263,7 @@ function createHarness() {
         if (changed) queue.push(() => { if (h.cleanup) h.cleanup(); h.cleanup = fn() || null; h.deps = deps; });
       },
     };
+    api.useLayoutEffect = api.useEffect;
     function render() {
       if (busy) { dirty = true; return; }
       busy = true;

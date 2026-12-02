@@ -1,5 +1,42 @@
 // A pending history.back must finish before another composer can own the top entry.
 let composerToolsBackPending = false;
+let composerToolsDisplayTransition;
+
+function canTransitionDisplay() {
+  if (composerToolsDisplayTransition !== undefined) return composerToolsDisplayTransition;
+  if (!CSS.supports('transition-behavior', 'allow-discrete')) return false;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;transition:display 1s allow-discrete!important;display:block';
+  document.body.appendChild(probe);
+  getComputedStyle(probe).display;
+  probe.style.display = 'none';
+  composerToolsDisplayTransition = getComputedStyle(probe).display === 'block';
+  probe.remove();
+  return composerToolsDisplayTransition;
+}
+
+// ponytail: 同一個抽屜共用短逾時，避免動畫取消或暫停時無法關閉。
+async function closeComposerTools(dialog, finish) {
+  if (!dialog?.open || matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      (CSS.supports('overlay', 'auto') && canTransitionDisplay())) {
+    finish();
+    return;
+  }
+  if (dialog.hasAttribute('data-closing')) return;
+  dialog.setAttribute('data-closing', '');
+  const animations = dialog.getAnimations?.({ subtree: true }) || [];
+  if (animations.length) {
+    let timeout;
+    await Promise.race([
+      Promise.allSettled(animations.map(animation => animation.finished)),
+      new Promise(resolve => { timeout = setTimeout(resolve, 350); }),
+    ]);
+    clearTimeout(timeout);
+  }
+  if (!dialog.hasAttribute('data-closing')) return;
+  dialog.removeAttribute('data-closing');
+  finish();
+}
 
 function ComposerToolChoice({ id, label, value, options, onChange, disabled, danger, sheet }) {
   const name = React.useId();
@@ -44,17 +81,26 @@ function ComposerTools({ open, setOpen, enabled, children }) {
   const plusRef = useRef(null);
   const dialogRef = useRef(null);
   const originRef = useRef(null);
+  const keyboardRef = useRef(null);
+  const fullHeightRef = useRef(innerHeight);
   const stateRef = useRef({});
   const token = React.useId();
   const titleId = React.useId();
   const close = (restoreFocus = true) => {
-    dialogRef.current?.close();
-    originRef.current = null;
-    setOpen(false);
-    setPage(null);
-    if (restoreFocus && plusRef.current?.isConnected) plusRef.current.focus({ preventScroll: true });
+    const dialog = dialogRef.current;
+    const finish = () => {
+      if (dialog?.open) dialog.close();
+      keyboardRef.current = null;
+      originRef.current = null;
+      setOpen(false);
+      setPage(null);
+      if (restoreFocus && plusRef.current?.isConnected) plusRef.current.focus({ preventScroll: true });
+    };
+    if (restoreFocus) closeComposerTools(dialog, finish);
+    else finish();
   };
   const back = () => {
+    if (dialogRef.current?.hasAttribute('data-closing')) return;
     if (page) {
       originRef.current = page.id;
       setPage(null);
@@ -95,33 +141,68 @@ function ComposerTools({ open, setOpen, enabled, children }) {
       return undefined;
     }
     const dialog = dialogRef.current;
-    dialog.showModal();
-    dialog.querySelector('[data-tools-close]').focus({ preventScroll: true });
-    history.pushState({ ...history.state, miniappComposerTools: token }, '', location.href);
+    const viewport = window.visualViewport;
+    const viewportHeight = () => Number.isFinite(viewport?.height) && viewport.height > 0 ? viewport.height : null;
+    const viewportTop = () => Number.isFinite(viewport?.offsetTop) ? viewport.offsetTop : 0;
+    const keyboardHeight = keyboardRef.current;
+    keyboardRef.current = null;
     const position = () => {
-      const viewport = window.visualViewport;
-      dialog.style.setProperty('--tools-height', `${Math.min(viewport?.height || innerHeight, window.Telegram?.WebApp?.viewportHeight || Infinity) * .7}px`);
-      dialog.style.bottom = `${Math.max(0, innerHeight - ((viewport?.offsetTop || 0) + (viewport?.height || innerHeight)))}px`;
+      dialog.style.bottom = `${Math.max(0, innerHeight - viewportTop() - (viewportHeight() ?? innerHeight))}px`;
     };
-    position();
-    window.addEventListener('resize', position);
-    window.visualViewport?.addEventListener('resize', position);
-    window.visualViewport?.addEventListener('scroll', position);
     const tg = window.Telegram?.WebApp;
     const button = tg?.isVersionAtLeast?.('6.1') ? tg.BackButton : null;
-    const wasVisible = button?.isVisible;
     const onBack = () => stateRef.current.back();
-    button?.show();
-    button?.onClick(onBack);
-    tg?.onEvent?.('viewportChanged', position);
+    let wasVisible;
+    let frame;
+    let timeout;
+    const show = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timeout);
+      const height = viewportHeight();
+      const tgHeight = tg?.viewportHeight;
+      const visibleHeight = height && (Number.isFinite(tgHeight) && tgHeight > 0 ? Math.min(height, tgHeight) : height);
+      dialog.style.setProperty('--tools-height', visibleHeight ? `${visibleHeight * .7}px` : '70svh');
+      position();
+      dialog.showModal();
+      dialog.querySelector('[data-tools-close]').focus({ preventScroll: true });
+      history.pushState({ ...history.state, miniappComposerTools: token }, '', location.href);
+      window.addEventListener('resize', position);
+      viewport?.addEventListener('resize', position);
+      viewport?.addEventListener('scroll', position);
+      wasVisible = !!button?.isVisible;
+      button?.show();
+      button?.onClick(onBack);
+      tg?.onEvent?.('viewportChanged', position);
+    };
+    if (keyboardHeight && viewportHeight()) {
+      let height = viewportHeight();
+      let top = viewportTop();
+      let stableSince = performance.now();
+      const wait = (now) => {
+        const nextHeight = viewportHeight();
+        const nextTop = viewportTop();
+        if (Math.abs(nextHeight - height) > 1 || Math.abs(nextTop - top) > 1) {
+          height = nextHeight;
+          top = nextTop;
+          stableSince = now;
+        }
+        if (!nextHeight || (nextHeight >= keyboardHeight - 100 && now - stableSince >= 64)) show();
+        else frame = requestAnimationFrame(wait);
+      };
+      timeout = setTimeout(show, 350);
+      frame = requestAnimationFrame(wait);
+    } else show();
     return () => {
-      dialog.close();
+      clearTimeout(timeout);
+      cancelAnimationFrame(frame);
+      dialog.removeAttribute('data-closing');
+      if (dialog.open) dialog.close();
       releaseHistory();
       window.removeEventListener('resize', position);
-      window.visualViewport?.removeEventListener('resize', position);
-      window.visualViewport?.removeEventListener('scroll', position);
+      viewport?.removeEventListener('resize', position);
+      viewport?.removeEventListener('scroll', position);
       button?.offClick(onBack);
-      if (button && !wasVisible) button.hide();
+      if (button && wasVisible === false) button.hide();
       tg?.offEvent?.('viewportChanged', position);
     };
   }, [open, mobile, enabled, desktop]);
@@ -143,7 +224,19 @@ function ComposerTools({ open, setOpen, enabled, children }) {
     <>
       <button type="button" ref={plusRef} className="ra-composer-plus" aria-label="聊天工具"
         aria-haspopup="dialog" aria-expanded={open} aria-controls={titleId + '-dialog'} disabled={!enabled}
-        onClick={() => { if (!open && !composerToolsBackPending) { setPage(null); setOpen(true); } }}>
+        onPointerDown={event => {
+          if (document.activeElement?.matches('textarea[data-chat-input]')) event.preventDefault();
+        }}
+        onClick={() => {
+          if (open || composerToolsBackPending) return;
+          const input = document.activeElement;
+          if (input?.matches('textarea[data-chat-input]')) {
+            keyboardRef.current = Math.max(fullHeightRef.current, innerHeight);
+            input.blur();
+          } else fullHeightRef.current = innerHeight;
+          setPage(null);
+          setOpen(true);
+        }}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
       </button>
       {ReactDOM.createPortal(
