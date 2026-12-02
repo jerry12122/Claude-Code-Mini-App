@@ -1,4 +1,5 @@
 """Actual ChatView integration checks; Python + Playwright + Edge + Go, no npm."""
+import os
 import re
 import subprocess
 import tempfile
@@ -22,7 +23,7 @@ compiled = subprocess.run(["go", "run", "github.com/evanw/esbuild/cmd/esbuild", 
                           input=source, encoding="utf-8", capture_output=True, cwd=repo, check=True).stdout
 setup = r"""
 const {useState,useRef,useCallback,useMemo,useEffect,useLayoutEffect}=React;
-const isGuestMode=false, AGENT_LABEL={claude:'Claude',codex:'Codex',cursor:'Cursor',telegram:'Telegram'};
+const isGuestMode=false, isTMA=false, AGENT_LABEL={claude:'Claude',codex:'Codex',cursor:'Cursor',telegram:'Telegram'};
 const SHARE_TOKEN_FROM_URL='';
 const SESSION_STATE_LABEL={IDLE:'閒置',THINKING:'思考中'};
 function sessionStateChipClass(){return ''}
@@ -79,7 +80,7 @@ flush = socket_source[socket_source.index('  const flushPendingModes ='):socket_
 setup = setup.replace('// ACTUAL_FLUSH', flush)
 file = {"name": "attachment.txt", "mimeType": "text/plain", "buffer": b"hello"}
 browser_errors = []
-screenshot_dir = repo / '.spectra/design-cache/mobile-composer-sheet'
+screenshot_dir = Path(os.environ.get('MINIAPP_TEST_SCREENSHOTS', repo / '.spectra/design-cache/mobile-composer-sheet'))
 screenshot_dir.mkdir(parents=True, exist_ok=True)
 
 with tempfile.TemporaryDirectory(prefix="composer-check-") as tmp, sync_playwright() as p:
@@ -88,8 +89,9 @@ with tempfile.TemporaryDirectory(prefix="composer-check-") as tmp, sync_playwrig
     browser = p.chromium.launch(channel="msedge", headless=True)
     try:
         def load(width=1280, height=900, touch=False, config=None, props=None, writable=True):
-            page = browser.new_page(viewport={"width": width, "height": height}, has_touch=touch)
-            page.route('https://**', lambda route: route.abort())
+            page = browser.new_page(viewport={"width": width, "height": height}, has_touch=touch, service_workers="block")
+            page.route(re.compile(r"^https?:"), lambda route: route.abort())
+            page.route_web_socket(re.compile(r"^wss?:"), lambda ws: ws.close())
             page.on("pageerror", lambda error: browser_errors.append(str(error)))
             page.goto(fixture.as_uri())
             page.add_script_tag(path=str(root / "js/vendor/tailwind.js"))
@@ -109,30 +111,41 @@ with tempfile.TemporaryDirectory(prefix="composer-check-") as tmp, sync_playwrig
         page = load(390, 844, True)
         page.emulate_media(reduced_motion='no-preference')
         for _ in range(2):
-            page.wait_for_function('!composerToolsBackPending')
-            positions = page.get_by_role('button', name='聊天工具', exact=True).evaluate("""el => {
+            page.wait_for_function("""!composerToolsBackPending &&
+                getComputedStyle(document.querySelector('.ra-composer-sheet')).display === 'none'""")
+            entry = page.get_by_role('button', name='聊天工具', exact=True).evaluate("""el => {
                 ReactDOM.flushSync(() => el.click());
                 const sheet = document.querySelector('.ra-composer-sheet');
-                const slide = sheet.getAnimations().find(a => a.animationName === 'ra-tools-slide-up');
+                const slide = sheet.getAnimations().find(a => a.transitionProperty === 'transform');
+                const shade = sheet.getAnimations({ subtree: true }).find(a => a.transitionProperty === 'background-color');
                 if (!slide) throw new Error('Missing sheet entry animation');
+                if (!shade) throw new Error('Missing backdrop entry animation');
                 slide.pause();
-                return [0, 140, 280].map(time => {
+                shade.pause();
+                const frames = [0, 140, 280].map(time => {
                     slide.currentTime = time;
-                    return sheet.getBoundingClientRect().top;
+                    shade.currentTime = time;
+                    return [sheet.getBoundingClientRect().top, getComputedStyle(sheet, '::backdrop').backgroundColor];
                 });
+                return {frames, duration: slide.effect.getTiming().duration};
             }""")
+            positions, shades = zip(*entry["frames"])
             assert positions[0] > positions[1] > positions[2], positions
             assert abs(positions[0] - 844) <= 1, positions
             expect(page.locator('.ra-composer-sheet')).to_have_css('transform', 'none')
-            expect(page.locator('.ra-composer-sheet')).to_have_css('animation-duration', '0.28s')
-            assert page.locator('.ra-composer-sheet').evaluate("el => getComputedStyle(el, '::backdrop').animationName") == 'ra-tools-backdrop-in'
+            assert entry["duration"] == 280
+            assert len(set(shades)) == 3, shades
             page.get_by_role('button', name='關閉聊天工具').click()
-        page.wait_for_function('!composerToolsBackPending')
+        page.wait_for_function("""!composerToolsBackPending &&
+            getComputedStyle(document.querySelector('.ra-composer-sheet')).display === 'none'""")
         page.emulate_media(reduced_motion='reduce')
         page.get_by_role('button', name='聊天工具', exact=True).click()
         expect(page.locator('.ra-composer-sheet')).to_have_css('animation-name', 'none')
         expect(page.locator('.ra-composer-sheet')).to_have_css('transform', 'none')
         assert page.locator('.ra-composer-sheet').evaluate("el => getComputedStyle(el, '::backdrop').animationName") == 'none'
+        reduced_durations = page.locator('.ra-composer-sheet').evaluate("""el =>
+            [getComputedStyle(el).transitionDuration, getComputedStyle(el, '::backdrop').transitionDuration]""")
+        assert reduced_durations == ['0s', '0s'], reduced_durations
         page.close()
 
         # Clicking the bar's padding must focus the input instead of leaving a stray caret.
@@ -143,6 +156,7 @@ with tempfile.TemporaryDirectory(prefix="composer-check-") as tmp, sync_playwrig
         assert page.evaluate("([x,y])=>document.elementFromPoint(x,y).classList.contains('ra-cmd-bar')", [x, y]), "probe must hit the bar itself"
         page.mouse.click(x, y)
         expect(field).to_be_focused()
+        page.screenshot(path=str(screenshot_dir / 'implementation-1280-dark.png'))
         page.close()
 
         page = load()
@@ -309,6 +323,7 @@ with tempfile.TemporaryDirectory(prefix="composer-check-") as tmp, sync_playwrig
             assert page.locator('dialog[open]').bounding_box()['height'] <= 211
             expect(page.get_by_role('button', name='關閉聊天工具')).to_be_in_viewport()
             page.evaluate("delete visualViewport.height;visualViewport.dispatchEvent(new Event('resize'))")
+            expect(page.locator('dialog[open]')).to_have_css('transform', 'none')
             for theme in ['dark', 'light']:
                 page.evaluate('theme=>document.documentElement.dataset.theme=theme', theme)
                 page.screenshot(path=str(screenshot_dir / f'implementation-{width}-{theme}.png'))

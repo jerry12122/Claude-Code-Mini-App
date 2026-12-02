@@ -1,3 +1,31 @@
+const sessionTimelineCache = new Map();
+let sessionTimelineAuthGen = 0;
+
+function clearSessionTimelineCache(sessionId) {
+  if (sessionId === undefined) {
+    sessionTimelineCache.clear();
+    return;
+  }
+  for (const [key, entry] of sessionTimelineCache) {
+    if (entry.sessionId === sessionId) sessionTimelineCache.delete(key);
+  }
+}
+
+function bumpSessionCacheAuthGen() {
+  sessionTimelineAuthGen += 1;
+  clearSessionTimelineCache();
+}
+
+function readSessionTimelinePreview(generation, sessionId, isTG) {
+  for (const [key, entry] of sessionTimelineCache) {
+    if (entry.generation !== generation || entry.sessionId !== sessionId || (entry.scope !== 'web') !== isTG) continue;
+    sessionTimelineCache.delete(key);
+    sessionTimelineCache.set(key, entry);
+    return entry;
+  }
+  return null;
+}
+
 /**
  * ChatView 的 WebSocket 生命週期 + 串流解析 + 訊息／設定狀態。
  * 從 ChatView.js 抽出（原本塞在元件裡的 330 行 init effect）。
@@ -6,6 +34,10 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   // 分享訪客：{ nickname, role, mode, ... }；null＝擁有者。snapshot 模式只讀歷史、不連 WS。
   const isGuest = !!guest;
   const guestSnapshot = isGuest && guest.mode === 'snapshot';
+  const generation = useRef(sessionTimelineAuthGen).current;
+  const cacheEnabled = syncMessages && !isGuest && !isGuestMode;
+  const isTG = agentType === 'telegram';
+  const [preview, setPreview] = useState(null);
   const [online, setOnline] = useState([]);
   /** 分享被結束／到期時的原因（revoked / expired）；有值就不再重連 */
   const [shareEnded, setShareEnded] = useState('');
@@ -38,7 +70,6 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   historyPagingRef.current = historyPaging;
   /** Telegram：最近一次 sync 的已驗證 scope（改綁偵測） */
   const tgScopeRef = useRef('');
-  const isTG = agentType === 'telegram';
   /** 較早頁請求：單頁 inflight 去重（{ controller }）；generation 在換 session／scope 時遞增，過期回應直接丟棄。 */
   const tgReqRef = useRef(null);
   const tgGenRef = useRef(0);
@@ -95,6 +126,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   const streamBuf = useRef('');
   const connGenRef = useRef(0);
   const activeSessionRef = useRef(session.id);
+  const timelineSessionRef = useRef(null);
   const reconnectTimerRef = useRef(null);
   /** 後端已套用的權限／輸入模式（送出時若與畫面選擇不同才送 set_mode／set_input_mode） */
   const serverPermAppliedRef = useRef(null);
@@ -103,7 +135,10 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   const serverEffortAppliedRef = useRef(null);
 
   // session 切換時重置訊息／連線相關狀態，避免殘留舊會話上下文
-  useEffect(() => {
+  const timelineSession = JSON.stringify([session.id, agentType, isGuest, guestSnapshot, syncMessages]);
+  const isCurrentTimeline = timelineSessionRef.current === timelineSession;
+  useLayoutEffect(() => {
+    timelineSessionRef.current = timelineSession;
     activeSessionRef.current = session.id;
     readIDsRef.current = new Set();
     streamBuf.current = '';
@@ -114,7 +149,10 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     setMessages([]);
     setTgPaging(null);
     setHistoryPaging(null);
-    tgScopeRef.current = '';
+    const cached = cacheEnabled && generation === sessionTimelineAuthGen
+      ? readSessionTimelinePreview(generation, session.id, isTG) : null;
+    tgScopeRef.current = isTG ? cached?.scope || '' : '';
+    setPreview(cached);
     setHistLoaded(false);
     setSyncedSessionId('');
     setConnected(false);
@@ -142,7 +180,22 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     setQuotaResume(emptyQuotaResume());
     setLingering(false);
     setShellPendingCmd(null);
-  }, [session.id]);
+  }, [timelineSession]);
+
+  useLayoutEffect(() => {
+    if (!cacheEnabled || !isCurrentTimeline || generation !== sessionTimelineAuthGen ||
+        !histLoaded || syncedSessionId !== session.id) return;
+    const scope = isTG ? tgScopeRef.current : 'web';
+    if (!scope) return;
+    const key = JSON.stringify([generation, scope, session.id]);
+    if (!messages.length) {
+      sessionTimelineCache.delete(key);
+      return;
+    }
+    sessionTimelineCache.set(key, { generation, scope, sessionId: session.id, messages });
+    // ponytail: 八個會話共用一個 Map，沿用插入順序驅逐最久未開啟的會話。
+    if (sessionTimelineCache.size > 8) sessionTimelineCache.delete(sessionTimelineCache.keys().next().value);
+  }, [cacheEnabled, isCurrentTimeline, generation, histLoaded, syncedSessionId, session.id, isTG, messages]);
 
   // 設定同步獨立成一支：側欄刷新換了 session 物件（model/effort/permission_mode 變動）時只更新設定，
   // 不能碰 connected／messages——WS effect 只看 session.id，重置了就不會重連，banner 會卡到重新掛載。
@@ -245,7 +298,8 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     let cancelled = false;
 
     const isCurrent = () =>
-      !cancelled && effectGen === connGenRef.current && activeSessionRef.current === session.id;
+      !cancelled && effectGen === connGenRef.current && timelineSessionRef.current === timelineSession &&
+      (!cacheEnabled || generation === sessionTimelineAuthGen);
 
     const clearReconnectTimer = () => {
       if (reconnectTimerRef.current) {
@@ -315,7 +369,11 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           setHistoryPaging({ nextCursor: hist[0]?.id || null, hasMore: hist.length === 100, loading: false });
         }
       }
-      if (isCurrent()) setHistLoaded(true);
+      if (isCurrent()) {
+        // 首頁 HTTP 已完成；預覽從未進入實際訊息清單，空頁也能取代它。
+        setPreview(null);
+        setHistLoaded(true);
+      }
 
       // 建立 WebSocket（snapshot 分享沒有即時連線，只讀上面載入的歷史）；非 TG 已在 init 開頭先連。
       if (!guestSnapshot && isTG) connectWS();
@@ -357,7 +415,12 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
         const scope = msg.telegram_scope || null;
         const prevScope = tgScopeRef.current;
         if (scope) tgScopeRef.current = tgScopeKey(scope);
-        if (tgScopeChanged(messagesRef.current, scope, prevScope)) {
+        const scopeChanged = tgScopeChanged(messagesRef.current, scope, prevScope);
+        if (cacheEnabled && scopeChanged) {
+          clearSessionTimelineCache(session.id);
+          setPreview(null);
+        }
+        if (scopeChanged) {
           // 帳號／對象改變：中止進行中的請求並重置游標，不向新 scope 送舊 before；下次載入從新 scope 的最新頁開始。
           tgAbortRequest();
           setTgPaging((p) => p && { ...p, nextCursor: null, hasMore: null, loading: false, error: null, needsInit: true, retryAt: 0 });
@@ -459,7 +522,11 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           receivedSync = true;
           clearTimeout(syncTimer);
           setSyncedSessionId(session.id);
-          if (!isTG) setHistLoaded(true);
+          if (!isTG) {
+            // 直接使用權威尾頁，無須從提示用預覽猜測重疊、刪除或舊游標。
+            setPreview(null);
+            setHistLoaded(true);
+          }
           if (msg.value !== 'AWAITING_INPUT') setQuestion(null);
           if (msg.codex_mode === 'exec' || msg.codex_mode === 'questions') setCodexMode(msg.codex_mode);
           setQuestionError('');
@@ -471,12 +538,10 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           }
           if (msg.shell_type) setShellType(msg.shell_type);
           if (msg.shell_pending) setShellPendingCmd(msg.shell_pending);
-          if (msg.messages) {
+          if (isTG) applyTelegramScope(msg);
+          else if (msg.messages) {
             const rows = Array.isArray(msg.messages) ? msg.messages : JSON.parse(msg.messages);
             const mapped = rows.map(mapMessageRow);
-            if (isTG) {
-              applyTelegramScope(msg);
-            } else {
             const previous = messagesRef.current;
             const firstID = rows[0]?.id;
             const lastID = rows[rows.length - 1]?.id;
@@ -497,7 +562,6 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
               // 重連保留已補載的較早頁；新舊視窗不相交時重新提供補頁入口，避免留下歷史缺口。
               return overlaps ? [...prev.filter(m => m.id < firstID), ...current, ...prev.filter(m => m.id > lastID)] : current;
             });
-            }
           }
           if (msg.quota) setQuota(msg.quota);
           if (msg.model) setSessionModel(msg.model);
@@ -618,6 +682,8 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
         }
 
         if (msg.type === 'reset') {
+          if (cacheEnabled) clearSessionTimelineCache(session.id);
+          setPreview(null);
           tgAbortRequest();
           setLiveActivity(null);
           setRunStartedAt(null);
@@ -883,7 +949,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
         wsRef.current = null;
       }
     };
-  }, [session.id]);
+  }, [timelineSession]);
 
   /** 中止進行中的較早頁請求並使其回應失效（換 session／scope）。 */
   function tgAbortRequest() {
@@ -1126,8 +1192,10 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     setCodexModePending(true);
   };
 
+  const visiblePreview = cacheEnabled && isCurrentTimeline && !histLoaded &&
+    generation === sessionTimelineAuthGen ? preview : null;
   return {
-    messages,
+    messages: visiblePreview?.messages ?? messages,
     state,
     codexMode, codexModePending, changeCodexMode,
     permTools, setPermTools, permRetryTools,
@@ -1135,7 +1203,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     mode, setMode,
     modelSel, setModelSel,
     effortSel, setEffortSel,
-    histLoaded,
+    histLoaded: histLoaded || !!visiblePreview,
     syncedSessionId,
     tgPaging, historyPaging, loadOlder,
     connected,

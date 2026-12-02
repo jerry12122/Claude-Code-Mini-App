@@ -101,6 +101,10 @@ function App() {
   const [composerPrefill, setComposerPrefill] = useState(null);
   const [openRoomId, setOpenRoomId] = useState(null); // 工作室（唯讀合併時間軸）：主區域的獨立畫面，不進分頁／分割系統
   const [authed, setAuthed]   = useState(false);
+  const acceptAuth = () => {
+    bumpSessionCacheAuthGen();
+    setAuthed(true);
+  };
   const [settingsOpen, setSettingsOpen] = useState(false);
   const lastEscTimeRef = useRef(0);
 
@@ -450,17 +454,22 @@ function App() {
   }, [tabGroups.groups]);
 
   useEffect(() => {
-    registerSessionExpiredHandler(() => { setSettingsOpen(false); setAuthed(false); setChecking(false); });
+    registerSessionExpiredHandler(() => {
+      bumpSessionCacheAuthGen();
+      setSettingsOpen(false);
+      setAuthed(false);
+      setChecking(false);
+    });
     return () => registerSessionExpiredHandler(null);
   }, []);
 
   useEffect(() => {
     if (isTelegram) {
-      ensureTelegramSession().then(() => setAuthed(true)).catch(() => {}).finally(() => setChecking(false));
+      ensureTelegramSession().then(acceptAuth).catch(() => {}).finally(() => setChecking(false));
       return;
     }
     apiFetch('/sessions').then((res) => {
-      if (res.ok) setAuthed(true);
+      if (res.ok) acceptAuth();
     }).catch(() => {}).finally(() => setChecking(false));
   }, []);
 
@@ -809,7 +818,7 @@ function App() {
         ? (isTelegram ? <div className="p-6 text-center text-ra-t2" role="alert">
             <p>{telegramAuthEnded ? '登入已失效，請關閉後重新開啟 Mini App；草稿會保留。' : '暫時無法連線，請稍後重試。'}</p>
             <button className="mt-4 rounded-lg px-4 py-2 bg-ra-raised" onClick={() => telegramAuthEnded ? tgApp.close() : location.reload()}>{telegramAuthEnded ? '關閉 Mini App' : '重試'}</button>
-          </div> : <PasswordView onSuccess={() => setAuthed(true)} />)
+          </div> : <PasswordView onSuccess={acceptAuth} />)
         : (isWideScreen ? renderAuthedLayout() : <main className="h-app">{renderAuthedLayout()}</main>)
       }
       <SettingsModal

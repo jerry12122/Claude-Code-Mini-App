@@ -385,7 +385,7 @@ def test_send_feedback_dedup_failure_and_conflict(page, login):
     page.unroute("**/rooms/*/messages", conflict)
 
 
-def test_latest_message_stays_expanded(page, login):
+def test_plain_conversation_stays_visible(page, login):
     name = "展開-" + uuid.uuid4().hex[:6]
     screen = _open(page, _room(page, login, name), name)
     box = screen.locator('textarea[name="text"]')
@@ -403,20 +403,6 @@ def test_latest_message_stays_expanded(page, login):
     latest = screen.locator('article[data-side="assistant"]').last
     expect(latest.get_by_text("第 6 段", exact=False)).to_be_visible()
     expect(latest.locator("summary", has_text="展開全文")).to_have_count(0)
-    previous = screen.locator("article", has_text="上一則長文").locator("summary", has_text="展開全文")
-    expect(previous).to_be_visible()
-    timeline = screen.locator(".room-timeline")
-    previous.scroll_into_view_if_needed()
-    before = timeline.evaluate("el => el.scrollTop")
-    preview = previous.locator('span.whitespace-pre-wrap')
-    expect(preview).to_be_visible()
-    previous.click()
-    expect(screen.get_by_text("第四行還在")).to_be_visible()
-    expect(preview).not_to_be_visible()
-    expect(previous.get_by_text("收合全文", exact=True)).to_be_visible()
-    assert timeline.evaluate("el => el.scrollTop") == before
-    OUT.mkdir(parents=True, exist_ok=True)
-    page.screenshot(path=str(OUT / "expanded-without-preview.png"))
-    previous.press("Enter")
-    expect(preview).to_be_visible()
-    expect(screen.get_by_text("第四行還在")).not_to_be_visible()
+    previous = screen.locator("article", has_text="上一則長文")
+    expect(previous.locator("summary")).to_have_count(0)
+    expect(previous.get_by_text("第四行還在", exact=False)).to_be_visible()

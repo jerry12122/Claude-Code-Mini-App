@@ -10,33 +10,52 @@ function roomProseClick(e) {
   copyText(text).then((ok) => showToast(ok ? '已複製程式碼' : '複製失敗', ok ? undefined : { error: true }));
 }
 
-function RoomMessageBody({ text, full, pending, expanded, children }) {
-  const lines = String(text || '').split('\n');
-  const long = text.length > 500 || lines.length > 3;
-  if (pending || !long) return children;
-  if (expanded) {
-    return (
-      <div className="room-wrap text-sm">
-        <button type="button" className="mb-1 min-h-11 rounded-md px-2 text-xs font-semibold underline-offset-4 hover:underline"
-          onClick={() => copyText(full || text).then((ok) => showToast(ok ? '已複製全文' : '複製失敗', ok ? undefined : { error: true }))}>複製全文</button>
-        {children}
-      </div>
-    );
-  }
-  const preview = lines.slice(0, 3).join('\n');
+function roomDeliveryExcerpt(text) {
+  if (text.length <= 500) return '';
+  // ponytail: 只摘錄明確的 Markdown 摘要段落；沒有摘要欄位的舊訊息保留原文。
+  const blocks = marked.lexer(text);
+  const heading = blocks.findLastIndex((block) => block.type === 'heading' &&
+    /^(?:(?:最後|最終)?交付摘要|最終結果|final (?:delivery|summary|result))[：:]?$/i.test(block.text.trim()));
+  if (heading < 0) return '';
+  const end = blocks.findIndex((block, i) => i > heading && block.type === 'heading');
+  const excerpt = blocks.slice(heading + 1, end === -1 ? blocks.length : end).map(block => block.raw).join('').trim();
+  return excerpt.length > 320 ? excerpt.slice(0, 319).trimEnd() + '…' : excerpt;
+}
+
+function RoomCopyFull({ text }) {
   return (
-    <details className="group room-wrap text-sm">
-      <summary className="min-h-11 cursor-pointer py-1">
-        <span className="text-xs font-semibold"><span className="group-open:hidden">展開全文</span><span className="hidden group-open:inline">收合全文</span></span>
-        <span className="mt-1 block whitespace-pre-wrap text-sm leading-relaxed group-open:hidden">{preview}{lines.length > 3 || text.length > preview.length ? '…' : ''}</span>
-      </summary>
-      <div className="mt-2 pt-1">
-        <button type="button" className="mb-1 min-h-11 rounded-md px-2 text-xs font-semibold underline-offset-4 hover:underline"
-          onClick={() => copyText(full || text).then((ok) => showToast(ok ? '已複製全文' : '複製失敗', ok ? undefined : { error: true }))}>複製全文</button>
-        {children}
-      </div>
-    </details>
+    <button type="button" className="room-copy-full px-2 text-xs font-semibold hover:underline"
+      onClick={() => copyText(text).then((ok) => showToast(ok ? '已複製全文' : '複製失敗', ok ? undefined : { error: true }))}>
+      複製全文
+    </button>
   );
+}
+
+function RoomMessageBody({ excerpt, full, pending, onReadDetails, children }) {
+  if (!excerpt) return <>{children}{!pending && full.length > 500 ? <RoomCopyFull text={full} /> : null}</>;
+  return (
+    <>
+      <p className="room-wrap whitespace-pre-wrap">{excerpt}</p>
+      <details className="group room-wrap">
+        <summary className="room-disclosure text-xs font-semibold" onClick={onReadDetails}>
+          <span className="group-open:hidden">展開全文</span><span className="hidden group-open:inline">收合全文</span>
+        </summary>
+        {children}
+        <RoomCopyFull text={full} />
+      </details>
+    </>
+  );
+}
+
+function roomMessageEvent(m, meta) {
+  if (meta.sourceKind === 'job') return { status: m.author || 'PM 派工', label: [meta.sender, meta.recipient].filter(Boolean).join(' → '), body: meta.body };
+  if (meta.side !== 'system' && meta.sourceKind !== 'report') return null;
+  const first = meta.body.split('\n', 1)[0];
+  if (meta.side === 'system') return { status: meta.sender, label: first, body: meta.body };
+  const report = /^派工 (#\d+)｜(.+?)｜(已完成|執行失敗|已中斷)(?:｜執行者：(.*))?$/.exec(first);
+  if (!report) return { status: '派工回報', label: meta.sender, body: meta.body };
+  const [, id, title, status, name] = report;
+  return { status, label: `${name || meta.sender} · 派工 ${id} ${title}`, body: meta.body.slice(first.length).trimStart(), original: first };
 }
 
 /** 排隊輸入的原地編輯表單。原生 textarea：Enter 換行、IME 組字照原生；儲存只由按鈕／表單送出。 */
@@ -70,13 +89,24 @@ function RoomQueueEditor({ edit, note, reveal, api }) {
 }
 
 // editPm：目前可開始編輯的 PM session（正在編輯別則時傳空字串）；editState 只傳給正在編輯的那一則，避免其他氣泡跟著重繪。
-const RoomMessageBubble = React.memo(function RoomMessageBubble({ m, expanded, onPreview, editPm, editState, editApi }) {
+const RoomMessageBubble = React.memo(function RoomMessageBubble({ m, grouped, sourceAgent, sourceRole, onPreview, onReadDetails, editPm, editState, editApi }) {
   const meta = roomMessageMeta(m);
-  const html = useMemo(
-    () => (meta.side === 'assistant' && m.text ? parseMarkdown(m.text, { streaming: meta.pending }) : null),
-    [m.text, meta.side, meta.pending]
-  );
-  const side = meta.side === 'system' ? 'center' : meta.mine ? 'right' : 'left';
+  const event = !m.queued && !m.local ? roomMessageEvent(m, meta) : null;
+  const assistant = meta.side === 'assistant';
+  const report = meta.sourceKind === 'report';
+  const text = event?.body ?? meta.body;
+  const full = m.text || text;
+  const markdown = assistant || report;
+  const html = useMemo(() => markdown && text ? parseMarkdown(text, { streaming: meta.pending }) : null,
+    [markdown, text, meta.pending]);
+  const excerpt = useMemo(() => markdown && !meta.pending && !meta.interrupted && text ? roomDeliveryExcerpt(text) : '',
+    [markdown, meta.pending, meta.interrupted, text]);
+  const side = event ? 'center' : meta.mine ? 'right' : 'left';
+  const time = meta.time ? <time className="ra-msg-time shrink-0 tabular-nums text-ra-t3" dateTime={m.created_at}>{meta.time}</time> : null;
+  const body = text ? (html
+    ? <div className="room-wrap prose" onClick={roomProseClick} dangerouslySetInnerHTML={{ __html: html }} />
+    : <div className="room-wrap whitespace-pre-wrap">{text}</div>) : null;
+  const attachments = m.attachments?.length ? <div className="room-chat-attachments"><MessageAttachments items={m.attachments} onPreview={onPreview} /></div> : null;
   if (editState) {
     return (
       <article className="flex w-full min-w-0 justify-end" data-room-msg-id={m.id} data-side={meta.side} data-align="right" data-queued="true" data-editing="true">
@@ -84,74 +114,72 @@ const RoomMessageBubble = React.memo(function RoomMessageBubble({ m, expanded, o
       </article>
     );
   }
-  const canEdit = !!editPm && roomQueueEditTarget(m, editPm) !== null;
-  if (side === 'center') {
+  if (event) {
+    const headline = <>
+      <strong className={/失敗|中斷/.test(event.status) ? 'room-event-warning' : undefined}>{event.status}</strong>
+      <span className="min-w-0 flex-1 truncate">{event.label}</span>{time}
+    </>;
+    const details = <>{event.original ? <p className="room-wrap">{event.original}</p> : null}{body}{attachments}</>;
     return (
-      <div className="flex justify-center" data-room-msg-id={m.id} data-side={meta.side} data-align={side}>
-        <div className="room-message room-wrap rounded-lg bg-ra-sunken px-3 py-1.5 text-center text-xs text-ra-t4">{m.text}</div>
+      <div className="room-event mx-auto w-full" data-room-msg-id={m.id} data-side={meta.side} data-align={side}>
+        {excerpt ? <>
+          <div className="room-event-line">{headline}</div>
+          <div className="room-event-detail"><RoomMessageBody excerpt={excerpt} full={full} onReadDetails={onReadDetails}>{details}</RoomMessageBody></div>
+        </> : (
+          <details>
+            <summary className="room-event-line room-disclosure" onClick={onReadDetails}>{headline}</summary>
+            <div className="room-event-detail">{details}{report && text ? <RoomCopyFull text={full} /> : null}</div>
+          </details>
+        )}
       </div>
     );
   }
-  const assistant = meta.side === 'assistant';
-  const fallback = assistant && !meta.pending && !meta.body && !m.attachments?.length && !meta.interrupted && !m.queued && !m.local;
-  // 版型對齊一般聊天：自己的訊息是右側氣泡，助理是左側「頭像＋名稱列＋無邊框正文」，時間放在氣泡下方。
-  const shell = meta.mine
-    ? 'bubble-user text-white px-4 py-3 text-sm w-fit max-w-full min-w-0'
-    : assistant ? 'bubble-claude w-fit max-w-full min-w-0 flex flex-col gap-3'
-      : 'room-read w-fit max-w-full min-w-0 rounded-lg border border-ra-line-soft bg-ra-card px-3 py-2.5 text-sm text-ra-t2';
-  const recipient = meta.recipient ? (
-    <span className={'room-wrap text-xs leading-snug ' + (meta.mine ? 'font-semibold text-white/70' : 'text-ra-t3')}>
-      <span aria-hidden="true">→ </span><span className="sr-only">傳給 </span>{meta.recipient}
-    </span>
-  ) : null;
+  const canEdit = !!editPm && roomQueueEditTarget(m, editPm) !== null;
+  const fallback = assistant && !meta.pending && !text && !attachments && !meta.interrupted && !m.queued && !m.local;
+  const agent = assistant ? m.agent_type : sourceAgent;
+  const role = assistant ? meta.memberRoleLabel : ROOM_ROLE_LABEL[sourceRole];
+  const recipient = meta.recipient && (meta.mine ? !grouped : meta.recipient !== '工作室') ? meta.recipient : '';
   return (
-    <article className={'flex w-full min-w-0 ' + (meta.mine ? 'justify-end' : 'justify-start')}
+    <article className={'room-chat-row flex w-full min-w-0 ' + (meta.mine ? 'justify-end' : 'justify-start')}
       data-room-msg-id={m.id} data-side={meta.side} data-align={side}
+      aria-label={grouped ? meta.sender : undefined}
       data-request-id={m.input_request_id || undefined} data-status={m.status || undefined}
       data-queued={m.queued ? 'true' : undefined} data-delivery={m.local ? (m.delivery || 'sending') : undefined}>
-      <div className={'room-message flex min-w-0 flex-col ' + (meta.mine ? 'items-end' : 'items-start')}>
-        <div className={shell}>
-          {meta.mine ? (
-            <div className="mb-1 flex flex-wrap items-baseline gap-x-2">
-              <strong className="sr-only">{meta.sender}</strong>
-              {recipient}
-            </div>
-          ) : (
-            <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-              {assistant ? (
-                <span className={'inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md ' + getAgentBadgeClass(m.agent_type)} aria-hidden="true">
-                  <AgentBadgeIcon agentType={m.agent_type} />
+      <div className={'room-message room-chat-message flex min-w-0 flex-col ' + (meta.mine ? 'items-end' : 'items-start')}>
+        {!grouped || recipient || meta.time ? (
+          <header className="room-chat-meta flex min-w-0 flex-wrap items-baseline gap-x-2">
+            {!grouped ? <>
+              {agent ? (
+                <span className={'room-chat-avatar inline-flex h-[22px] w-[22px] items-center justify-center rounded-md ' + getAgentBadgeClass(agent)} aria-hidden="true">
+                  <AgentBadgeIcon agentType={agent} />
                 </span>
               ) : null}
-              <strong className="room-wrap text-[13px] font-bold leading-snug text-ra-t2">{meta.sender}</strong>
-              {recipient}
-              {meta.sourceRoom ? <span className="room-wrap text-xs text-ra-t3">來自 {meta.sourceRoom}</span> : null}
-            </header>
-          )}
-          {meta.body ? <RoomMessageBody text={meta.body} full={m.text} pending={meta.pending} expanded={expanded}>
-            {html ? (
-              <div className="room-wrap prose text-ra-t2 text-sm leading-[1.8]" onClick={roomProseClick} dangerouslySetInnerHTML={{ __html: html }} />
-            ) : (
-              <div className="room-wrap whitespace-pre-wrap leading-relaxed">{meta.body}</div>
-            )}
-          </RoomMessageBody> : null}
-          {meta.transfer ? <details className="mt-2">
-            <summary className="min-h-11 cursor-pointer text-xs font-semibold text-ra-t3">傳遞資訊</summary>
+              <strong className="room-wrap text-ra-t2">{meta.sender}</strong>
+              {role ? <span className="text-ra-t3">{role}</span> : null}
+              {meta.sourceRoom ? <span className="room-wrap text-ra-t3">來自 {meta.sourceRoom}</span> : null}
+            </> : null}
+            {recipient ? <span className="room-wrap text-ra-t3"><span aria-hidden="true">→ </span><span className="sr-only">傳給 </span>{recipient}</span> : null}
+            {time}
+          </header>
+        ) : null}
+        <div className={'room-chat-bubble w-fit max-w-full min-w-0 ' + (meta.mine ? 'bubble-user' : 'room-read')}>
+          {text ? <RoomMessageBody excerpt={excerpt} full={full} pending={meta.pending} onReadDetails={onReadDetails}>{body}</RoomMessageBody> : null}
+          {meta.transfer ? <details className="mt-1">
+            <summary className="room-disclosure text-xs font-semibold text-ra-t3" onClick={onReadDetails}>傳遞資訊</summary>
             <pre className="room-wrap whitespace-pre-wrap text-xs text-ra-t3">{meta.transfer}</pre>
-            {meta.sourceSessionID ? <p className="mt-1 text-xs text-ra-t4">已記錄的來源 session：{meta.sourceSessionID}</p>
+            {meta.sourceSessionID ? <p className="room-wrap mt-1 text-xs text-ra-t4">已記錄的來源 session：{meta.sourceSessionID}</p>
               : <p className="mt-1 text-xs text-ra-t4">這段文字來自訊息原文，沒有經過驗證的來源紀錄。</p>}
           </details> : null}
-          {m.attachments?.length ? <div className={m.text ? 'mt-2' : ''}><MessageAttachments items={m.attachments} onPreview={onPreview} /></div> : null}
+          {attachments ? <div className={text ? 'mt-1' : ''}>{attachments}</div> : null}
           {meta.pending ? <span className="streaming-tail select-none" aria-hidden="true">...</span> : null}
           {fallback ? <div className="flex gap-1 py-1" aria-label="載入中"><span className="dot" /><span className="dot" /><span className="dot" /></div> : null}
           {(m.local || m.queued) ? <div className="mt-1 flex items-center gap-2">
-            <p className={'text-[11px] ' + (m.delivery === 'failed' ? 'text-red-300' : meta.mine ? 'text-white/70' : 'text-ra-t3')} role="status">{m.delivery === 'failed' ? '傳送失敗' : m.delivery === 'sending' ? '傳送中' : '已排隊'}</p>
+            <p className={'text-xs ' + (m.delivery === 'failed' ? 'font-semibold' : '')} role="status">{m.delivery === 'failed' ? '傳送失敗' : m.delivery === 'sending' ? '傳送中' : '已排隊'}</p>
             {canEdit ? <button type="button" aria-label="編輯排隊訊息" title="編輯排隊訊息" onClick={() => editApi.onBegin(m)} style={{ minWidth: 24, minHeight: 24 }} className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white hover:bg-white/10">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><path d="m16 3 5 5M4 20l4-1L21 6l-5-5L3 14l-1 7Z" /></svg></button> : null}
           </div> : null}
         </div>
-        {meta.interrupted ? <div className="mt-2 text-xs text-amber-500">已中斷</div> : null}
-        {meta.time ? <time className="ra-msg-time mt-0.5 px-0.5 text-[10px] leading-none text-ra-t5 tabular-nums select-none" dateTime={m.created_at}>{meta.time}</time> : null}
+        {meta.interrupted ? <div className="room-event-warning mt-1 text-xs">已中斷</div> : null}
       </div>
     </article>
   );

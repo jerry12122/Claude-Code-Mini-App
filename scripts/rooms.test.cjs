@@ -17,7 +17,7 @@ const g = vm.runInContext(`({
   roomsUrl, roomUrl, roomTimelineUrl, roomTimelineEmpty, roomMergeMessages, roomTimelineApply,
   roomChip, roomQuotaView, roomMessageMeta, roomMemberState, roomJobsSplit, roomUnboundWorkers, roomIsNearBottom,
   roomFormInit, roomFormToggle, roomFormSetRole, roomFormError, roomFormBody, startRoomPoller,
-  clipboardPasteFiles, roomLatestBodyId, roomTimelineDeliver, roomAdmitLocal, roomDropLocal, roomPatchLocal,
+  clipboardPasteFiles, roomMessageGroupKey, roomTimelineDeliver, roomAdmitLocal, roomDropLocal, roomPatchLocal,
   roomDraftStorageKey, roomDraftParse, roomDraftSerialize, roomDraftUniqueFiles, roomDraftSameSnapshot, roomDraftHoldTarget,
   roomMentionChoices, roomMentionBody, roomComposerEnterAction,
   roomFilterTarget, roomTimelineScope, roomTimelineReset, roomTimelineAccept, roomFilterVisible, roomFilterEmptyText,
@@ -387,8 +387,26 @@ async function pollerScenarios() {
   const assistant = msg(8, '2026-11-19 12:00:08', { role: 'claude', text: '長回覆', body: '長回覆' });
   const older = msg(7, '2026-11-19 12:00:07', { role: 'user', text: '上一則', body: '上一則' });
   const system = msg(9, '2026-11-19 12:00:09', { role: 'system', text: '交接', body: '交接' });
-  assert.equal(g.roomLatestBodyId([older, assistant, system]), 8);
-  assert.equal(g.roomLatestBodyId([older, assistant, local('req-c', '新的')]), 'local:req-c');
+  const row = { ...assistant, session_id: 'worker-a', sender: '同名' };
+  assert.equal(g.roomMessageGroupKey(row), g.roomMessageGroupKey({ ...row, id: 100 }));
+  assert.notEqual(g.roomMessageGroupKey(row), g.roomMessageGroupKey({ ...row, session_id: 'worker-b' }));
+  assert.equal(g.roomMessageGroupKey(older), g.roomMessageGroupKey(local('req-c', '新的')));
+  assert.equal(g.roomMessageGroupKey(system), '');
+  assert.equal(g.roomMessageGroupKey({ ...older, source_kind: 'report' }), '');
+  assert.equal(g.roomMessageMeta({ ...older, source_kind: 'user', sender: '訪客' }).mine, false);
+  const guest = { ...older, source_kind: 'user', author: '你', sender: '你' };
+  assert.equal(g.roomMessageMeta(guest).mine, false);
+  assert.equal(g.roomMessageGroupKey(guest), '');
+  const owner = { ...older, source_kind: 'user', mine: true, sender: '改過的顯示名稱' };
+  assert.equal(g.roomMessageMeta(owner).mine, true);
+  assert.equal(g.roomMessageGroupKey(owner), g.roomMessageGroupKey(older));
+  for (const item of [
+    { ...older, mine: false },
+    { ...older, author: undefined, sender: '你' },
+    { ...older, transfer: '來源待確認' },
+    { ...older, source_session_id: 'worker-a' },
+    { ...owner, source_kind: 'unknown' },
+  ]) assert.equal(g.roomMessageMeta(item).mine, false);
   const png = new File(['png'], 'shot', { type: 'image/png' });
   const note = new File(['hi'], 'note.txt', { type: 'text/plain' });
   const pasted = g.clipboardPasteFiles({ files: [png, note] });
@@ -507,11 +525,11 @@ function staticChecks() {
   assert.ok(/<RoomComposer\b/.test(view), '工作室掛載 PM 輸入框');
   const controls = strip(read('session/RoomControls.js'));
   assert.ok(/apiFetch\(roomUrl\(roomId\) \+ '\/messages'/.test(controls), '輸入只走工作室 PM 入口');
-  // 只有助理訊息走 markdown（parseMarkdown 內建 DOMPurify）；使用者與系統訊息是純文字節點
+  // 只有助理正文與正式執行者回報走 Markdown。一般使用者與系統訊息是純文字節點。
   const bubble = strip(read('session/RoomMessageBubble.js'));
   assert.equal((bubble.match(/dangerouslySetInnerHTML/g) || []).length, 1, '氣泡只能有一處 dangerouslySetInnerHTML');
   assert.ok(/parseMarkdown\(/.test(bubble), 'HTML 必須來自 parseMarkdown');
-  assert.ok(/side === 'assistant'/.test(bubble), '只有助理訊息才渲染 markdown');
+  assert.ok(/side === 'assistant'/.test(bubble) && /assistant \|\| report/.test(bubble), '只渲染助理與正式執行者的 Markdown');
   // 訪客畫面不顯示工作室
   assert.ok(/isGuestMode/.test(strip(read('session/RoomsSection.js'))), '工作室區塊要在訪客模式下不渲染');
   // 刪除要二次確認並說明不會刪 session

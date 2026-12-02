@@ -253,6 +253,12 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
     roomScrollMemory.set(roomId, { top: el.scrollTop, stick: stickRef.current });
   }, [roomId]);
 
+  const readDetails = useCallback(() => {
+    // 展開長文時留在入口，即使點開前正貼底。
+    stickRef.current = false;
+    rememberScroll(scrollRef.current);
+  }, [rememberScroll]);
+
   const placeScroll = useCallback((el, top) => {
     ignoreScrollRef.current = true;
     el.scrollTop = top;
@@ -437,7 +443,7 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
             <div ref={scrollRef} onScroll={onScroll} role="log" aria-label={target ? `合併時間軸（篩選：${target.name}）` : '合併時間軸'} tabIndex={0}
               className="room-timeline app-scroll h-full overflow-y-auto py-4"
               style={{ overflowAnchor: 'none' }}>
-              <div ref={contentRef} className="flex min-w-0 flex-col gap-5">
+              <div ref={contentRef} className="flex min-w-0 flex-col gap-2">
                 {gone ? (
                   <div className="py-10 text-center text-sm text-ra-t4">這個工作室已不存在（可能已被刪除）。</div>
                 ) : (
@@ -452,7 +458,13 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
                     ) : null}
                     {!state.loaded && !err ? <div className="py-10 text-center text-sm text-ra-t4">載入中…</div> : null}
                     {state.loaded && !messages.length ? <div className="py-10 text-center text-sm text-ra-t4">{roomFilterEmptyText(target)}</div> : null}
-                    {messages.map((m) => <RoomMessageBubble key={m.id} m={m} expanded={m.id === roomLatestBodyId(messages)} onPreview={setLightboxSrc} />)}
+                    {messages.map((m, index) => {
+                      const speaker = roomMessageGroupKey(m);
+                      const grouped = !!speaker && index > 0 && speaker === roomMessageGroupKey(messages[index - 1]);
+                      const source = m.source_session_id && members.find((member) => member.session_id === m.source_session_id);
+                      return <RoomMessageBubble key={m.id} m={m} grouped={grouped} sourceAgent={source?.agent_type}
+                        sourceRole={source?.role} onPreview={setLightboxSrc} onReadDetails={readDetails} />;
+                    })}
                     {pending.map((member) => rawPm && member.session_id === rawPm.session_id
                       ? <RoomMemberActionCard key={member.session_id} member={member} socket={pmSocket} />
                       : <RoomMemberActions key={member.session_id} member={member} />)}
