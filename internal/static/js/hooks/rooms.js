@@ -82,14 +82,19 @@ function clipboardPasteFiles(data) {
   });
 }
 
-function roomLatestBodyId(messages) {
-  const list = Array.isArray(messages) ? messages : [];
-  for (let i = list.length - 1; i >= 0; i -= 1) {
-    const item = list[i];
-    if (!item || item.role === 'system') continue;
-    if (String(item.body || item.text || '').trim()) return item.id;
-  }
-  return null;
+// 只用既有來源身分分組：不同 session 即使同名也各自顯示，事件則中斷分組。
+function roomMessageGroupKey(m) {
+  if (m.role === 'system' || m.source_kind === 'job' || m.source_kind === 'report') return '';
+  if (roomMessageMine(m)) return 'owner:' + (m.recipient || '');
+  const id = m.role === 'user' ? m.source_session_id : m.session_id;
+  return id ? JSON.stringify([m.role, id, m.sender, m.source_room, m.member_role]) : '';
+}
+
+function roomMessageMine(m) {
+  if (m.role !== 'user' || m.source_session_id || (m.source_kind && m.source_kind !== 'user')) return false;
+  // 新投影只送 mine=true；舊投影保留空作者與本機待發兩種來源。
+  return m.mine === true || (m.mine === undefined && !m.source_kind && !m.transfer &&
+    (m.author === '' || (m.local === true && m.author === undefined)));
 }
 
 function roomReconcileLocals(persisted, locals) {
@@ -259,7 +264,7 @@ function roomMessageMeta(m) {
     sourceName: m.session_name || '未命名',
     sender: m.sender || (side === 'user' ? (m.author || '你') : side === 'system' ? '系統' : m.session_name || agentLabel),
     recipient: m.recipient || '',
-    mine: m.source_kind ? m.source_kind === 'user' : side === 'user' && (m.mine ?? !m.author),
+    mine: roomMessageMine(m),
     body: m.body || m.text || '',
     transfer: m.transfer || '',
     sourceKind: m.source_kind || '',

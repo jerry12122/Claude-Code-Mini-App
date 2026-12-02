@@ -57,6 +57,7 @@ def _create_env(page, login):
     # 等待訊息出現
     # 成功接受的輸入先在獨立 queue；此測試必須等真正歷史氣泡，不能拿 local pending 冒充。
     expect(room_screen.locator(".room-timeline .bubble-user")).to_be_visible(timeout=30000)
+    expect(room_screen.locator(".room-timeline article[data-side='assistant'][data-status='done'] .room-read")).to_be_visible(timeout=30000)
 
     return session_name, room_name
 
@@ -82,15 +83,63 @@ def _get_styles(page, is_room=False):
           minHeight: cs.minHeight,
         };
       };
+      const owner = g(prefix ? '.room-timeline article[data-align="right"] .bubble-user' : '.bubble-user');
+      const assistant = g(prefix ? '.room-timeline article[data-side="assistant"] .room-read' : '.bubble-claude');
+      const room = document.querySelector('.room-screen');
+      let theme = null;
+      if (prefix) {
+        // 用同一個瀏覽器解析同一個作用域的 token，避免依賴 CSS 顏色序列化格式。
+        const probe = room.appendChild(document.createElement('span'));
+        const resolve = (value) => {
+          probe.style.backgroundColor = value;
+          return getComputedStyle(probe).backgroundColor;
+        };
+        theme = {
+          name: document.documentElement.dataset.theme,
+          ownerBg: resolve('color-mix(in oklab, var(--ra-accent), black 12%)'),
+          assistantBg: resolve('oklch(var(--ra-card) / 0.96)'),
+          assistantText: resolve('oklch(var(--ra-t1))'),
+        };
+        probe.remove();
+
+        const canvas = document.createElement('canvas');
+        const pixel = canvas.getContext('2d');
+        const luminance = (value) => {
+          pixel.fillStyle = value;
+          pixel.fillRect(0, 0, 1, 1);
+          const rgb = Array.from(pixel.getImageData(0, 0, 1, 1).data).slice(0, 3);
+          const linear = rgb.map(channel => {
+            const s = channel / 255;
+            return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+          });
+          return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+        };
+        const fg = luminance(owner.color), bg = luminance(owner.bg);
+        theme.ownerContrast = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+      }
       return {
-        bubbleUser: g('.bubble-user'),
-        bubbleAssistant: g(prefix ? '.bubble-claude, .room-read' : '.bubble-claude'),
+        theme,
+        bubbleUser: owner,
+        bubbleAssistant: assistant,
         composer: g(prefix ? '.room-composer' : '.ra-chat-composer'),
         cmdBar: g('.ra-cmd-bar'),
         textarea: g(prefix ? 'textarea[name="text"]' : 'textarea[data-chat-input]'),
         sendBtn: g(prefix ? '.room-send' : 'button[aria-label="送出"], button[aria-label="排入佇列"]'),
       };
     }""", prefix)
+
+
+def _assert_room_theme(styles, theme):
+    tokens = styles["theme"]
+    user, assistant = styles["bubbleUser"], styles["bubbleAssistant"]
+    assert tokens["name"] == theme
+    assert user["bg"] == tokens["ownerBg"], f"{theme}: 本人底色應使用 --ra-accent，{user['bg']} != {tokens['ownerBg']}"
+    assert assistant["bg"] == tokens["assistantBg"], f"{theme}: 助理底色應使用 --ra-card，{assistant['bg']} != {tokens['assistantBg']}"
+    assert assistant["color"] == tokens["assistantText"]
+    assert user["color"] == "rgb(255, 255, 255)"
+    assert tokens["ownerContrast"] >= 4.5, tokens
+    assert user["boxShadow"] == "none"
+    assert assistant["bg"] != user["bg"]
 
 
 def _back_to_list(page):
@@ -133,7 +182,7 @@ def test_workroom_visual_parity(page, login):
 
     # 1. 1280x800 Dark
     page.set_viewport_size({"width": 1280, "height": 800})
-    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+    page.evaluate("setThemePref('dark')")
 
     _open_session(page, session_name)
     page.screenshot(path=str(OUT / "ordinary-1280-dark.png"))
@@ -149,7 +198,7 @@ def test_workroom_visual_parity(page, login):
     }
 
     # 2. 1280x800 Light
-    page.evaluate("() => { document.documentElement.dataset.theme = 'light'; }")
+    page.evaluate("setThemePref('light')")
 
     _open_session(page, session_name)
     page.screenshot(path=str(OUT / "ordinary-1280-light.png"))
@@ -164,8 +213,14 @@ def test_workroom_visual_parity(page, login):
         "room": room_styles_1280_light,
     }
 
+    # 以 scope 覆寫既有 token，讓與預設值恰好相同的硬編碼也會被驗出。
+    overrides = page.add_style_tag(content=".room-screen { --ra-accent: oklch(0.46 0.14 180); --ra-card: 0.86 0.03 90; }")
+    overridden = _get_styles(page, is_room=True)
+    overrides.evaluate("el => el.remove()")
+    diff_log["light-overrides"] = overridden
+
     # 3. 390x844 Dark
-    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+    page.evaluate("setThemePref('dark')")
     page.set_viewport_size({"width": 390, "height": 844})
 
     _open_session(page, session_name)
@@ -189,20 +244,13 @@ def test_workroom_visual_parity(page, login):
 
     (OUT / "visual-diff.json").write_text(json.dumps(diff_log, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 斷言關鍵項目必須一致
-    # A. 氣泡顏色與陰影必須一致（深色與淺色）
-    assert room_styles_1280_dark["bubbleUser"]["bg"] == ordinary_styles_1280_dark["bubbleUser"]["bg"], (
-        f"Bubble user background mismatch (dark): room={room_styles_1280_dark['bubbleUser']['bg']} vs "
-        f"ordinary={ordinary_styles_1280_dark['bubbleUser']['bg']}"
-    )
-    assert room_styles_1280_light["bubbleUser"]["bg"] == ordinary_styles_1280_light["bubbleUser"]["bg"], (
-        f"Bubble user background mismatch (light): room={room_styles_1280_light['bubbleUser']['bg']} vs "
-        f"ordinary={ordinary_styles_1280_light['bubbleUser']['bg']}"
-    )
-    assert room_styles_1280_dark["bubbleUser"]["boxShadow"] == ordinary_styles_1280_dark["bubbleUser"]["boxShadow"], (
-        f"Bubble user boxShadow mismatch: room={room_styles_1280_dark['bubbleUser']['boxShadow']} vs "
-        f"ordinary={ordinary_styles_1280_dark['bubbleUser']['boxShadow']}"
-    )
+    # 工作室採低陰影的群聊泡泡，發訊方向與主題切換仍可辨。
+    _assert_room_theme(room_styles_1280_dark, "dark")
+    _assert_room_theme(room_styles_1280_light, "light")
+    _assert_room_theme(overridden, "light")
+    assert room_styles_1280_dark["bubbleAssistant"]["bg"] != room_styles_1280_light["bubbleAssistant"]["bg"]
+    for key in ("bubbleUser", "bubbleAssistant"):
+        assert overridden[key]["bg"] != room_styles_1280_light[key]["bg"]
 
     # B. Composer 背景必須一致（深色與淺色）
     assert room_styles_1280_dark["composer"]["bg"] == ordinary_styles_1280_dark["composer"]["bg"], (
