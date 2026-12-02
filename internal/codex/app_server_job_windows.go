@@ -167,7 +167,8 @@ func shutdownAppServerJob(job windows.Handle) (err error) {
 	retryUntil := time.Now().Add(120 * time.Millisecond)
 	proofErr := errors.Join(limitErr, listErr)
 	if listErr == nil {
-		if processes.Assigned != processes.Listed || processes.Listed > uint32(len(processes.IDs)) {
+		// 成員剛結束時，Job 內的 Assigned 計數可能暫時大於仍可列舉的 Listed PID 數；真正超過上限時才會突破 IDs 容量。
+		if processes.Assigned > uint32(len(processes.IDs)) || processes.Listed > uint32(len(processes.IDs)) {
 			proofErr = errors.Join(proofErr, errors.New("Codex app-server 的程序樹超過上限"))
 		} else {
 			for _, pid := range processes.IDs[:processes.Listed] {
