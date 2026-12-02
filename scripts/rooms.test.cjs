@@ -624,17 +624,37 @@ function queueUiChecks() {
   vm.runInContext(src.slice(start, end), ctx);
   const out = vm.runInContext('roomQueueManualOutcome', ctx);
   const outcome = (...args) => plain(out(...args));
-  assert.deepEqual(outcome(0, 2, true), { notice: '', clearError: false, pending: 0, refreshing: false });
-  assert.deepEqual(outcome(3, 3, true), { notice: '已重新同步', clearError: true, pending: 0, refreshing: false });
-  assert.deepEqual(outcome(3, 4, true), { notice: '已重新同步', clearError: true, pending: 0, refreshing: false });
-  assert.deepEqual(outcome(3, 3, false), { notice: '', clearError: false, pending: 3, refreshing: false });
+  assert.deepEqual(outcome(0, 2, true), { synced: false, clearError: false, pending: 0, refreshing: false });
+  assert.deepEqual(outcome(3, 3, true), { synced: true, clearError: true, pending: 0, refreshing: false });
+  assert.deepEqual(outcome(3, 4, true), { synced: true, clearError: true, pending: 0, refreshing: false });
+  assert.deepEqual(outcome(3, 3, false), { synced: false, clearError: false, pending: 3, refreshing: false });
   assert.equal(out(5, 4, true).refreshing, true);
   assert.equal(out(5, 4, false).clearError, false);
   const view = read('session/RoomView.js');
   const controls = read('session/RoomControls.js');
-  assert.ok(view.includes('queueState.notice'), '成功同步要清掉舊批次錯誤');
-  assert.ok(controls.includes('重新同步中') && controls.includes('正在重新同步佇列'), '按鈕要有等待與狀態文字');
+  assert.ok(view.includes('queueState.syncSeq') && view.includes("showToast('已重新同步')"), '成功同步要清掉舊批次錯誤並改用 toast');
+  assert.ok(controls.includes('重新同步中') && controls.includes('正在重新同步佇列') && !controls.includes('notice'), '按鈕要有等待與狀態文字且佇列面板不留成功提示');
   assert.ok(!src.includes('batchReady: true'), '不得猜批次能力為 true');
+  // 共享佇列狀態標籤與前綴規則（對齊 internal/db/queue_delivery.go）
+  const atoms = read('ui/uiAtoms.js');
+  const qStart = atoms.indexOf('function queueIdleBatchItem');
+  const qEnd = atoms.indexOf('function QueueResumeButton');
+  assert.ok(qStart >= 0 && qEnd > qStart, 'uiAtoms 應提供 shared queueIdleBatchItem / queueStatusLabel');
+  vm.runInContext(atoms.slice(qStart, qEnd), ctx);
+  const qlbl = vm.runInContext('({ queueIdleBatchPrefixCount, queueStatusLabel })', ctx);
+  const qPriv = { id: 1, author: '', source_session_id: '' };
+  const qRu1 = { id: 2, author: 'room-user:r1', source_session_id: '' };
+  const qRu2 = { id: 3, author: 'room-user:r2', source_session_id: '' };
+  const qWrk = { id: 4, author: 'room-report:r1', source_session_id: 'w1' };
+  assert.equal(qlbl.queueStatusLabel([qPriv, qPriv, qPriv], false, 'each'), '佇列（3）· 完成後依序執行');
+  assert.equal(qlbl.queueStatusLabel([qPriv, qPriv, qPriv], false, 'batch'), '佇列（3）· 完成後一起送');
+  assert.equal(qlbl.queueIdleBatchPrefixCount([qRu1, qRu1, qWrk, qPriv]), 2);
+  assert.equal(qlbl.queueStatusLabel([qRu1, qRu1, qWrk, qPriv], false, 'batch'), '佇列（4）· 完成後前 2 則同來源一起送');
+  assert.equal(qlbl.queueStatusLabel([qWrk, qPriv, qPriv], false, 'batch').includes('一起送'), false);
+  assert.equal(qlbl.queueStatusLabel([qRu1, qRu2], false, 'batch').includes('一起送'), false);
+  assert.equal(qlbl.queueStatusLabel([qRu1, qPriv], false, 'batch').includes('一起送'), false);
+  assert.equal(qlbl.queueStatusLabel([{ ...qPriv, batch_id: 'b1' }, { ...qPriv, batch_id: 'b1' }, qPriv], false, 'each'), '佇列（3）· 前 2 則已安排一起送');
+  assert.equal(qlbl.queueStatusLabel([qPriv, qPriv], true, 'batch'), '⏸ 佇列已暫停（2）');
 }
 
 (async () => {

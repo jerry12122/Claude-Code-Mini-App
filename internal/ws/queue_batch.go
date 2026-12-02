@@ -31,9 +31,16 @@ func ChangeQueueBatch(ctx context.Context, database *db.DB, roomID, sessionID, r
 		return "", db.ErrQueueBatchForbidden
 	}
 	if cancelID != "" {
-		return cancelID, database.CancelQueueBatch(ctx, roomID, sessionID, cancelID)
+		err := database.CancelQueueBatch(ctx, roomID, sessionID, cancelID)
+		if err == nil {
+			broadcastQueueUnlocked(database, sessionID)
+		}
+		return cancelID, err
 	}
 	id, err := database.ScheduleQueueBatch(ctx, roomID, sessionID, requestID, items)
+	if err == nil {
+		broadcastQueueUnlocked(database, sessionID)
+	}
 	return id, err
 }
 
@@ -78,7 +85,6 @@ func (h *wsConn) onQueueBatch(msg clientMsg) {
 	if err != nil {
 		return
 	}
-	h.broadcastQueue()
 	// 完成／取消的操作 receipt 重送只確認舊結果，不用它喚醒後來的新輸入。
 	pending, checkErr := h.database.QueueBatchPending(h.sessionID, id)
 	if cancelID == "" && checkErr == nil && pending {
@@ -87,6 +93,13 @@ func (h *wsConn) onQueueBatch(msg clientMsg) {
 }
 
 func (h *wsConn) startQueuedBatch(q *db.QueuedMessage) error {
+	s, err := h.database.GetSession(h.sessionID)
+	if err != nil {
+		return err
+	}
+	if isCodexQuestionsMode(s) {
+		return errCodexQuestionsUnsupported
+	}
 	if _, _, err := h.database.QueueBatchInput(h.sessionID, *q); err != nil {
 		return err
 	}

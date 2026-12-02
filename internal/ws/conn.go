@@ -3,6 +3,7 @@
 package ws
 
 import (
+	"strings"
 	"sync"
 
 	fiberws "github.com/gofiber/contrib/websocket"
@@ -33,6 +34,7 @@ type wsConn struct {
 	mcpAgent        bool
 	shareID         int64
 	isGuest         bool
+	quietPresence   bool
 	guestNick       string
 	author          string
 	readOnly        bool
@@ -50,11 +52,33 @@ type wsConn struct {
 	resumeQueue     func()
 }
 
+func filterGuestQueue(items []db.QueuedMessage, readOnly bool) []db.QueuedMessage {
+	if readOnly || len(items) == 0 {
+		return nil
+	}
+	var out []db.QueuedMessage
+	for _, q := range items {
+		// 工作室與跨 session 來源不屬於單一分享會話，一律不送給訪客。
+		if q.SourceSessionID != "" || strings.HasPrefix(q.Author, "room-") {
+			continue
+		}
+		out = append(out, q)
+	}
+	return out
+}
+
 func (h *wsConn) send(msg serverMsg) bool {
-	if h.isGuest && msg.Handoff != nil {
-		handoff := *msg.Handoff
-		handoff.SystemInstruction = ""
-		msg.Handoff = &handoff
+	if h.isGuest {
+		if msg.Handoff != nil {
+			handoff := *msg.Handoff
+			handoff.SystemInstruction = ""
+			msg.Handoff = &handoff
+		}
+		if msg.Type == "sync" || msg.Type == "queue_update" {
+			msg.Queue = filterGuestQueue(msg.Queue, h.readOnly)
+			// 擁有者的全域設定不屬於單一分享會話，一律不送給訪客。
+			msg.QueueDelivery = ""
+		}
 	}
 	return h.writer.Send(msg)
 }

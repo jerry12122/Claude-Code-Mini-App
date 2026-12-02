@@ -15,6 +15,7 @@ type SyncPayload struct {
 	UIState         string
 	Messages        json.RawMessage
 	InputMode       string
+	CodexMode       string
 	ShellType       string
 	ShellPendingCmd *shellPendingInfo
 	// Telegram：sync 不帶歷史；TelegramScope 為目前已驗證的 account/peer（未驗證時為 nil）。
@@ -107,10 +108,18 @@ func buildSyncPayload(database *db.DB, sessionID string, limits ...int) (SyncPay
 	if im == "" {
 		im = "agent"
 	}
+	cm := ""
+	if sess.AgentType == agent.TypeCodex {
+		cm = sess.CodexMode
+		if cm == "" {
+			cm = db.CodexModeExec
+		}
+	}
 	return SyncPayload{
 		UIState:         uiState,
 		Messages:        raw,
 		InputMode:       im,
+		CodexMode:       cm,
 		ShellType:       shellTypeString(),
 		ShellPendingCmd: peekShellPending(sess.ID),
 		TelegramScope:   scope,
@@ -146,24 +155,33 @@ func queueUpdate(database *db.DB, sessionID string) (serverMsg, error) {
 	if err != nil {
 		return serverMsg{}, err
 	}
+	settings, err := database.GetGeneralSettings()
+	if err != nil {
+		return serverMsg{}, err
+	}
 	return serverMsg{
 		Type:             "queue_update",
 		Queue:            q,
 		QueuePaused:      paused,
+		QueueDelivery:    settings.QueueDelivery,
 		QuotaResumeState: stringPtr(state),
 		QuotaResumeAt:    stringPtr(at),
 	}, nil
 }
 
-// loadQueueState 讀出佇列與暫停旗標；讀取失敗只記 log，回空佇列讓 UI 照常運作。
-func loadQueueState(database *db.DB, sessionID string) ([]db.QueuedMessage, bool) {
+// loadQueueState 讀出佇列、暫停旗標與全域送出模式；讀取失敗只記 log，回安全預設讓 UI 照常運作。
+func loadQueueState(database *db.DB, sessionID string) ([]db.QueuedMessage, bool, string) {
 	q, err := database.ListQueuedMessages(sessionID)
 	if err != nil {
 		slog.Info(fmt.Sprintf("[ws] ListQueuedMessages: %v", err))
-		return nil, false
+		return nil, false, db.QueueDeliveryEach
 	}
 	paused, _ := database.QueuePaused(sessionID)
-	return q, paused
+	delivery := db.QueueDeliveryEach
+	if settings, err := database.GetGeneralSettings(); err == nil {
+		delivery = settings.QueueDelivery
+	}
+	return q, paused, delivery
 }
 
 // RemoveQueuedMessage 與佇列啟動共用鎖，刪除後推播最新佇列給所有訂閱者。

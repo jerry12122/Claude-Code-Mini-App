@@ -87,19 +87,23 @@ func BroadcastSessionQueue(database *db.DB, sessionID string) error {
 	return nil
 }
 
-// BroadcastQuotaResumeClears 把已連線 session 的佇列與自動復原狀態從資料庫再送一次。
-// 關全域開關清掉狀態後呼叫，讓畫面上的橫幅跟著消失。
+// BroadcastQuotaResumeClears 把已連線 session 的佇列、自動復原與全域送出模式快照從資料庫再送一次。
+// 不會修改或清除資料庫狀態，也不會啟動任何執行任務；並循 session dispatchLock 序列讀取，避免與進出列交錯亂序。
 func BroadcastQuotaResumeClears(database *db.DB) error {
 	var first error
 	for _, id := range hub.sessionIDs() {
+		dl := dispatchLock(id)
+		dl.Lock()
 		msg, err := queueUpdate(database, id)
 		if err != nil {
+			dl.Unlock()
 			if first == nil {
 				first = err
 			}
 			continue
 		}
 		hub.Broadcast(id, msg)
+		dl.Unlock()
 	}
 	return first
 }

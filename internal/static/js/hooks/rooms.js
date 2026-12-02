@@ -313,9 +313,10 @@ function roomQueueEditTarget(m, pmId) {
   return { msgId: m.id, queueId: -id, expectedPm: m.session_id, previous: String(m.text ?? ''), hasAttachments: !!(m.attachments && m.attachments.length) };
 }
 
-// 專用 queue GET 的正 ID；scope 由讀取交易驗證，不能混用 timeline 負 ID。
-function roomQueueRowTarget(q, pmId) {
+// 專用 queue GET / PM WS 的正 ID；roomId 給定時只放行本室 room-user 來源編輯。
+function roomQueueRowTarget(q, pmId, roomId) {
   if (!q || q.batch_id || !Number.isSafeInteger(q.id) || q.id <= 0 || q.pm_id !== pmId) return null;
+  if (roomId && (q.author !== 'room-user:' + roomId || q.source_session_id)) return null;
   return { msgId: q.id, queueId: q.id, expectedPm: q.pm_id, previous: q.content, hasAttachments: !!q.attachments?.length };
 }
 

@@ -102,8 +102,8 @@ func TestSessionCategoryUpgradeFromVersion5(t *testing.T) {
 	if categoryID.Valid {
 		t.Fatalf("舊 session 應維持未分類 NULL，got %q", categoryID.String)
 	}
-	if got := userVersion(t, upgraded); got != 7 {
-		t.Fatalf("升級後 user_version=%d，want 7", got)
+	if got := userVersion(t, upgraded); got != len(migrations) {
+		t.Fatalf("升級後 user_version=%d，want %d", got, len(migrations))
 	}
 	if !hasTable(t, upgraded, "session_categories") {
 		t.Fatal("升級後應有 session_categories")
@@ -139,8 +139,8 @@ func TestSessionCategoryUpgradeFromVersion5(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	if got := userVersion(t, reopened); got != 7 {
-		t.Fatalf("重開 user_version=%d，want 7", got)
+	if got := userVersion(t, reopened); got != len(migrations) {
+		t.Fatalf("重開 user_version=%d，want %d", got, len(migrations))
 	}
 	if err := reopened.QueryRow(`SELECT content FROM messages WHERE session_id='s1'`).Scan(&content); err != nil || content != "done-body" {
 		t.Fatalf("重開後歷史=%q err=%v", content, err)

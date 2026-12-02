@@ -126,16 +126,36 @@ func checkRoomVersion(tx *sql.Tx, roomID, pmID, expected string) error {
 
 var ErrOperationApproval = errors.New("缺少有效的使用者批准；請開啟 PM 會話的確認面板，明確批准這次操作後重試，MCP 不可代答")
 
+// 已經批准、但相關狀態已變／逾時／已用過：與「從未批准」分開，才知道要重新發起而不是去找面板。
+var ErrOperationStale = errors.New("批准已失效（相關狀態已變動、已逾時或已使用），資料未改動；請重新發起這次操作並重新批准")
+
 // operationState 綁定 exact action/room/PM/target 與清理範圍的世代，狀態改回原值也不能復用。
 func operationState(tx *sql.Tx, action, roomID, pmID, target string) (string, error) {
-	if action != "room_delete" && action != "reset_session" && action != "delete_session" {
+	if action != "room_delete" && action != "reset_session" && action != "delete_session" && action != "delete_sessions" {
 		return "", ErrOperationApproval
 	}
 	if err := checkOperationScope(tx, action, roomID, pmID, target); err != nil {
 		return "", err
 	}
-	rows, err := tx.Query(`SELECT scope,revision FROM workflow_revisions WHERE scope='room:' || ? OR scope='session:' || ?
- OR scope IN (SELECT 'session:' || session_id FROM room_members WHERE room_id=?) ORDER BY scope`, roomID, target, roomID)
+	query := `SELECT scope,revision FROM workflow_revisions WHERE scope='room:' || ? OR scope='session:' || ?
+ OR scope IN (SELECT 'session:' || session_id FROM room_members WHERE room_id=?) ORDER BY scope`
+	args := []any{roomID, target, roomID}
+	if action == "delete_session" {
+		// 只綁目標自己的世代：其他成員／PM 的一般活動不該讓使用者剛給的批准失效。
+		// PM 身分與目標歸屬已由 checkOperationScope 重驗；忙碌／佇列／派工由 idleCleanupTarget 與 dispatchLock 重驗。
+		query, args = `SELECT scope,revision FROM workflow_revisions WHERE scope='session:' || ? ORDER BY scope`, []any{target}
+	}
+	if action == "delete_sessions" {
+		// 批次：每位目標各自的世代，仍不含其他成員。
+		ids := strings.Split(target, ",")
+		marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+		args = make([]any, len(ids))
+		for i, id := range ids {
+			args[i] = "session:" + id
+		}
+		query = `SELECT scope,revision FROM workflow_revisions WHERE scope IN (` + marks + `) ORDER BY scope`
+	}
+	rows, err := tx.Query(query, args...)
 	if err != nil {
 		return "", err
 	}
@@ -171,12 +191,21 @@ func checkOperationScope(tx *sql.Tx, action, roomID, pmID, target string) error 
 		}
 		return nil
 	}
-	var count, belongs int
-	if err := tx.QueryRow("SELECT COUNT(*),COALESCE(SUM(room_id=?),0) FROM room_members WHERE session_id=?", roomID, target).Scan(&count, &belongs); err != nil {
-		return err
+	targets := []string{target}
+	if action == "delete_sessions" {
+		targets = strings.Split(target, ",")
 	}
-	if !(action == "delete_session" && count == 0) && (count != 1 || belongs != 1) {
-		return errors.New("目標必須只屬於這個工作室；共用或其他工作室未清理")
+	for _, id := range targets {
+		if action == "delete_sessions" && id == pmID {
+			return errors.New("批次名單不可包含 PM")
+		}
+		var count, belongs int
+		if err := tx.QueryRow("SELECT COUNT(*),COALESCE(SUM(room_id=?),0) FROM room_members WHERE session_id=?", roomID, id).Scan(&count, &belongs); err != nil {
+			return err
+		}
+		if !(action == "delete_session" && count == 0) && (count != 1 || belongs != 1) {
+			return errors.New("目標必須只屬於這個工作室；共用或其他工作室未清理")
+		}
 	}
 	return nil
 }
@@ -207,7 +236,7 @@ func (db *DB) RequestOperationApproval(action, roomID, pmID, target string, expe
 // 此方法只由收到 user-only WS 回答的 server 呼叫，不提供 MCP/API 核准入口。
 func (db *DB) ApproveOperation(id string) error {
 	res, err := db.Exec("UPDATE operation_approvals SET approved=1 WHERE id=? AND approved=0 AND consumed=0 AND expires_at>datetime('now')", id)
-	return roomChange(res, err, ErrOperationApproval)
+	return roomChange(res, err, ErrOperationStale)
 }
 
 func consumeOperation(tx *sql.Tx, id, action, roomID, pmID, target string) error {
@@ -216,5 +245,21 @@ func consumeOperation(tx *sql.Tx, id, action, roomID, pmID, target string) error
 		return err
 	}
 	res, err := tx.Exec(`UPDATE operation_approvals SET consumed=1 WHERE id=? AND action=? AND room_id=? AND pm_id=? AND target=? AND state=? AND approved=1 AND consumed=0 AND expires_at>datetime('now')`, id, action, roomID, pmID, target, state)
-	return roomChange(res, err, ErrOperationApproval)
+	if err != nil {
+		return err
+	}
+	if n, e := res.RowsAffected(); e == nil && n == 0 {
+		return operationRejection(tx, id, action, roomID, pmID, target)
+	}
+	return nil
+}
+
+// 沒消耗到批准時，分辨「從未批准／對不上」與「批准過但已失效」。
+func operationRejection(tx *sql.Tx, id, action, roomID, pmID, target string) error {
+	var approved bool
+	err := tx.QueryRow(`SELECT approved FROM operation_approvals WHERE id=? AND action=? AND room_id=? AND pm_id=? AND target=?`, id, action, roomID, pmID, target).Scan(&approved)
+	if err != nil || !approved {
+		return ErrOperationApproval
+	}
+	return ErrOperationStale
 }

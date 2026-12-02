@@ -742,3 +742,85 @@ function MessageCopyButton({ text, className }) {
     </button>
   );
 }
+
+const QUEUE_RUN_NOW_AGENTS = new Set(['claude', 'codex', 'cursor']);
+
+function queueCanRunNow({ canAct = true, shareOver = false, inputMode = 'agent', agentType = 'claude', state = 'IDLE', lingering = false } = {}) {
+  const running = state === 'THINKING' || state === 'STREAMING';
+  return !!canAct && !shareOver && inputMode !== 'shell' && QUEUE_RUN_NOW_AGENTS.has(agentType) && (running || (!!lingering && state === 'IDLE'));
+}
+
+function queueCanResume({ count = 0, paused = false, state = 'IDLE' } = {}) {
+  return count > 0 && (!!paused || state === 'IDLE' || state === 'SHELL_IDLE');
+}
+
+function queueIdleBatchItem(q) {
+  if (!q || q.source_session_id || q.batch_id) return false;
+  const author = q.author || '';
+  if (author === '') return true;
+  return author.startsWith('room-user:') && author.length > 'room-user:'.length;
+}
+
+function queueIdleBatchPrefixCount(items) {
+  if (!Array.isArray(items) || items.length === 0 || !queueIdleBatchItem(items[0])) return 0;
+  const author = items[0].author || '';
+  let count = 0;
+  for (const q of items) {
+    if (!queueIdleBatchItem(q) || (q.author || '') !== author) break;
+    count += 1;
+  }
+  return count;
+}
+
+function queueStatusLabel(queueOrCount, paused, delivery = 'each') {
+  const items = Array.isArray(queueOrCount) ? queueOrCount : null;
+  const count = items ? items.length : (Number(queueOrCount) || 0);
+  if (paused) return `⏸ 佇列已暫停（${count}）`;
+  const headBatchId = items?.[0]?.batch_id || '';
+  if (headBatchId) {
+    const batchCount = items.filter((q) => q && q.batch_id === headBatchId).length;
+    return batchCount < count ? `佇列（${count}）· 前 ${batchCount} 則已安排一起送` : `佇列（${count}）· 已安排一起送`;
+  }
+  const hasExplicitBatch = !!items?.some((q) => q && q.batch_id);
+  if (delivery !== 'batch') {
+    return hasExplicitBatch ? `佇列（${count}）· 完成後依序執行（含已安排一起送）` : `佇列（${count}）· 完成後依序執行`;
+  }
+  const prefixCount = queueIdleBatchPrefixCount(items);
+  if (prefixCount > 100) return `佇列（${count}）· 超過合併上限（100 則），請調整佇列`;
+  if (prefixCount >= 2 && prefixCount <= 100) {
+    return prefixCount === count ? `佇列（${count}）· 完成後一起送` : `佇列（${count}）· 完成後前 ${prefixCount} 則同來源一起送`;
+  }
+  if (count >= 2 && items) {
+    return prefixCount === 0 ? `佇列（${count}）· 完成後依序執行（首則來源不合併）` : `佇列（${count}）· 完成後依序執行（前兩則不合併）`;
+  }
+  return `佇列（${count}）· 完成後依序執行`;
+}
+
+function QueueResumeButton({ onClick, disabled, className = '', style }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} style={style}
+      className={className || 'px-2 py-0.5 rounded bg-[oklch(0.62_0.19_275)] hover:brightness-110 disabled:opacity-40 text-white'}>
+      繼續
+    </button>
+  );
+}
+
+function QueueRunNowButton({ onClick, disabled, className = '', style }) {
+  return (
+    <button type="button" onClick={onClick} onMouseDown={(e) => e.preventDefault()} disabled={disabled} style={style}
+      aria-label="立刻執行" title="立刻執行"
+      className={className || 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-ra-line-strong text-ra-t2 hover:text-cyan-400 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400'}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="M12 19V5m-7 7 7-7 7 7" /></svg>
+    </button>
+  );
+}
+
+function QueueRemoveButton({ onClick, disabled, className = '', style }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} style={style}
+      aria-label="移除這則排隊訊息" title="移除這則排隊訊息"
+      className={className || 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-ra-t4 hover:text-red-300 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-400'}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5"><path d="M18 6 6 18M6 6l12 12" /></svg>
+    </button>
+  );
+}
