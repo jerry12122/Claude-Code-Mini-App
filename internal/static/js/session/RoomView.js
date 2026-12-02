@@ -88,7 +88,34 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
   const role = target ? target.role : '';
   const gone = roomGone || tlGone;
 
-  // ── 排隊輸入的編輯草稿：整間工作室一份，放在這裡而不是氣泡裡，輪詢、篩選、氣泡消失都不會弄丟它。──
+  // ── 排隊輸入的編輯草稿 + 單一 owner PM WS 連線：整間工作室一份，交接／卸載／斷線立刻 fail-closed。──
+  const members = useMemo(() => (room && Array.isArray(room.members) ? [...room.members] : [])
+    .sort((a, b) => Number(b.session_id === room.pm_id) - Number(a.session_id === room.pm_id) || a.position - b.position), [room]);
+  const rawPm = members.find((member) => member.session_id === room?.pm_id);
+  const pmSession = useMemo(
+    () => (rawPm && !gone ? { ...rawPm, id: rawPm.session_id, name: rawPm.session_name } : { id: '' }),
+    [rawPm?.session_id, rawPm?.session_name, gone]
+  );
+  const pmSocket = useChatSocket({
+    session: pmSession,
+    agentType: (rawPm && rawPm.agent_type) || 'claude',
+    showPermModeSelect: false,
+    showEffortSelect: false,
+    isFocused: false,
+    syncMessages: false,
+  });
+  const pmSynced = !!rawPm && !gone && pmSocket.histLoaded && pmSocket.syncedSessionId === rawPm.session_id;
+  const pmWsReady = pmSynced && pmSocket.connected;
+  const viewMembers = useMemo(() => (
+    pmSynced
+      ? members.map((mb) => (mb.session_id === rawPm.session_id
+          ? { ...mb, queue_length: pmSocket.queue.length, queue_paused: pmSocket.queuePaused }
+          : mb))
+      : members
+  ), [pmSynced, members, rawPm?.session_id, pmSocket.queue.length, pmSocket.queuePaused]);
+  const pm = viewMembers.find((member) => member.session_id === room?.pm_id);
+  const pending = viewMembers.filter((member) => member.attention);
+
   const [edit, setEdit] = useState(null);
   const editRef = useRef(null);
   editRef.current = edit;
@@ -98,24 +125,40 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
   const operationScope = roomId + ':' + pmIdRef.current;
   const operationScopeRef = useRef(operationScope); operationScopeRef.current = operationScope;
   useEffect(() => () => { saveSeq.current += 1; }, [operationScope]);
-  const queueState = useRoomQueue(roomId, room?.pm_id || '');
+  const onManualSynced = useCallback(() => { showToast('已重新同步'); }, []);
+  const approvalState = useRoomApproval(roomId);
+  const queueState = useRoomQueue(roomId, room?.pm_id || '', { onManualSynced });
   const queueBusy = useRef(false);
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchError, setBatchError] = useState('');
-  useEffect(() => { if (queueState.notice) setBatchError(''); }, [queueState.notice]);
+  useEffect(() => { if (queueState.syncSeq) setBatchError(''); }, [queueState.syncSeq]);
   useEffect(() => {
     queueBusy.current = false; setBatchBusy(false); setBatchError('');
     setEdit(e => e && e.expectedPm !== pmIdRef.current ? { ...e, status: 'editing', error: 'PM 已交接，原草稿已保留，不會改投新 PM。' } : e);
   }, [operationScope]);
-  const promotedRequests = new Set(state.messages.filter(m => !m.queued && !m.local && m.input_request_id).map(m => m.input_request_id));
-  const queueRows = queueState.rows.filter(q => !q.input_request_id || !promotedRequests.has(q.input_request_id));
+  const pmWsReadyRef = useRef(pmWsReady); pmWsReadyRef.current = pmWsReady;
+  const pmSendRef = useRef(pmSocket.send); pmSendRef.current = pmSocket.send;
+  useEffect(() => {
+    const syncOnChange = () => { if (pmWsReadyRef.current) pmSendRef.current({ type: 'queue_sync' }); };
+    window.addEventListener(ROOMS_CHANGED_EVENT, syncOnChange);
+    return () => window.removeEventListener(ROOMS_CHANGED_EVENT, syncOnChange);
+  }, []);
+  const queueRows = useMemo(
+    () => (pmSynced ? pmSocket.queue.map((q) => ({ ...q, pm_id: rawPm.session_id })) : []),
+    [pmSynced, pmSocket.queue, rawPm?.session_id]
+  );
   const refreshQueue = queueState.refresh;
+  const pmSendOrToast = useCallback((obj) => {
+    if (pmWsReady && pmSocket.send(obj)) return true;
+    showToast('連線中斷，操作未送出，請稍後再試', { error: true, duration: 3000 });
+    return false;
+  }, [pmWsReady, pmSocket.send]);
   const shown = state.messages;
   const messages = useMemo(() => roomFilterVisible(shown.filter(m => !m.queued && !m.local), role), [shown, role]);
   const editApi = useMemo(() => ({
     onBegin: (m) => {
-      if (editRef.current || queueBusy.current || !queueState.ready) return;
-      const t = roomQueueRowTarget(m, pmIdRef.current);
+      if (editRef.current || queueBusy.current || pmSocket.queueOperationPending() || !queueState.ready) return;
+      const t = roomQueueRowTarget(m, pmIdRef.current, roomId);
       if (t) { const next = { ...t, draft: t.previous, status: 'editing', error: '', invalid: false, focusTick: 0, reloading: false, rebase: false }; editRef.current = next; setEdit(next); }
     },
     onDraft: (draft) => setEdit((e) => (e && e.status !== 'saving' ? { ...e, draft, error: e.invalid ? '' : e.error, invalid: false } : e)),
@@ -153,23 +196,25 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
       const cur = editRef.current;
       if (!cur || cur.status === 'saving' || cur.reloading) return;
       setEdit({ ...cur, reloading: true });
+      if (pmWsReadyRef.current) pmSendRef.current({ type: 'queue_sync' });
       await refreshQueue();
       setEdit((e) => (e && e.msgId === cur.msgId ? { ...e, reloading: false, rebase: true } : e));
     },
-  }), [roomId, refreshQueue, queueState.ready]);
+  }), [roomId, refreshQueue, queueState.ready, pmSocket.queueOperationPending]);
   // 重新載入後以目前佇列文字為新基準（草稿不動）；交接或出列則維持錯誤，絕不換 PM 重試。
   useEffect(() => {
     if (!edit || !edit.rebase) return;
-    const t = roomQueueRowTarget(queueRows.find((m) => m.id === edit.msgId), room ? room.pm_id : '');
+    const t = roomQueueRowTarget(queueRows.find((m) => m.id === edit.msgId), room ? room.pm_id : '', roomId);
     if (t && t.expectedPm === edit.expectedPm) setEdit({ ...edit, rebase: false, previous: t.previous, hasAttachments: t.hasAttachments, error: '', invalid: false });
     else setEdit({ ...edit, rebase: false, error: '找不到可編輯的這則排隊訊息（已出列、已交接，或目前的對話篩選看不到）。草稿已保留；可取消，或切到總覽後再重新載入。' });
-  }, [edit, queueRows, room]);
+  }, [edit, queueRows, room, roomId]);
   const editPresent = !!edit && queueRows.some((m) => m.id === edit.msgId && m.pm_id === edit.expectedPm);
 
   async function changeBatch(batchId) {
-    if (queueBusy.current || editRef.current || !queueState.ready) return;
+    if (queueBusy.current || editRef.current || pmSocket.queueOperationPending() || !queueState.ready) return;
     const expectedPm = pmIdRef.current, scope = operationScopeRef.current;
-    const items = queueRows.slice(0, 100);
+    const roomUserAuthor = 'room-user:' + roomId;
+    const items = queueRows.filter(q => q.author === roomUserAuthor && !q.source_session_id).slice(0, 100);
     if (!batchId && (queueState.batchReady !== true || items.length < 2 || queueRows.some(q => q.batch_id))) return;
     queueBusy.current = true; setBatchBusy(true); setBatchError('');
     try {
@@ -303,10 +348,6 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
     }
   }, [roomId]);
 
-  const members = (room && Array.isArray(room.members) ? [...room.members] : [])
-    .sort((a, b) => Number(b.session_id === room.pm_id) - Number(a.session_id === room.pm_id) || a.position - b.position);
-  const pm = members.find((member) => member.session_id === room?.pm_id);
-  const pending = members.filter((member) => member.attention);
   const err = roomError || tlError;
   const pendingFocus = useRef(null);
   const focusPending = (sessionId) => {
@@ -334,6 +375,14 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
     pendingFocus.current = null;
     focusPending(sessionId);
   }, [boardOpen, pending]);
+
+  const pmAgentType = (pm && pm.agent_type) || 'claude';
+  const pmCanAct = !isGuestMode && pmAgentType !== 'kiro';
+  const pmCanResume = pmSynced && queueCanResume({ count: queueRows.length, paused: pmSocket.queuePaused, state: pmSocket.state });
+  const pmCanRunNow = pmSynced && queueCanRunNow({
+    canAct: pmCanAct, shareOver: false, inputMode: pmSocket.inputMode,
+    agentType: pmAgentType, state: pmSocket.state, lingering: pmSocket.lingering,
+  });
 
   return (
     <section className="room-screen flex h-full min-h-0 min-w-0 flex-col bg-ra-bg" aria-label={room ? `工作室 ${room.name}` : '工作室'}>
@@ -363,17 +412,17 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
           <>
             <div className="room-members-compact app-scroll mt-1 items-center gap-1.5 overflow-x-auto px-0.5 pb-1 pt-0.5" role="group" aria-label="對話篩選">
               <RoomOverviewChip pressed={!target} onSelect={() => selectFilter('')} />
-              {members.map((mb) => (
+              {viewMembers.map((mb) => (
                 <RoomMemberChip key={mb.session_id} member={mb} onOpen={selectFilter} compact filter={{ pressed: !!target && target.id === mb.session_id }} />
               ))}
               <button type="button" className="min-h-11 shrink-0 rounded-lg border border-ra-line-soft bg-ra-card px-3 text-sm font-semibold text-ra-t1"
                 style={{ flex: '0 0 auto' }}
-                onClick={() => { setBoardTab('members'); setBoardOpen(true); }}>成員 {members.length}</button>
+                onClick={() => { setBoardTab('members'); setBoardOpen(true); }}>成員 {viewMembers.length}</button>
             </div>
             <div className="room-members-full app-scroll mt-1 gap-1.5 overflow-x-auto px-0.5 pb-1 pt-0.5" role="group" aria-label="對話篩選">
               <div className="flex shrink-0"><RoomOverviewChip pressed={!target} onSelect={() => selectFilter('')} /></div>
               <div role="list" aria-label="成員" className="flex shrink-0 gap-1.5">
-                {members.map((mb) => (
+                {viewMembers.map((mb) => (
                   <div role="listitem" key={mb.session_id} className="flex shrink-0"><RoomMemberChip member={mb} onOpen={selectFilter} filter={{ pressed: !!target && target.id === mb.session_id }} /></div>
                 ))}
               </div>
@@ -404,7 +453,9 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
                     {!state.loaded && !err ? <div className="py-10 text-center text-sm text-ra-t4">載入中…</div> : null}
                     {state.loaded && !messages.length ? <div className="py-10 text-center text-sm text-ra-t4">{roomFilterEmptyText(target)}</div> : null}
                     {messages.map((m) => <RoomMessageBubble key={m.id} m={m} expanded={m.id === roomLatestBodyId(messages)} onPreview={setLightboxSrc} />)}
-                    {pending.map((member) => <RoomMemberActions key={member.session_id} member={member} />)}
+                    {pending.map((member) => rawPm && member.session_id === rawPm.session_id
+                      ? <RoomMemberActionCard key={member.session_id} member={member} socket={pmSocket} />
+                      : <RoomMemberActions key={member.session_id} member={member} />)}
                   </>
                 )}
               </div>
@@ -419,18 +470,27 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
               </button>
             ) : null}
           </div>
-          {pm && !gone ? <RoomQueuePanel queue={queueRows} error={queueState.error || batchError} busy={batchBusy} ready={queueState.ready} batchReady={queueState.batchReady}
-            edit={edit} editPresent={editPresent} editApi={editApi} onBatch={changeBatch} onRefresh={() => refreshQueue(true)}
-            refreshing={queueState.refreshing} notice={queueState.notice}
+          {room && !gone ? <RoomApprovalCard approval={approvalState.approval} busy={approvalState.busy} error={approvalState.error} onAnswer={approvalState.answer} /> : null}
+          {pm && !gone ? <RoomQueuePanel roomId={roomId} queue={queueRows} paused={pmSynced && pmSocket.queuePaused}
+            delivery={(pmSynced && pmSocket.inputMode !== 'shell' && pmAgentType !== 'telegram') ? pmSocket.queueDelivery : 'each'}
+            canResume={pmCanResume} canRunNow={pmCanRunNow} canAct={pmCanAct} wsConnected={pmWsReady}
+            pendingId={pmSynced ? pmSocket.queueRunNowId : null} wsBatching={pmSynced && pmSocket.queueBatching}
+            error={queueState.error || batchError} busy={batchBusy} ready={queueState.ready} batchReady={queueState.batchReady}
+            edit={edit} editPresent={editPresent} editApi={editApi} onBatch={changeBatch}
+            onRunNow={(id) => { if (!editRef.current && !batchBusy && !pmSocket.queueOperationPending() && pmWsReady) pmSendOrToast({ type: 'queue_run_now', id }); }}
+            onRemove={(id) => { if (!editRef.current && !batchBusy && !pmSocket.queueOperationPending() && pmWsReady) pmSendOrToast({ type: 'queue_remove', id }); }}
+            onResume={() => { if (!editRef.current && !batchBusy && !pmSocket.queueOperationPending() && pmWsReady) pmSendOrToast({ type: 'queue_resume' }); }}
+            onRefresh={() => { if (pmWsReady) pmSocket.send({ type: 'queue_sync' }); refreshQueue(true); }}
+            refreshing={queueState.refreshing}
             locals={state.messages.filter(m => m.local && m.delivery !== 'queued' && !queueRows.some(q => q.input_request_id === m.input_request_id))} /> : null}
-          {pm && !gone ? <RoomComposer roomId={roomId} pm={pm} members={members} sessions={sessions} onDelivery={admitLocal} onDeliveryPatch={patchLocal}
+          {pm && !gone ? <RoomComposer roomId={roomId} pm={pm} members={viewMembers} sessions={sessions} onDelivery={admitLocal} onDeliveryPatch={patchLocal}
             onAccepted={() => { if (stickRef.current) jumpToBottom(); refresh(); refreshQueue(); }} /> : (
             <footer className="shrink-0 border-t border-ra-line-soft px-4 py-3 text-center text-xs text-ra-t4">
               {room && !gone ? '指定一位 PM 後即可傳訊息。' : ''}
             </footer>
           )}
         </div>
-        {room && !gone ? <RoomWorkBoard roomId={roomId} members={members} tab={boardTab} onTab={setBoardTab} onOpenSession={onOpenSession} /> : null}
+        {room && !gone ? <RoomWorkBoard roomId={roomId} members={viewMembers} tab={boardTab} onTab={setBoardTab} onOpenSession={onOpenSession} /> : null}
       </div>
       {lightboxSrc ? <ChatImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc('')} /> : null}
     </section>

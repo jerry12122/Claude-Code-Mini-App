@@ -67,7 +67,7 @@ func (h *SettingsHandler) PutGeneral(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
-	if prev.AutoResumeOnQuota && !res.AutoResumeOnQuota {
+	if (prev.AutoResumeOnQuota && !res.AutoResumeOnQuota) || prev.QueueDelivery != res.QueueDelivery {
 		if err := ws.BroadcastQuotaResumeClears(h.db); err != nil {
 			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 		}

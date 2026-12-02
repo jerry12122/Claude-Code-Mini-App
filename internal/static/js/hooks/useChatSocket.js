@@ -22,6 +22,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   const [modelSel, setModelSel]   = useState(() => session.model || '');
   const [effortSel, setEffortSel] = useState(() => session.effort || '');
   const [histLoaded, setHistLoaded] = useState(false);
+  const [syncedSessionId, setSyncedSessionId] = useState('');
   /** Telegram：{ nextCursor, hasMore, syncState }；null＝尚未載入（較舊頁的載入 UI 由後續任務處理） */
   const [tgPaging, setTgPaging] = useState(null);
   const [historyPaging, setHistoryPaging] = useState(null);
@@ -69,6 +70,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   };
   useEffect(() => () => { clearQueueRunNow(); }, []);
   const [queuePaused, setQueuePaused] = useState(false);
+  const [queueDelivery, setQueueDelivery] = useState('each');
   const [quotaResume, setQuotaResume] = useState(() => emptyQuotaResume());
   /** status 已 IDLE 但後端任務程序仍活著（等喚醒中）：後端視為忙碌，需顯示中斷鈕 */
   const [lingering, setLingering] = useState(false);
@@ -106,6 +108,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     setHistoryPaging(null);
     tgScopeRef.current = '';
     setHistLoaded(false);
+    setSyncedSessionId('');
     setConnected(false);
     clearTimeout(quotaTimerRef.current);
     quotaTimerRef.current = null;
@@ -125,6 +128,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
       queueEditRequestsRef.current.delete(id);
     }
     setQueuePaused(false);
+    setQueueDelivery('each');
     setQuotaResume(emptyQuotaResume());
     setLingering(false);
     setShellPendingCmd(null);
@@ -226,6 +230,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   // 載入歷史 + 建立 WS
   useEffect(() => {
     connGenRef.current += 1;
+    if (!session?.id) return undefined;
     const effectGen = connGenRef.current;
     let cancelled = false;
 
@@ -431,6 +436,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
  if (msg.max_message_bytes > 0) socketMessageLimit = msg.max_message_bytes;
           receivedSync = true;
           clearTimeout(syncTimer);
+          setSyncedSessionId(session.id);
           if (!isTG) setHistLoaded(true);
           if (msg.value !== 'AWAITING_INPUT') setQuestion(null);
           setQuestionError('');
@@ -474,6 +480,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           if (msg.model) setSessionModel(msg.model);
           setQueue(msg.queue || []);
           setQueuePaused(!!msg.queue_paused);
+          setQueueDelivery(msg.queue_delivery === 'batch' ? 'batch' : 'each');
           setQuotaResume((prev) => reduceQuotaResume(prev, msg));
           setLingering(!!msg.lingering);
           return;
@@ -491,6 +498,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           if (pending?.ws === ws && !(msg.queue || []).some(q => q.id === pending.id)) clearQueueRunNow(pending);
           setQueue(msg.queue || []);
           setQueuePaused(!!msg.queue_paused);
+          setQueueDelivery(msg.queue_delivery === 'batch' ? 'batch' : 'each');
           setQuotaResume((prev) => reduceQuotaResume(prev, msg));
           return;
         }
@@ -934,7 +942,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
 
   const send = useCallback((obj) => {
     const ws = wsRef.current;
-    if (!ws || ws.readyState !== 1) return false;
+    if (!session?.id || !ws || ws.readyState !== 1) return false;
     if (ws._sessionId !== activeSessionRef.current || ws._sessionId !== session.id) return false;
     const runNow = obj.type === 'queue_run_now';
     if ((runNow || obj.type === 'queue_remove' || obj.type === 'queue_resume') && queueOperationPending()) return false;
@@ -1086,6 +1094,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     modelSel, setModelSel,
     effortSel, setEffortSel,
     histLoaded,
+    syncedSessionId,
     tgPaging, historyPaging, loadOlder,
     connected,
     inputMode, setInputMode,
@@ -1096,7 +1105,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     sessionModel,
     liveActivity,
     runStartedAt,
-    queue, queuePaused, queueRunNowId, quotaResume, lingering,
+    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering,
     send,
     submitInput,
     editQueuedMessage, changeQueueBatch, queueBatching, queueOperationPending,

@@ -360,20 +360,26 @@ func (db *DB) RecoverRoomJobs() error {
 
 // DeliverRoomReports 修復失去佇列或回覆的派工，並把每份回報原子送入目前 PM 的佇列。
 func (db *DB) DeliverRoomReports() error {
+	_, err := db.DeliverRoomReportsAndListPMs()
+	return err
+}
+
+// DeliverRoomReportsAndListPMs 送入回報並回傳這次有收到新回報的 PM session ID（去重）。
+func (db *DB) DeliverRoomReportsAndListPMs() ([]string, error) {
 	var pending bool
 	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM room_jobs WHERE outcome = '' OR reported = 0)").Scan(&pending); err != nil || !pending {
-		return err
+		return nil, err
 	}
 	tx, err := db.Begin()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec(`UPDATE room_jobs AS j SET attention = COALESCE((
 		SELECT CASE WHEN s.status IN ('awaiting_confirm', 'awaiting_input') OR s.shell_pending != '' OR s.queue_paused = 1 THEN 'blocked'
 			WHEN j.created_at <= datetime('now', '-3 minutes') THEN 'slow' ELSE '' END
 		FROM sessions s WHERE s.id = j.worker_id), '') WHERE j.outcome = ''`); err != nil {
-		return err
+		return nil, err
 	}
 	// 排隊很久的派工一樣需要留時間讓出列的訊息綁上回覆。
 	if _, err := tx.Exec(`UPDATE room_jobs AS j SET outcome = 'interrupted'
@@ -384,12 +390,30 @@ func (db *DB) DeliverRoomReports() error {
    AND NOT EXISTS (SELECT 1 FROM queued_messages WHERE session_id = j.worker_id AND author = 'room-job:' || j.id)
    AND NOT EXISTS (SELECT 1 FROM messages WHERE session_id = j.worker_id AND role = 'user'
     AND author = 'room-job:' || j.id AND created_at >= datetime('now', '-10 seconds'))))`); err != nil {
-		return err
+		return nil, err
 	}
 	// source_session_id 記下執行者，讓成員篩選能結構化歸屬回報；作者與內容不變。
 	if err := snapshotRoomJobResults(tx); err != nil {
-		return err
+		return nil, err
 	}
+	pmRows, err := tx.Query(`SELECT DISTINCT pm.session_id FROM room_jobs j JOIN (` + roomPMQuery + `) pm ON pm.room_id = j.room_id WHERE j.outcome != '' AND j.reported = 0`)
+	if err != nil {
+		return nil, err
+	}
+	var pms []string
+	for pmRows.Next() {
+		var id string
+		if err := pmRows.Scan(&id); err != nil {
+			pmRows.Close()
+			return nil, err
+		}
+		pms = append(pms, id)
+	}
+	if err := pmRows.Err(); err != nil {
+		pmRows.Close()
+		return nil, err
+	}
+	pmRows.Close()
 	if _, err := tx.Exec(`INSERT INTO queued_messages(session_id, content, author, source_session_id)
  SELECT pm.session_id, printf('派工 #%d｜%s｜%s｜執行者：%s%s', j.id,j.title,
   CASE j.outcome WHEN 'done' THEN '已完成' WHEN 'failed' THEN '執行失敗' ELSE '已中斷' END,
@@ -398,12 +422,15 @@ func (db *DB) DeliverRoomReports() error {
   'room-report:' || j.room_id, j.worker_id
  FROM room_jobs j JOIN (` + roomPMQuery + `) pm ON pm.room_id = j.room_id
  WHERE j.outcome != '' AND j.reported = 0 ORDER BY j.id`); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := tx.Exec("UPDATE room_jobs SET reported = 1 WHERE outcome != '' AND reported = 0 AND room_id IN (SELECT room_id FROM (" + roomPMQuery + "))"); err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return pms, nil
 }
 
 func (db *DB) RoomSessionsToWake() ([]string, error) {

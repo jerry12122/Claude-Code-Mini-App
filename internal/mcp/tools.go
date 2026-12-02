@@ -163,6 +163,37 @@ func (d *deps) deleteSession(ctx context.Context, _ *gomcp.CallToolRequest, in d
 	return nil, okOut{OK: true}, nil
 }
 
+type deleteSessionsIn struct {
+	ExpectedVersion string   `json:"expected_version" jsonschema:"先以工作室 get_board 取得目前 PM 的 version"`
+	SessionIDs      []string `json:"session_ids" jsonschema:"要刪除的 session，1–50 位，必須都只屬於這個工作室且不含 PM"`
+	RoomID          string   `json:"room_id"`
+	PMID            string   `json:"pm_session_id"`
+}
+
+type deleteSessionsOut struct {
+	OK      bool     `json:"ok"`
+	Deleted []string `json:"deleted"`
+}
+
+// 整批只要使用者在工作室批准一次；任何一位忙碌、不合格或狀態已變，整批都不刪。
+func (d *deps) deleteSessions(ctx context.Context, _ *gomcp.CallToolRequest, in deleteSessionsIn) (*gomcp.CallToolResult, deleteSessionsOut, error) {
+	if in.RoomID == "" || in.PMID == "" {
+		return nil, deleteSessionsOut{}, db.ErrOperationApproval
+	}
+	key, err := db.SessionBatchKey(in.SessionIDs)
+	if err != nil {
+		return nil, deleteSessionsOut{}, err
+	}
+	approval, err := ws.RequestOperationApproval(ctx, d.db, "delete_sessions", in.RoomID, in.PMID, key, in.ExpectedVersion)
+	if err != nil {
+		return nil, deleteSessionsOut{}, err
+	}
+	if err := ws.DeleteSessionsApproved(d.db, in.SessionIDs, in.RoomID, in.PMID, approval); err != nil {
+		return nil, deleteSessionsOut{}, err
+	}
+	return nil, deleteSessionsOut{OK: true, Deleted: strings.Split(key, ",")}, nil
+}
+
 // --- get_messages ---
 
 type getMessagesIn struct {
@@ -796,6 +827,7 @@ func registerTools(s *gomcp.Server, d *deps) {
 	gomcp.AddTool(s, &gomcp.Tool{Name: "list_sessions", Description: "列出所有 session。互問／討論時用 id 當 send_message 的 session_id；自己的 id 見使用者 prompt 的 [miniapp] self，或上次諮詢信封的「你是 session_id」"}, d.listSessions)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "create_session", Description: "建立新 session"}, d.createSession)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "delete_session", Description: "刪除 session"}, d.deleteSession)
+	gomcp.AddTool(s, &gomcp.Tool{Name: "delete_sessions", Description: "一次刪除多位 session（1–50）。先 get_board；請使用者在工作室的確認卡批准一次，MCP 不可代答。任何一位忙碌或狀態已變，整批不刪"}, d.deleteSessions)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "get_messages", Description: "讀取 session 歷史訊息；建議帶 since/until/limit，避免整包歷史。圖片訊息的 attachments 為 id、url、mime、bytes，不含 sha256；sha256 只在 post_message 這次回執。讀歷史不重算，也不沿用舊雜湊。這不是已讀"}, d.getMessages)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "get_queue", Description: "讀取指定 session 尚未開始執行的訊息佇列（FIFO，含 id、內容、署名、時間與附件）及 queue_paused；空佇列回傳 []"}, d.getQueue)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "delete_queue_message", Description: "刪除指定 session 的單則待執行訊息，message_id 取自 get_queue 的 id，並即時更新畫面。訊息已不在該佇列時仍回傳 ok；不會中斷已開始的任務或解除佇列暫停"}, d.deleteQueueMessage)

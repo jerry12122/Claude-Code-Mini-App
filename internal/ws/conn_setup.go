@@ -54,7 +54,7 @@ func (h *wsConn) sendInitialSync(entry *connEntry) bool {
 	}
 	syncMsg.MaxMessageBytes, _ = h.c.Locals("max_message_bytes").(int)
 	syncMsg.Model = sessionModelPayload(h.sess)
-	syncMsg.Queue, syncMsg.QueuePaused = loadQueueState(h.database, h.sessionID)
+	syncMsg.Queue, syncMsg.QueuePaused, syncMsg.QueueDelivery = loadQueueState(h.database, h.sessionID)
 	if state, at, _, err := h.database.GetQuotaResume(h.sessionID); err != nil {
 		slog.Info(fmt.Sprintf("[ws] quota resume sync: %v", err))
 	} else {
@@ -63,7 +63,9 @@ func (h *wsConn) sendInitialSync(entry *connEntry) bool {
 	}
 	syncMsg.Lingering = syncData.UIState == StateIdle && taskIsActive(h.sessionID)
 	h.send(syncMsg.withTaskTiming(h.sessionID))
-	announcePresence(h.sessionID, "join", entry.displayName(), h.isGuest)
+	if !h.quietPresence && entry != nil {
+		announcePresence(h.sessionID, "join", entry.displayName(), h.isGuest)
+	}
 
 	// 進入會話時若 quota cache 已過期，背景補打一次並推播更新（cache 未過期則 RefreshAfterRun 內部直接跳過）。
 	if h.quotaSvc != nil && agent.IsEnabled(h.agentType) {
