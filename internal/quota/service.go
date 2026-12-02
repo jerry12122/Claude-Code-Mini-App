@@ -14,11 +14,10 @@ import (
 const ManualCooldown = 60 * time.Second
 
 var defaultTTL = map[string]time.Duration{
-	agent.TypeClaude:  5 * time.Minute,
-	agent.TypeCursor:  3 * time.Minute,
-	agent.TypeKiro:    5 * time.Minute,
-	agent.TypeKiroACP: 5 * time.Minute,
-	agent.TypeCodex:   5 * time.Minute,
+	agent.TypeClaude: 5 * time.Minute,
+	agent.TypeCursor: 3 * time.Minute,
+	agent.TypeKiro:   5 * time.Minute,
+	agent.TypeCodex:  5 * time.Minute,
 }
 
 type cacheEntry struct {
@@ -42,12 +41,10 @@ type Service struct {
 }
 
 func NewService() *Service {
-	kiroFetcher := &KiroFetcher{}
 	fetchers := map[string]Fetcher{
 		agent.TypeClaude:      &ClaudeFetcher{},
 		agent.TypeCursor:      &CursorFetcher{},
-		agent.TypeKiro:        kiroFetcher,
-		agent.TypeKiroACP:     kiroFetcher, // 同一 kiro-cli 帳號，用量共用
+		agent.TypeKiro:        &KiroFetcher{},
 		agent.TypeCodex:       &CodexFetcher{},
 		agent.TypeAntigravity: &AntigravityFetcher{},
 	}
@@ -73,6 +70,9 @@ func normalizeProvider(p string) string {
 	if p == agent.TypeGemini {
 		return agent.TypeAntigravity
 	}
+	if p == agent.TypeKiroACP {
+		return agent.TypeKiro // 同一 kiro-cli 帳號，共用快取、進行中的刷新與冷卻。
+	}
 	return p
 }
 
@@ -81,11 +81,13 @@ func (s *Service) Get(provider string) Snapshot {
 	provider = normalizeProvider(provider)
 	s.mu.RLock()
 	ent, ok := s.cache[provider]
+	_, fetching := s.inflight[provider]
 	s.mu.RUnlock()
 	if !ok {
-		return Snapshot{Provider: provider, DisplayText: "—"}
+		return Snapshot{Provider: provider, DisplayText: "—", Fetching: fetching}
 	}
 	snap := ent.snap
+	snap.Fetching = snap.Fetching || fetching
 	snap.Stale = snap.Stale || time.Since(ent.fetchedAt) > s.ttl(provider)*2
 	if snap.UpdatedAt.IsZero() && !ent.snap.Stale {
 		snap.UpdatedAt = ent.fetchedAt
@@ -104,7 +106,7 @@ func (s *Service) GetAll() map[string]Snapshot {
 
 // Warmup 冷啟動時背景 prefetch（各 provider 一次）。
 func (s *Service) Warmup(ctx context.Context) {
-	for _, p := range []string{agent.TypeClaude, agent.TypeCursor, agent.TypeKiro, agent.TypeKiroACP, agent.TypeCodex, agent.TypeAntigravity} {
+	for _, p := range []string{agent.TypeClaude, agent.TypeCursor, agent.TypeKiro, agent.TypeCodex, agent.TypeAntigravity} {
 		provider := p
 		go func() {
 			if _, err := s.refresh(ctx, provider, false); err != nil {

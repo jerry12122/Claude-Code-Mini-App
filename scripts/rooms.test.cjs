@@ -11,7 +11,7 @@ const read = (rel) => fs.readFileSync(path.join(JS, rel), 'utf8');
 // messageRows.js 提供真正的 formatMessageTime（UTC → 本地）；AGENT_LABEL 是 core 的常數，這裡放同形狀的替身。
 const ctx = vm.createContext({ File, TextEncoder });
 vm.runInContext('const AGENT_LABEL = { claude: "Claude", codex: "Codex", cursor: "Cursor" };', ctx);
-for (const f of ['hooks/messageRows.js', 'hooks/rooms.js', 'hooks/roomPoller.js']) vm.runInContext(read(f), ctx, { filename: f });
+for (const f of ['hooks/messageRows.js', 'hooks/quotaMetrics.js', 'hooks/rooms.js', 'hooks/roomPoller.js']) vm.runInContext(read(f), ctx, { filename: f });
 const g = vm.runInContext(`({
   ROOM_POLL_MS, ROOM_PAGE_SIZE,
   roomsUrl, roomUrl, roomTimelineUrl, roomTimelineEmpty, roomMergeMessages, roomTimelineApply,
@@ -199,6 +199,17 @@ assert.deepEqual(plain(g.roomMergeMessages([], [msg(1, 'x'), msg(1, 'x')])).leng
   assert.match(unknown.title, /尚無/);
   assert.equal(g.roomQuotaView(null).text, '—');
   assert.equal(g.roomQuotaView({ display_text: '', stale: true }).stale, false);
+
+  const windows = [{ key: 'session', percent: 17 }, { key: 'weekly', percent: 68 }];
+  assert.equal(g.roomQuotaView({ windows, display_text: '5h 90% · Week 1%' }, 'codex').text, '1W 68%');
+  assert.equal(g.roomQuotaView({ windows: [{ key: 'session', percent: 0 }] }, 'claude').text, '5h 0%');
+  assert.equal(g.roomQuotaView({ display_text: '5h 7% · Week 8%' }, 'codex').text, 'Week 8%');
+  assert.equal(g.roomQuotaView({ windows: [{ key: 'credits', used: 9, limit: 20 }] }, 'kiroacp').text, 'Credits 45%');
+  const cursor = g.roomQuotaView({ windows: [{ key: 'billing_total', used: 99, limit: 100 }, { key: 'billing_auto', percent: 24 }] }, 'cursor');
+  assert.equal(cursor.text, 'Auto 24%');
+  assert.doesNotMatch(cursor.title, /99%/);
+  assert.equal(g.roomQuotaView({ windows: [{ key: 'billing_total', percent: 34 }, { key: 'billing_api', percent: 99 }] }, 'cursor').text, 'Total 34%');
+  assert.match(g.roomQuotaView({ stale: true, error: '合成錯誤' }).title, /尚無.*合成錯誤/);
 }
 
 // ── 訊息氣泡資料：user／claude／system 要分得出來；時間是本地時間 ──────
