@@ -1,13 +1,14 @@
 """Isolated headless mobile UI smoothness baseline and contract tests.
 
 Runs against compiled static assets from internal/static (or a runtime copy via
---static-dir) over loopback HTTP + Playwright route_web_socket mocks (390x844 touch +
-coarse pointer emulation). Never starts Go MiniApp, real SQLite, native CLI providers,
+--static-dir) over loopback HTTP + Playwright route_web_socket mocks (390x844 with native
+Playwright touch emulation). Never starts Go MiniApp, real SQLite, native CLI providers,
 or external network.
 """
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -274,6 +275,7 @@ def make_handler(page_html: str, bundle_path: Path, static_dir: Path, state: dic
                 return
             if path.endswith("/messages") and method == "GET":
                 if path == "/sessions/s-tg/messages":
+                    time.sleep(state.get("tg_http_delay_s", 0))
                     json_response(
                         self,
                         200,
@@ -307,6 +309,7 @@ def new_mobile_context(browser, port: int, on_ws, init_script: str | None = None
         viewport={"width": 390, "height": 844},
         has_touch=True,
         is_mobile=True,
+        service_workers="block",
     )
     expected = ("http", "127.0.0.1", port)
 
@@ -318,22 +321,18 @@ def new_mobile_context(browser, port: int, on_ws, init_script: str | None = None
             route.abort()
 
     ctx.route("**/*", allow)
-    ctx.route_web_socket(re.compile(r".*"), on_ws)
+    def allow_ws(ws):
+        u = urlparse(ws.url)
+        if (u.scheme, u.hostname, u.port) == ("ws", "127.0.0.1", port):
+            on_ws(ws)
+        else:
+            ws.close()
+
+    ctx.route_web_socket(re.compile(r".*"), allow_ws)
     if init_script:
         ctx.add_init_script(init_script)
     page = ctx.new_page()
     page.set_default_timeout(10000)
-    ctx.new_cdp_session(page).send(
-        "Emulation.setEmulatedMedia",
-        {
-            "media": "screen",
-            "features": [
-                {"name": "pointer", "value": "coarse"},
-                {"name": "hover", "value": "none"},
-                {"name": "any-pointer", "value": "coarse"},
-            ],
-        },
-    )
     return ctx, page
 
 
@@ -718,19 +717,30 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
             back_btn.click()
         expect(page.locator(".ra-session-card", has_text="會話甲-基準")).to_be_visible(timeout=10000)
 
+    def wait_for_session_socket(page, sid, previous):
+        for _ in range(100):
+            ws = sockets_by_session.get(sid)
+            if ws and ws is not previous:
+                return ws
+            page.wait_for_timeout(20)
+        raise AssertionError(f"{sid} new WS did not open")
+
     def reopen_s1_with_delayed_probe(page, forbidden_text: str, next_msgs: list[dict], delay_ms: int = 250) -> tuple[bool, bool]:
+        previous_socket = sockets_by_session.get("s-1")
         hold_delayed_sessions.add("s-1")
         try:
             target = page.locator(".ra-session-card, textarea[data-chat-input]").first
             expect(target).to_be_visible(timeout=10000)
             card_a = page.locator(".ra-session-card", has_text="會話甲-基準")
-            if card_a.is_visible():
+            opened_from_card = card_a.is_visible()
+            if opened_from_card:
                 card_a.click()
                 expect(page.locator("textarea[data-chat-input]")).to_be_visible(timeout=10000)
             page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
             stale_visible = page.get_by_text(forbidden_text).is_visible()
             page.wait_for_timeout(delay_ms)
-            sockets_by_session["s-1"].send(json.dumps({"type": "sync", "value": "IDLE", "messages": next_msgs}))
+            ws = wait_for_session_socket(page, "s-1", previous_socket if opened_from_card else None)
+            ws.send(json.dumps({"type": "sync", "value": "IDLE", "messages": next_msgs}))
             if next_msgs:
                 expect(page.get_by_text(next_msgs[-1]["content"])).to_be_visible(timeout=5000)
             return (not stale_visible), stale_visible
@@ -754,6 +764,25 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
         expect(card_a).to_be_visible(timeout=10000)
 
         hold_delayed_sessions.add("s-1")
+        visits_before_reopen = visits["s-1"]
+        card_a.evaluate("""(card) => card.addEventListener('click', () => {
+          const started = performance.now();
+          function sample() {
+            const pane = document.querySelector('[data-chat-pane="primary"]');
+            const input = pane?.querySelector('textarea[data-chat-input]');
+            if (!input?.getClientRects().length && performance.now() - started < 2000) {
+              requestAnimationFrame(sample);
+              return;
+            }
+            const row = pane?.querySelector('[data-mkey="m-2"]');
+            window.__firstRevisitFrame = {
+              ms: Math.round((performance.now() - started) * 100) / 100,
+              previewVisible: !!row?.getClientRects().length && row.innerText.includes('會話甲既有回覆內容'),
+              loadingVisible: !!pane?.innerText.includes('載入對話中…'),
+            };
+          }
+          requestAnimationFrame(sample);
+        }, { once: true })""")
         t0 = time.perf_counter()
         card_a.click()
         expect(page.locator("textarea[data-chat-input]")).to_be_visible(timeout=10000)
@@ -762,14 +791,17 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
 
         loading_visible_before_sync = page.get_by_text("載入對話中…").is_visible()
         preview_visible_before_sync = page.get_by_text("會話甲既有回覆內容").is_visible()
+        first_revisit_frame = page.evaluate("window.__firstRevisitFrame")
         page.screenshot(path=str(shots / "revisit-before-sync.png"))
 
         remaining_ms = max(0, delayed_sync_ms - int(elapsed_early_ms))
         page.wait_for_timeout(remaining_ms)
         sockets_by_session["s-1"].send(json.dumps({"type": "sync", "value": "IDLE", "messages": msgs_a_revisit}))
         expect(page.get_by_text("會話甲既有回覆內容")).to_be_visible(timeout=5000)
-        switch_to_first_msg_ms = round((time.perf_counter() - t0) * 1000, 2)
+        switch_to_first_msg_ms = (first_revisit_frame["ms"] if first_revisit_frame["previewVisible"]
+                                  else round((time.perf_counter() - t0) * 1000, 2))
         expect(page.get_by_text("會話甲背景同步新訊息")).to_be_visible(timeout=5000)
+        revisit_ws_count = visits["s-1"] - visits_before_reopen
         hold_delayed_sessions.discard("s-1")
         _record_step(
             obs,
@@ -779,10 +811,18 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
                 "loadingVisibleBeforeSync": loading_visible_before_sync,
                 "previewVisibleBeforeSync": preview_visible_before_sync,
                 "switchToFirstMessageMs": switch_to_first_msg_ms,
+                "firstRevisitFrame": first_revisit_frame,
+                "newWebSocketCount": revisit_ws_count,
             },
         )
 
-        # 2. Gate: reset -> leave -> re-open s-1 with delayed sync.
+        def probe_s1_preview(text: str, rows: list[dict]) -> bool:
+            ensure_on_session_list(page)
+            _, visible = reopen_s1_with_delayed_probe(page, text, rows, delay_ms=0)
+            return visible
+
+        # 2. Gate: verify a cache hit before resetting, then reopen with held sync.
+        hot_before_reset = probe_s1_preview(msgs_a_revisit[-1]["content"], msgs_a_revisit)
         sockets_by_session["s-1"].send(json.dumps({"type": "reset"}))
         _wait_expect_ok(lambda: expect(page.get_by_text("會話甲既有回覆內容")).to_have_count(0, timeout=3000))
         reset_remaining_count = page.get_by_text("會話甲既有回覆內容").count()
@@ -790,10 +830,13 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
         page.get_by_role("button", name="回到會話列表").click()
         open_session(page, "會話乙-切換")
         page.get_by_role("button", name="回到會話列表").click()
+        before_expiry = [{"id": 201, "role": "claude", "content": "會話甲401前機密", "status": "done"}]
+        before_logout = [{"id": 202, "role": "claude", "content": "會話甲登出前機密", "status": "done"}]
+        owner_rows = [{"id": 203, "role": "claude", "content": "擁有者專屬機密訊息", "status": "done"}]
         reset_reopen_no_stale, _ = reopen_s1_with_delayed_probe(
             page,
             "會話甲既有回覆內容",
-            [{"id": 201, "role": "claude", "content": "會話甲401前機密", "status": "done", "created_at": "2026-12-01T12:02:00Z"}],
+            before_expiry,
         )
         _record_step(
             obs,
@@ -806,6 +849,7 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
         )
 
         # 3. Gate: 401 session expiry -> re-login -> re-open s-1 with delayed sync.
+        hot_before_expiry = probe_s1_preview(before_expiry[0]["content"], before_expiry)
         state["force_401"] = True
         page.evaluate("apiFetch('/sessions').catch(() => {})")
         login_btn = page.get_by_role("button", name="進入")
@@ -819,7 +863,7 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
             auth_relogin_no_stale, _ = reopen_s1_with_delayed_probe(
                 page,
                 "會話甲401前機密",
-                [{"id": 202, "role": "claude", "content": "會話甲登出前機密", "status": "done", "created_at": "2026-12-01T12:03:00Z"}],
+                before_logout,
             )
         else:
             auth_relogin_no_stale = None
@@ -833,15 +877,17 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
         )
 
         # 4. Gate: explicit logout (PasswordSettings -> /auth/password -> clearWebSession -> /auth/logout) -> re-login -> re-open s-1.
+        hot_before_logout = probe_s1_preview(before_logout[0]["content"], before_logout)
         ensure_on_session_list(page)
         page.get_by_role("button", name="設定").click()
         page.locator("button[data-settings-section='general']").click()
         page.locator("#password-change-current").fill("old-pass-123")
         page.locator("#password-change-new").fill("new-pass-123")
-        page.get_by_role("button", name="修改密碼並登出所有網頁裝置").click()
+        with page.expect_response(lambda res: urlparse(res.url).path == "/auth/logout") as logged_out:
+            page.get_by_role("button", name="修改密碼並登出所有網頁裝置").click()
         login_btn = page.get_by_role("button", name="進入")
         _wait_expect_ok(lambda: expect(login_btn).to_be_visible(timeout=3000))
-        logout_called = bool(state.get("logout_called"))
+        logout_called = logged_out.value.ok and bool(state.get("logout_called"))
         logout_login_visible = login_btn.is_visible()
         logout_triggered_login = logout_called and logout_login_visible
         if logout_login_visible:
@@ -851,7 +897,7 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
             logout_reopen_no_stale, _ = reopen_s1_with_delayed_probe(
                 page,
                 "會話甲登出前機密",
-                [{"id": 203, "role": "claude", "content": "擁有者專屬機密訊息", "status": "done", "created_at": "2026-12-01T12:04:00Z"}],
+                owner_rows,
             )
         else:
             logout_reopen_no_stale = None
@@ -866,7 +912,43 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
             },
         )
 
-        # 5. Gate: owner vs guestSnapshot full-page reload UI isolation (does NOT prove module cache isolation).
+        # Mount the real ChatView in both guest modes in the owner's JS realm, then
+        # revisit the same ID as owner. A full navigation would clear any Map.
+        ensure_on_session_list(page)
+        guest_rows = [{"id": 501, "role": "claude", "content": "訪客快照專屬訊息", "status": "done"}]
+        guest_live = [{"id": 502, "role": "claude", "content": "即時訪客專屬訊息", "status": "done"}]
+        hold_delayed_sessions.add("s-1")
+        state["guest_messages"] = guest_rows
+        state["guest_msg_delay_s"] = 0.45
+        same_realm_guest = {}
+        for mode, rows in [("live", guest_live), ("snapshot", guest_rows)]:
+            previous_socket = sockets_by_session["s-1"]
+            page.evaluate("""([session, mode]) => {
+              const node = document.body.appendChild(document.createElement('div'));
+              node.className = 'h-app';
+              document.getElementById('root').style.display = 'none';
+              window.__guestRoot = ReactDOM.createRoot(node);
+              window.__guestRoot.render(React.createElement(ChatView, {
+                session, guest: { mode, nickname: 'GuestUser', role: 'viewer' }
+              }));
+              window.__closeGuest = () => {
+                window.__guestRoot.unmount();
+                node.remove();
+                document.getElementById('root').style.removeProperty('display');
+              };
+            }""", [BASE_SESSIONS[0], mode])
+            expect(page.locator(".ra-chat-header")).to_be_visible(timeout=5000)
+            private_visible = page.get_by_text(owner_rows[0]["content"]).is_visible()
+            if mode == "live":
+                ws = wait_for_session_socket(page, "s-1", previous_socket)
+                ws.send(json.dumps({"type": "sync", "value": "IDLE", "messages": rows}))
+            expect(page.get_by_text(rows[0]["content"])).to_be_visible(timeout=5000)
+            same_realm_guest[mode] = not private_visible and not page.get_by_text(owner_rows[0]["content"]).is_visible()
+            page.evaluate("window.__closeGuest()")
+        _, owner_preserved = reopen_s1_with_delayed_probe(page, owner_rows[0]["content"], owner_rows)
+        _record_step(obs, "guestSameRealm", {**same_realm_guest, "ownerPreviewPreserved": owner_preserved})
+
+        # Preserve the actual share route integration check, including full reload.
         page.evaluate(
             """() => sessionStorage.setItem('cc_guest_v1:mock-snap-tok', JSON.stringify({
               guest_token: 'gt-1', nickname: 'GuestUser', role: 'viewer', mode: 'snapshot'
@@ -902,7 +984,7 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
             },
         )
 
-        # 6. Gate: Telegram scope change drops old scope rows in active view (not revisited after scope change).
+        # 6. Gate: the same runtime must preview the verified scope before a change.
         state["include_tg_session"] = True
         state["tg_http_payload"] = {
             "messages": [
@@ -923,7 +1005,31 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
         ensure_on_session_list(page)
         open_session(page, "TG會話-範圍切換")
         expect(page.get_by_text("TG舊帳號訊息")).to_be_visible(timeout=10000)
-        sockets_by_session["s-tg"].send(
+        page.wait_for_function("performance.getEntriesByType('resource').some(e => e.name.includes('/sessions/s-tg/messages'))")
+        page.wait_for_timeout(100)
+        ensure_on_session_list(page)
+        state["tg_http_delay_s"] = 0.6
+        open_session(page, "TG會話-範圍切換")
+        tg_hot_before_scope = page.get_by_text("TG舊帳號訊息").is_visible()
+        page.wait_for_timeout(750)
+        ensure_on_session_list(page)
+        tg_old_rows = state["tg_http_payload"]["messages"]
+        state["tg_http_payload"]["messages"] = []
+        hold_delayed_sessions.add("s-tg")
+        open_session(page, "TG會話-範圍切換")
+        tg_hot_before_empty_http = page.get_by_text("TG舊帳號訊息").is_visible()
+        expect(page.get_by_text("TG舊帳號訊息")).to_have_count(0, timeout=5000)
+        expect(page.get_by_text("載入對話中…")).to_have_count(0, timeout=5000)
+        tg_empty_http_replaced_preview = not page.get_by_text("TG舊帳號訊息").is_visible()
+        ensure_on_session_list(page)
+        hold_delayed_sessions.discard("s-tg")
+        state["tg_http_payload"]["messages"] = tg_old_rows
+        state["tg_http_delay_s"] = 0
+        before_tg_reopen = sockets_by_session["s-tg"]
+        open_session(page, "TG會話-範圍切換")
+        expect(page.get_by_text("TG舊帳號訊息")).to_be_visible(timeout=5000)
+        tg_socket = wait_for_session_socket(page, "s-tg", before_tg_reopen)
+        tg_socket.send(
             json.dumps(
                 {
                     "type": "telegram_scope",
@@ -945,13 +1051,33 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
         _wait_expect_ok(lambda: expect(page.get_by_text("TG舊帳號訊息")).to_have_count(0, timeout=3000))
         tg_old_remaining_count = page.get_by_text("TG舊帳號訊息").count()
         tg_scope_cleared_old = tg_old_remaining_count == 0
+        # Real scope events carry no messages. An empty new scope must not revive
+        # either older namespace when reopening before the latest HTTP page.
+        tg_socket.send(json.dumps({
+            "type": "telegram_scope", "telegram_scope": {"account_id": 555, "peer_id": 444},
+        }))
+        expect(page.get_by_text("TG新帳號訊息")).to_have_count(0, timeout=5000)
+        ensure_on_session_list(page)
+        state["tg_http_payload"]["messages"] = []
+        state["tg_http_delay_s"] = 0.6
+        hold_delayed_sessions.add("s-tg")
+        open_session(page, "TG會話-範圍切換")
+        tg_reopen_no_stale = not any(page.get_by_text(text).is_visible()
+                                     for text in ("TG舊帳號訊息", "TG新帳號訊息"))
+        expect(page.get_by_text("載入對話中…")).to_have_count(0, timeout=5000)
+        hold_delayed_sessions.discard("s-tg")
+        state["tg_http_delay_s"] = 0
         _record_step(
             obs,
             "telegramScopeInPlaceUi",
             {
                 "inPlaceUiClearedOld": tg_scope_cleared_old,
                 "remainingOldCount": tg_old_remaining_count,
-                "revisitedAfterScopeChange": False,
+                "hotBeforeScopeChange": tg_hot_before_scope,
+                "hotBeforeEmptyHttp": tg_hot_before_empty_http,
+                "emptyHttpReplacedPreview": tg_empty_http_replaced_preview,
+                "revisitedAfterScopeChange": True,
+                "reopenNoStaleUi": tg_reopen_no_stale,
             },
         )
 
@@ -965,13 +1091,33 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
             open_session(page, label)
             expect(page.get_by_text(f"LRU訊息-{sid}")).to_be_visible(timeout=10000)
             page.get_by_role("button", name="回到會話列表").click()
+        hold_delayed_sessions.add("s-2")
+        open_session(page, "會話乙-切換")
+        lru_recent_hit = page.get_by_text("LRU訊息-s-2").is_visible()
+        hold_delayed_sessions.discard("s-2")
+        ensure_on_session_list(page)
         lru1_no_stale, _ = reopen_s1_with_delayed_probe(
             page,
             "LRU訊息-s-1",
             [{"id": 301, "role": "claude", "content": "LRU訊息-s-1-再訪", "status": "done", "created_at": "2026-12-01T12:06:00Z"}],
             delay_ms=delayed_sync_ms,
         )
-        _record_step(obs, "lru9Gate", {"noStaleOnRevisit": lru1_no_stale})
+        _record_step(obs, "lru9Gate", {"noStaleOnRevisit": lru1_no_stale, "recentHit": lru_recent_hit})
+
+        # Populate the cache with the same known tail before each disputed latest page.
+        authoritative_replaced = {}
+        for kind, rows in [
+            ("deletedTail", msgs_a_initial[:1]),
+            ("nonOverlapping", before_logout),
+            ("empty", []),
+        ]:
+            probe_s1_preview(msgs_a_revisit[-1]["content"], msgs_a_revisit)
+            had_preview = probe_s1_preview(msgs_a_revisit[-1]["content"], rows)
+            expect(page.get_by_text(msgs_a_revisit[-1]["content"])).to_have_count(0, timeout=5000)
+            ensure_on_session_list(page)
+            no_stale, _ = reopen_s1_with_delayed_probe(page, msgs_a_revisit[-1]["content"], rows)
+            authoritative_replaced[kind] = had_preview and no_stale
+        _record_step(obs, "authoritativeReplacement", authoritative_replaced)
 
         # 8. Zero chat persistence across localStorage, sessionStorage, IndexedDB.
         storage_audit = _inspect_storages(
@@ -982,6 +1128,7 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
                 "會話甲登出前機密",
                 "擁有者專屬機密訊息",
                 "訪客快照專屬訊息",
+                "即時訪客專屬訊息",
                 "TG舊帳號訊息",
                 "LRU訊息-s-1",
             ],
@@ -992,6 +1139,7 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
         state["include_lru_sessions"] = False
         state["force_401"] = False
         state["guest_msg_delay_s"] = 0
+        state["tg_http_delay_s"] = 0
         if obs is not None:
             obs["pageerrors"] = list(errors)
         ctx.close()
@@ -1023,13 +1171,11 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
             "status": "exercised_pass" if (guest_isolated_from_owner and owner_isolated_from_guest) else "exercised_fail",
             "guestIsolated": guest_isolated_from_owner,
             "ownerIsolated": owner_isolated_from_guest,
-            "cacheIsolationClaim": "not_exercised_full_page_reload",
         },
         "telegramScopeInPlaceUiCleared": {
             "status": "exercised_pass" if tg_scope_cleared_old else "exercised_fail",
             "observed": tg_scope_cleared_old,
             "remainingOldCount": tg_old_remaining_count,
-            "cacheInvalidationClaim": "not_exercised_no_revisit_after_scope_change",
         },
     }
 
@@ -1048,34 +1194,24 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
             "flowNoStaleLeak": flow_no_stale,
         }
 
-    planned_or_cache_branches = {
-        "resetCacheInvalidation": cache_branch_entry(reset_reopen_no_stale),
-        "authExpiryCacheInvalidation": cache_branch_entry(auth_relogin_no_stale),
-        "logoutCacheInvalidation": cache_branch_entry(logout_reopen_no_stale),
-        "guestCacheBypass": {
-            "status": "planned",
-            "exercised": False,
-            "samePageCacheHitObserved": False,
-            "fullReloadUiIsolated": guest_isolated_from_owner and owner_isolated_from_guest,
-            "reason": "full_page_navigation_wipes_module_cache_cannot_prove_guest_cache_isolation",
-        },
-        "telegramScopeCacheInvalidation": {
-            "status": "planned",
-            "exercised": False,
-            "inPlaceUiCleared": tg_scope_cleared_old,
-            "revisitAfterScopeChangeExercised": False,
-            "reason": (
-                "no_revisit_after_telegram_scope_change_in_same_runtime"
-                if cache_hit_exercised
-                else "no_revisit_cache_implemented_yet_and_no_revisit_after_scope_change"
-            ),
-        },
-        "lru9Eviction": cache_branch_entry(lru1_no_stale),
+    cache_branches = {
+        "resetCacheInvalidation": cache_branch_entry(hot_before_reset and reset_reopen_no_stale),
+        "authExpiryCacheInvalidation": cache_branch_entry(hot_before_expiry and auth_relogin_no_stale),
+        "logoutCacheInvalidation": cache_branch_entry(hot_before_logout and logout_reopen_no_stale),
+        "guestCacheBypass": cache_branch_entry(all(same_realm_guest.values()) and owner_preserved),
+        "telegramScopeCacheInvalidation": cache_branch_entry(tg_hot_before_scope and tg_reopen_no_stale),
+        "lru9Eviction": cache_branch_entry(lru_recent_hit and lru1_no_stale),
+        "authoritativeReplacement": cache_branch_entry(all(authoritative_replaced.values())),
+        "telegramEmptyHttpReplacement": cache_branch_entry(tg_hot_before_empty_http and tg_empty_http_replaced_preview),
     }
 
     failures = []
     if not preview_visible_before_sync:
         failures.append("revisit did not render prior preview before delayed sync arrived")
+    elif loading_visible_before_sync or first_revisit_frame["loadingVisible"] or not first_revisit_frame["previewVisible"]:
+        failures.append(f"first revisit frame did not show preview alone: {first_revisit_frame}")
+    if revisit_ws_count != 1:
+        failures.append(f"revisit opened {revisit_ws_count} WebSockets instead of 1")
     if storage_audit["anyHit"]:
         failures.append(f"timeline content persisted in browser storage: {storage_audit}")
     if not reset_cleared_timeline or not reset_reopen_no_stale:
@@ -1101,7 +1237,9 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
     if errors:
         failures.extend(errors)
 
-    unexercised = [k for k, v in planned_or_cache_branches.items() if v["status"] == "planned"]
+    failures.extend(f"{name}: cache branch failed" for name, check in cache_branches.items()
+                    if check["status"] == "exercised_fail")
+    unexercised = [k for k, v in cache_branches.items() if v["status"] == "planned"]
 
     return {
         "case": "revisit",
@@ -1113,9 +1251,12 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
             "loadingVisibleBeforeSync": loading_visible_before_sync,
             "previewVisibleBeforeSync": preview_visible_before_sync,
             "switchToFirstMessageMs": switch_to_first_msg_ms,
+            "firstRevisitFrame": first_revisit_frame,
+            "newWebSocketCount": revisit_ws_count,
             "storageAudit": storage_audit,
             "gateChecks": gate_checks,
-            "cacheBranches": planned_or_cache_branches,
+            "cacheBranches": cache_branches,
+            "authoritativeReplacement": authoritative_replaced,
         },
         "unexercisedBranches": unexercised,
         "failures": failures,
@@ -1201,6 +1342,7 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
                 seq: ++seq,
                 t: Math.round(performance.now() * 100) / 100,
                 activeWasTextarea: document.activeElement === ta,
+                viewportHeight: window.visualViewport.height,
               });
             }
             return origShowModal.apply(this, args);
@@ -1230,7 +1372,11 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
         }""")
         page.wait_for_timeout(40)
         page.evaluate("window.__mockVV.set(844, 0, ['resize'])")
-        page.wait_for_timeout(400)
+        expect(page.locator("dialog[open]")).to_be_visible(timeout=1000)
+        page.evaluate("window.__mockVV.set(800, 0, ['resize'])")
+        page.wait_for_timeout(64)
+        page.evaluate("window.__mockVV.set(844, 0, ['resize'])")
+        page.wait_for_timeout(320)
         coord_summary = page.evaluate("""() => {
           window.__sheetCoordActive = false;
           if (window.__restoreSheetSpies) window.__restoreSheetSpies();
@@ -1256,6 +1402,7 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
             textareaBlurredAfterOpen: document.activeElement !== ta,
             textareaBlurCallCount: blurCalls.length,
             showModalCallCount: showModalCalls.length,
+            viewportHeightAtShowModal: showModalCalls[0]?.viewportHeight,
             firstBlurSeq,
             firstShowModalSeq,
             explicitBlurBeforeShowModal: firstBlurSeq !== null && firstShowModalSeq !== null && firstBlurSeq < firstShowModalSeq,
@@ -1269,8 +1416,18 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
         _record_step(obs, "keyboardCoordination", coord_summary)
         page.screenshot(path=str(shots / "sheet-kbd-stabilized.png"))
         if coord_summary["finalOpen"]:
+            page.set_viewport_size({"width": 844, "height": 390})
+            page.evaluate("window.__mockVV.set(390, 0, ['resize'])")
+            rotation_close_visible = _wait_expect_ok(
+                lambda: expect(page.locator("[data-tools-close]")).to_be_in_viewport(ratio=1, timeout=1200)
+            )
+            _record_step(obs, "rotationCloseVisible", rotation_close_visible)
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.evaluate("window.__mockVV.set(844, 0, ['resize'])")
             page.locator("[data-tools-close]").click()
             expect(page.locator("dialog.ra-composer-sheet[open]")).to_have_count(0, timeout=1000)
+        else:
+            rotation_close_visible = False
     finally:
         if obs is not None:
             obs["pageerrors"] = list(errors)
@@ -1335,6 +1492,12 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
             frames: [],
             active: true,
           };
+          const close = d.close;
+          d.close = (...args) => {
+            window.__exitProbe.hadClosingAtNativeClose = d.hasAttribute('data-closing');
+            d.close = close;
+            return close.apply(d, args);
+          };
           const tick = () => {
             const cs = getComputedStyle(d);
             const r = d.getBoundingClientRect();
@@ -1366,15 +1529,15 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
           const visualChanged = visibleFrames.some(
             f => f.opacity < p.initialOpacity - 0.01 || f.transform !== p.initialTransform
           );
-          const nativeOverlayActive = p.frames.some(
-            f => f.overlay === 'auto' || f.transitionBehavior === 'allow-discrete'
+          const nativeOverlayActive = p.frames.some(f =>
+            f.transitionBehavior.includes('allow-discrete') && f.transitionProperty.includes('overlay')
           );
           const dataClosingObserved = p.frames.some(f => f.hasDataClosing);
           const capabilityProbed = probe.queries.length > 0 || probe.atSupportsDisabled.length > 0;
           const fallbackPathTaken = (
             visibleFrames.length >= 2 &&
             visualChanged &&
-            capabilityProbed && dataClosingObserved
+            capabilityProbed && dataClosingObserved && !nativeOverlayActive
           );
           return {
             visibleFramesAfterClick: visibleFrames.length,
@@ -1387,6 +1550,7 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
             fallbackPathTaken,
             finalOpen: d.open,
             finalHasDataClosing: d.hasAttribute('data-closing'),
+            closingClearedBeforeNativeClose: p.hadClosingAtNativeClose === false,
             focusReturnedToPlus: document.activeElement === plus,
             firstFrame: p.frames[0] || null,
           };
@@ -1397,7 +1561,7 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
         page2.emulate_media(reduced_motion="reduce")
         page2.get_by_role("button", name="聊天工具", exact=True).click()
         expect(page2.locator("dialog.ra-composer-sheet")).to_be_visible(timeout=5000)
-        page2.evaluate("""() => {
+        reduced_motion_closed_in_click = page2.evaluate("""() => {
           const d = document.querySelector('dialog.ra-composer-sheet');
           window.__rmCloseMs = null;
           const t0 = performance.now();
@@ -1408,8 +1572,9 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
             }
           });
           mo.observe(d, { attributes: true, attributeFilter: ['open'] });
+          d.querySelector('[data-tools-close]').click();
+          return !d.open;
         }""")
-        page2.get_by_role("button", name="關閉聊天工具").click()
         expect(page2.locator("dialog.ra-composer-sheet[open]")).to_have_count(0, timeout=1000)
         reduced_motion = page2.evaluate("""() => {
           const d = document.querySelector('dialog.ra-composer-sheet');
@@ -1421,7 +1586,21 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
             inPageCloseMs: window.__rmCloseMs,
           };
         }""")
+        reduced_motion["closedInClick"] = reduced_motion_closed_in_click
         _record_step(obs, "reducedMotion", reduced_motion)
+
+        page2.emulate_media(reduced_motion="no-preference")
+        animation_failures = {}
+        for method, replacement in [("unavailable", "undefined"), ("unsettled", "() => [{ finished: new Promise(() => {}) }]")]:
+            page2.wait_for_function("!composerToolsBackPending")
+            page2.get_by_role("button", name="聊天工具", exact=True).click()
+            expect(page2.locator("dialog[open]")).to_be_visible(timeout=1000)
+            page2.evaluate(f"document.querySelector('dialog').getAnimations = {replacement}")
+            page2.locator("[data-tools-close]").click()
+            expect(page2.locator("dialog[open]")).to_have_count(0, timeout=1000)
+            animation_failures[method] = (page2.locator("dialog[data-closing]").count() == 0 and
+                                          page2.locator(".ra-composer-plus:focus").count() == 1)
+        _record_step(obs, "animationFailureRecovery", animation_failures)
     finally:
         if obs is not None:
             obs["pageerrors"] = list(errors)
@@ -1433,6 +1612,7 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
             fallback_exit["fallbackPathTaken"]
             and not fallback_exit["finalOpen"]
             and not fallback_exit["finalHasDataClosing"]
+            and fallback_exit["closingClearedBeforeNativeClose"]
             and fallback_exit["focusReturnedToPlus"]
         )
         else (
@@ -1444,17 +1624,22 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
     fallback_exit["fallbackBranchStatus"] = fallback_branch_status
 
     failures = []
-    if native_after_close["display"] == "none" and not native_after_close["animations"]:
-        failures.append("native sheet close vanished in 0ms without exit transition/animation")
+    if (native_after_close["openAttr"] or native_after_close["display"] == "none" or
+        "transform" not in native_after_close["animations"]):
+        failures.append(f"native sheet exit did not animate visibly after close: {native_after_close}")
     if not native_settled_closed:
         failures.append("native sheet failed to finish closing")
     if not coord_summary["opened"] or not coord_summary["finalOpen"]:
         failures.append("sheet failed to open/stay open during keyboard blur + viewport restore")
+    if not rotation_close_visible:
+        failures.append("rotating the open sheet clipped its close control")
     if not coord_summary["explicitBlurBeforeShowModal"]:
         failures.append(
             f"tapping Plus did not explicitly call textarea.blur() before dialog.showModal() "
             f"(order={coord_summary['blurCallOrder']}, activeAfterOpenBlurred={coord_summary['textareaBlurredAfterOpen']})"
         )
+    if coord_summary["viewportHeightAtShowModal"] != 844:
+        failures.append(f"sheet opened before restored viewport: {coord_summary['viewportHeightAtShowModal']}")
     if coord_summary["heightJumpPx"] is None or coord_summary["heightJumpPx"] > 1.0:
         failures.append(
             f"sheet rect.height jumped {coord_summary['heightJumpPx']}px (>1px) during open/vv restore "
@@ -1472,10 +1657,13 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
         )
     elif not fallback_exit["fallbackPathTaken"]:
         failures.append("sheet close animated without proving unsupported fallback path was taken")
-    if fallback_exit["finalOpen"] or fallback_exit["finalHasDataClosing"] or not fallback_exit["focusReturnedToPlus"]:
+    if (fallback_exit["finalOpen"] or fallback_exit["finalHasDataClosing"] or
+        not fallback_exit["closingClearedBeforeNativeClose"] or not fallback_exit["focusReturnedToPlus"]):
         failures.append(f"non-overlay fallback post-close cleanup failed: {fallback_exit}")
-    if not reduced_motion["closed"] or reduced_motion["hasDataClosing"] or not reduced_motion["focusReturnedToPlus"]:
+    if not reduced_motion["closedInClick"] or not reduced_motion["closed"] or reduced_motion["hasDataClosing"] or not reduced_motion["focusReturnedToPlus"]:
         failures.append(f"reduced-motion sheet close failed: {reduced_motion}")
+    if not all(animation_failures.values()):
+        failures.append(f"unavailable or unsettled animations blocked cleanup: {animation_failures}")
     if errors:
         failures.extend(errors)
 
@@ -1492,8 +1680,10 @@ def run_sheet_case(browser, origin: str, port: int, shots: Path, obs: dict | Non
             "nativeExit": native_after_close,
             "nativeSettledClosed": native_settled_closed,
             "keyboardCoordination": coord_summary,
+            "rotationCloseVisible": rotation_close_visible,
             "fallbackNoOverlayExit": fallback_exit,
             "reducedMotion": reduced_motion,
+            "animationFailureRecovery": animation_failures,
         },
         "failures": failures,
         "pageerrors": errors,
@@ -1519,7 +1709,19 @@ def run_streaming_case(browser, origin: str, port: int, shots: Path, obs: dict |
     try:
         page.goto(origin, wait_until="domcontentloaded")
         open_session(page, "會話甲-基準")
-        page.wait_for_timeout(150)
+        scroller = page.locator("div.app-scroll")
+        expect(scroller.get_by_role("list")).to_be_visible()
+        box = scroller.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        # Establish the scenario's pinned starting state through the scroll handler.
+        scroller.evaluate("el => { el.scrollTop = 0; }")
+        page.wait_for_function("document.querySelector('div.app-scroll').scrollTop === 0")
+        page.mouse.wheel(0, 10000)
+        page.wait_for_function("""() => {
+          const s = document.querySelector('div.app-scroll');
+          return s.scrollHeight > s.clientHeight && s.scrollHeight - s.scrollTop - s.clientHeight <= 2;
+        }""")
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
 
         page.evaluate("""() => {
           window.__streamPerf = {
@@ -1671,7 +1873,7 @@ def run_streaming_case(browser, origin: str, port: int, shots: Path, obs: dict |
         for i in range(5):
             ws.send(json.dumps({"type": "delta", "content": f"前置內容 {i}\n"}))
             page.wait_for_timeout(50)
-        scroller = page.locator("div.app-scroll")
+        pinned_before_scroll_up = scroller.evaluate("el => el.scrollTop")
         box = scroller.bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         page.mouse.wheel(0, -400)
@@ -1699,7 +1901,8 @@ def run_streaming_case(browser, origin: str, port: int, shots: Path, obs: dict |
     failures = []
     for label, run in (("nominal_50ms", run_50ms), ("nominal_16ms", run_16ms)):
         failures.extend(evaluate_stream_run_failures(label, run))
-    if scroll_up_after["scrollTop"] > scroll_up_before["scrollTop"] + 5 or scroll_up_after["gap"] < 50:
+    if (scroll_up_before["scrollTop"] >= pinned_before_scroll_up - 5 or
+        scroll_up_after["scrollTop"] > scroll_up_before["scrollTop"] + 5 or scroll_up_after["gap"] < 50):
         failures.append(f"user scroll-up did not stay disengaged: before={scroll_up_before}, after={scroll_up_after}")
     if errors:
         failures.extend(errors)
@@ -1833,6 +2036,10 @@ def main() -> int:
     interrupted = False
     error_category = None
     case_obs_map = {}
+    port = None
+    browser_version = None
+    browser_closed = False
+    server_closed = False
 
     # Initialize minimal result and summary up front so premature failure/interrupt still leaves valid artifacts.
     initial_payload = {
@@ -1869,6 +2076,7 @@ def main() -> int:
             try:
                 with sync_playwright() as p:
                     browser = p.chromium.launch(channel="msedge", headless=True)
+                    browser_version = browser.version
                     try:
                         runners = {
                             "keyboard": lambda obs: run_keyboard_case(browser, origin, port, shots, obs),
@@ -1919,9 +2127,12 @@ def main() -> int:
                                     _write_case_file(out_dir, name, git_head, static_dir, source_hashes, res)
                     finally:
                         browser.close()
+                        browser_closed = True
             finally:
                 server.shutdown()
                 server.server_close()
+                thread.join()
+                server_closed = not thread.is_alive()
     except KeyboardInterrupt:
         interrupted = True
         error_category = "interrupted"
@@ -1972,6 +2183,13 @@ def main() -> int:
                 "hasTouch": True,
                 "pointer": "coarse",
                 "browser": "msedge-headless",
+                "browserVersion": browser_version,
+                "pythonVersion": sys.version.split()[0],
+                "ownerPid": os.getpid(),
+                "loopbackPort": port,
+                "browserClosed": browser_closed,
+                "serverClosed": server_closed,
+                "serviceWorkers": "block",
                 "simulated": True,
                 "realDevice": "NOT_RUN",
                 "realOSKeyboard": "NOT_RUN",

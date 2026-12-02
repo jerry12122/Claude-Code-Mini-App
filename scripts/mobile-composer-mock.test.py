@@ -1,17 +1,21 @@
 """Run: python scripts/mobile-composer-mock.test.py (Playwright + Edge)."""
+import os
+import re
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[1]
 url = (root / "docs/prototypes/mobile-composer-sheet.dc.html").as_uri()
-screens = root / ".spectra/design-cache/mobile-composer-sheet"
+screens = Path(os.environ.get("MINIAPP_TEST_SCREENSHOTS", root / ".spectra/design-cache/mobile-composer-sheet"))
 screens.mkdir(parents=True, exist_ok=True)
 
 with sync_playwright() as p:
     browser = p.chromium.launch(channel="msedge", headless=True)
     try:
-        page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True)
+        page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, service_workers="block")
+        page.route(re.compile(r"^https?:"), lambda route: route.abort())
+        page.route_web_socket(re.compile(r"^wss?:"), lambda ws: ws.close())
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(url)
