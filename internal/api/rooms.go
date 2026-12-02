@@ -124,7 +124,7 @@ func (h *RoomsHandler) SendToPM(c *fiber.Ctx) error {
 		if errors.Is(err, db.ErrRoomPM) {
 			return jsonErr(c, 409, "工作室的 PM 已變更或未設定，請確認成員後再送出")
 		}
-		if errors.Is(err, db.ErrInputConflict) {
+		if errors.Is(err, db.ErrInputConflict) || errors.Is(err, db.ErrCodexQuestionsSource) {
 			return jsonErr(c, 409, err.Error())
 		}
 		return roomsInternal(c, "send", err)

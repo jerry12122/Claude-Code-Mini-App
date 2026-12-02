@@ -38,23 +38,27 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		return
 	}
 	defer release()
-	shellTaskCancel(h.sessionID)
-	clearShellPending(h.database, h.sessionID)
-	clearInMemoryShellApproval(h.sessionID)
-	taskCancel(h.sessionID)
-	if err := h.database.FinalizePendingMessagesForSession(h.sessionID); err != nil {
-		slog.Info(fmt.Sprintf("[ws] FinalizePendingMessagesForSession: %v", err))
-	}
-
 	s, err := h.database.GetSession(h.sessionID)
 	if err != nil {
 		slog.Info(fmt.Sprintf("[ws] GetSession: %v", err))
 		h.broadcast(serverMsg{Type: "error", Content: err.Error()})
 		return
 	}
-	if isCodexQuestionsMode(s) {
-		h.broadcast(serverMsg{Type: "error", Code: "unsupported", Content: errCodexQuestionsUnsupported.Error()})
+	questions := isCodexQuestionsMode(s)
+	if codexCleanupBlocked(s) {
+		h.send(serverMsg{Type: "error", Code: codexCleanupCode, Content: codexCleanupMessage})
 		return
+	}
+	if questions && !h.canUseCodexQuestions() {
+		h.send(serverMsg{Type: "error", Code: "unsupported", Content: errCodexQuestionsUnsupported.Error()})
+		return
+	}
+	shellTaskCancel(h.sessionID)
+	clearShellPending(h.database, h.sessionID)
+	clearInMemoryShellApproval(h.sessionID)
+	taskCancel(h.sessionID)
+	if err := h.database.FinalizePendingMessagesForSession(h.sessionID); err != nil {
+		slog.Info(fmt.Sprintf("[ws] FinalizePendingMessagesForSession: %v", err))
 	}
 	runnerPrompt := prompt
 	firstInstruction := false
@@ -149,6 +153,25 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 			return id
 		}
 		return h.tgUserID
+	}
+
+	if questions {
+		extra[agent.ArgCodexMode] = db.CodexModeQuestions
+		opts.RequestQuestion = func(rctx context.Context, items []agent.Question) (map[string][]string, error) {
+			q := newNativeQuestion(items)
+			clear, err := h.publishQuestion(rctx, ctx, q)
+			if err != nil {
+				return nil, err
+			}
+			defer clear()
+			notifyTaskAsync(h.botToken, confirmNotifyID(), h.notifyCfg, tg.TaskAlert{SessionName: h.sess.Name, Outcome: tg.OutcomeQuestion})
+			select {
+			case answer := <-q.nativeAnswers:
+				return answer, rctx.Err()
+			case <-rctx.Done():
+				return nil, rctx.Err()
+			}
+		}
 	}
 
 	// askUser：中途授權共用流程（kiroacp 的 RequestPermission 與 Claude 的 --permission-prompt-tool 都走這裡）。
@@ -260,25 +283,11 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 					if err != nil {
 						return nil, err
 					}
-					q.ctx = rctx
-					pendingQuestions.Lock()
-					pendingQuestions.m[h.sessionID] = q
-					pendingQuestions.Unlock()
-					defer func() {
-						pendingQuestions.Lock()
-						if pendingQuestions.m[h.sessionID] == q {
-							delete(pendingQuestions.m, h.sessionID)
-						}
-						pendingQuestions.Unlock()
-						h.broadcast(serverMsg{Type: "question_resolved", RequestID: q.RequestID})
-						if rctx.Err() == nil {
-							_ = h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusRunning)
-							h.broadcast(serverMsg{Type: "status", Value: StateStreaming})
-						}
-					}()
-					_ = h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusAwaitingInput)
-					h.broadcast(serverMsg{Type: "status", Value: StateAwaitingInput})
-					h.broadcast(serverMsg{Type: "question_request", Question: q})
+					clear, err := h.publishQuestion(rctx, rctx, q)
+					if err != nil {
+						return nil, err
+					}
+					defer clear()
 					notifyTaskAsync(h.botToken, confirmNotifyID(), h.notifyCfg, tg.TaskAlert{SessionName: h.sess.Name, Outcome: tg.OutcomeQuestion})
 					select {
 					case answer := <-q.ch:
@@ -322,6 +331,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		errText := ""
 		var cancelled bool
 		var interjected bool
+		var cleanupUnconfirmed bool
 
 		// result 後程序可能仍活著（例如等 ScheduleWakeup 喚醒），此時後端仍視為忙碌、新訊息會排隊，
 		// 但 status 已是 IDLE（MCP 的 ask_session 靠它判斷回合結束，不能改）。另發 lingering 讓前端顯示中斷鈕。
@@ -351,7 +361,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		// 最後登記的收尾 defer 先解除舊任務登記，drainIfIdle 才會看到閒置。
 		defer func() {
 			switch {
-			case interjected:
+			case interjected || cleanupUnconfirmed:
 				if err := releaseQuotaResumeRun(h.database, h.sessionID, owned, generation); err != nil {
 					slog.Info(fmt.Sprintf("[ws] quota resume release: %v", err))
 				}
@@ -379,7 +389,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		// 本體已定稿並寫回 idle；必須先通知，再進入可能等待 dispatchLock 的佇列決策。
 		defer func() {
 			interjected = taskFinish(h.sessionID, msgID)
-			if cancelled && !permDenied && !interjected {
+			if cancelled && !cleanupUnconfirmed && !permDenied && !interjected {
 				notifyTaskAsync(h.botToken, h.tgUserID, h.notifyCfg, tg.TaskAlert{
 					SessionName: h.sess.Name,
 					AgentType:   h.agentType,
@@ -398,7 +408,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 			}
 		}
 
-		err := runner.Run(ctx, opts, func(e agent.Event) {
+		handleEvent := func(e agent.Event) {
 			if firstInstruction && !runFailed {
 				// A model response confirms receipt. Starting the CLI alone does not.
 				switch e.Type {
@@ -577,13 +587,39 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 				if e.Err != nil {
 					runFailed = true
 					errText = agent.PreferErrorText(errText, e.Err.Error())
-					h.broadcast(serverMsg{Type: "error", Content: errText})
+					if !questions {
+						h.broadcast(serverMsg{Type: "error", Content: errText})
+					}
 				}
 			}
-		})
+		}
+		var err error
+		if questions {
+			var terminal *agent.Event
+			err = runWithCodexCleanupRecord(h.database, h.sessionID, func() error {
+				return runner.Run(ctx, opts, func(e agent.Event) {
+					if e.Type == agent.EventDone {
+						terminal = &e
+						return
+					}
+					handleEvent(e)
+				})
+			})
+			if err == nil && terminal != nil {
+				handleEvent(*terminal)
+			}
+		} else {
+			err = runner.Run(ctx, opts, handleEvent)
+		}
 
 		if flushErr := content.Flush(); flushErr != nil {
 			err = errors.Join(err, flushErr)
+		}
+		cleanupUnconfirmed = questions && errors.Is(err, agent.ErrProcessCleanupUnconfirmed)
+		if cleanupUnconfirmed {
+			// RunNow 在 done 關閉後重查這個標記；此處先保留佇列與舊 thread。
+			markCodexCleanupFailure(h.database, h.sessionID, err)
+			h.pauseQueue()
 		}
 		lingerMu.Lock()
 		runEnded = true
@@ -597,7 +633,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		// agent session 救不回來：保留本會話，另開新會話讓它透過 MCP 讀本會話後接手。
 		// 自動交接沒有成功建立新會話時，廣播結構化資訊讓前端提供「建立接手會話」按鈕（不解析錯誤顯示字串）。
 		handedOff := false
-		if err != nil && !cancelled && errors.Is(err, agent.ErrHandoff) {
+		if err != nil && !cancelled && !cleanupUnconfirmed && errors.Is(err, agent.ErrHandoff) {
 			ns, herr := startHandoff(h.database, s, userPrompt, err)
 			if herr != nil {
 				slog.Info(fmt.Sprintf("[ws] %s 自動交接失敗，改回報原錯誤: %v", h.agentType, herr))
@@ -610,7 +646,10 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 			}
 		}
 
-		if err != nil && !handedOff {
+		if cleanupUnconfirmed {
+			runFailed, errText = true, codexCleanupMessage
+			h.broadcast(serverMsg{Type: "error", Content: errText})
+		} else if err != nil && !handedOff {
 			if cancelled {
 				slog.Info(fmt.Sprintf("[ws] %s.Run cancelled", h.agentType))
 			} else {
@@ -646,7 +685,9 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 			return
 		}
 		outcome := "done"
-		if cancelled {
+		if cleanupUnconfirmed {
+			outcome = "failed"
+		} else if cancelled {
 			outcome = "interrupted"
 		} else if runFailed || !succeeded {
 			outcome = "failed"
@@ -654,8 +695,10 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		if jobErr := h.database.FinishRoomJob(h.sessionID, msgID, outcome); jobErr != nil {
 			slog.Error("[room] finish job", "err", jobErr)
 		}
-		if runFailed && !cancelled {
-			recordSessionFailure(h.database, h.sessionID, errText)
+		if runFailed && (!cancelled || cleanupUnconfirmed) {
+			if !cleanupUnconfirmed {
+				recordSessionFailure(h.database, h.sessionID, errText)
+			}
 			notifyTaskAsync(h.botToken, h.tgUserID, h.notifyCfg, tg.TaskAlert{
 				SessionName: h.sess.Name,
 				AgentType:   h.agentType,
@@ -675,7 +718,7 @@ func (h *wsConn) startInput(input clientMsg, queued *db.QueuedMessage) error {
 	if err != nil {
 		return err
 	}
-	if isCodexQuestionsMode(s) {
+	if isCodexQuestionsMode(s) && (!h.canUseCodexQuestions() || (queued != nil && !ownerPlanQueueItem(*queued))) {
 		return errCodexQuestionsUnsupported
 	}
 	prompt, err := attachmentPrompt(h.database, h.sessionID, input.Data, input.AttachmentIDs)

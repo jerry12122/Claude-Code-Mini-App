@@ -5,6 +5,7 @@ package ws
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"strings"
@@ -34,9 +35,16 @@ func (h *wsConn) readLoop() {
 		if err := json.Unmarshal(raw, &msg); err != nil {
 			h.rejectMalformedQueueEdit(raw)
 			h.rejectMalformedQueueBatch(raw)
+			var envelope struct {
+				Type      string `json:"type"`
+				RequestID string `json:"request_id"`
+			}
+			if json.Unmarshal(raw, &envelope) == nil && envelope.Type == "question_answer" {
+				h.send(serverMsg{Type: "question_error", RequestID: envelope.RequestID, Content: "回答格式無效"})
+			}
 			continue
 		}
-		msg.invalidUTF8 = (msg.Type == "queue_edit" || msg.Type == "queue_batch" || msg.Type == "queue_batch_cancel") && !utf8.Valid(raw)
+		msg.invalidUTF8 = (msg.Type == "queue_edit" || msg.Type == "queue_batch" || msg.Type == "queue_batch_cancel" || msg.Type == "question_answer") && !utf8.Valid(raw)
 
 		if msg.Type == "ping" {
 			h.send(serverMsg{Type: "pong"})
@@ -63,11 +71,31 @@ func (h *wsConn) readLoop() {
 
 // handleMsg 依訊息型別分派。各 onXxx 做完即返回，等同處理完這則訊息、回到讀取迴圈。
 func (h *wsConn) handleMsg(msg clientMsg) {
+	if h.agentType == agent.TypeCodex {
+		switch msg.Type {
+		case "set_input_mode", "shell_run", "shell_approve", "shell_exec", "shell_allow_once", "shell_allow_remember_workdir":
+			dl := dispatchLock(h.sessionID)
+			dl.Lock()
+			defer dl.Unlock()
+			if modeExitPending(h.sessionID) || runNowPending(h.sessionID) != nil {
+				h.send(serverMsg{Type: "error", Code: "busy", Content: "Codex 程序仍在收尾，請稍後再試"})
+				return
+			}
+			if s, err := h.database.GetSession(h.sessionID); err == nil && isCodexQuestionsMode(s) && taskIsActive(h.sessionID) {
+				h.send(serverMsg{Type: "error", Code: "busy", Content: "請先結束目前的 Codex Plan 問答回合"})
+				return
+			}
+		}
+	}
 	switch msg.Type {
 	case "room_drain":
 		if h.roomWake {
-			h.dispatcher.Drain()
-			h.send(serverMsg{Type: "room_drained"})
+			ack := serverMsg{Type: "room_drained"}
+			if err := h.dispatcher.drain(true); errors.Is(err, errCodexQuestionsUnsupported) {
+				ack.Code = "unsupported"
+				h.send(serverMsg{Type: "error", Code: ack.Code, Content: err.Error()})
+			}
+			h.send(ack)
 		}
 	case "quota_resume":
 		h.onQuotaResume(msg)
@@ -117,8 +145,12 @@ func (h *wsConn) handleMsg(msg clientMsg) {
 			h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
 		}
 	case "question_answer":
-		if h.mcpAgent || h.roomWake || h.isGuest {
+		if !h.canUseCodexQuestions() {
 			h.send(serverMsg{Type: "question_error", RequestID: msg.RequestID, Content: "只有使用者擁有者連線可以回答確認，MCP 不可代答"})
+			return
+		}
+		if msg.invalidUTF8 {
+			h.send(serverMsg{Type: "question_error", RequestID: msg.RequestID, Content: "回答必須是有效 UTF-8"})
 			return
 		}
 		if err := questionResolve(h.sessionID, msg.RequestID, msg.Answers); err != nil {
@@ -225,64 +257,6 @@ func (h *wsConn) onSetInputMode(msg clientMsg) {
 		return
 	}
 	h.broadcast(serverMsg{Type: "input_mode_changed", Value: mode, ShellType: shellTypeString()})
-}
-
-func (h *wsConn) onSetCodexMode(msg clientMsg) {
-	if h.isGuest || h.mcpAgent || h.roomWake {
-		h.send(serverMsg{Type: "error", Code: "forbidden", Content: "只有擁有者可以切換 Codex 模式"})
-		return
-	}
-	if h.agentType != agent.TypeCodex {
-		h.send(serverMsg{Type: "error", Code: "invalid", Content: db.ErrCodexModeUnsupported.Error()})
-		return
-	}
-	mode := strings.TrimSpace(msg.Mode)
-	if !db.ValidCodexMode(mode) {
-		h.send(serverMsg{Type: "error", Code: "invalid", Content: db.ErrInvalidCodexMode.Error()})
-		return
-	}
-	withWorkAdmission(h.send, "", func() {
-		dl := dispatchLock(h.sessionID)
-		dl.Lock()
-		defer dl.Unlock()
-		s, err := h.database.GetSession(h.sessionID)
-		if err != nil {
-			h.send(serverMsg{Type: "error", Code: "failed", Content: err.Error()})
-			return
-		}
-		if s.AgentType != agent.TypeCodex {
-			h.send(serverMsg{Type: "error", Code: "invalid", Content: db.ErrCodexModeUnsupported.Error()})
-			return
-		}
-		_, permWait := permPending(h.sessionID)
-		if taskIsActive(h.sessionID) || shellTaskActive(h.sessionID) || runNowPending(h.sessionID) != nil ||
-			permWait || questionPending(h.sessionID) != nil || peekShellPending(h.sessionID) != nil ||
-			strings.TrimSpace(s.PendingDenials) != "" || strings.TrimSpace(s.ShellPending) != "" || s.Status != db.SessionStatusIdle {
-			h.send(serverMsg{Type: "error", Code: "busy", Content: "請等目前任務或待確認請求結束後再切換 Codex 模式"})
-			return
-		}
-		if qCount, qErr := h.database.CountQueuedMessages(h.sessionID); qErr != nil {
-			h.send(serverMsg{Type: "error", Code: "failed", Content: "無法確認佇列狀態，請稍後再試"})
-			return
-		} else if qCount > 0 {
-			h.send(serverMsg{Type: "error", Code: "busy", Content: "請先處理或清空佇列後再切換 Codex 模式"})
-			return
-		}
-		curMode := s.CodexMode
-		if curMode == "" {
-			curMode = db.CodexModeExec
-		}
-		if curMode == db.CodexModeQuestions && mode == db.CodexModeExec && strings.TrimSpace(s.AgentSessionID) != "" {
-			h.send(serverMsg{Type: "error", Code: "unsupported", Content: "已有對話執行緒的 Plan 問答會話目前不支援切換回一般執行"})
-			return
-		}
-		if err := h.database.UpdateCodexMode(h.sessionID, mode); err != nil {
-			slog.Info(fmt.Sprintf("[ws] UpdateCodexMode: %v", err))
-			h.send(serverMsg{Type: "error", Code: "failed", Content: "無法儲存 Codex 模式，請稍後再試"})
-			return
-		}
-		h.broadcast(serverMsg{Type: "codex_mode_changed", Value: mode, CodexMode: mode})
-	})
 }
 
 func (h *wsConn) onShellRun(msg clientMsg) {
@@ -477,7 +451,26 @@ func (h *wsConn) onResetContext(msg clientMsg) {
 		defer dl.Unlock()
 		fail := func(err error) {
 			slog.Info(fmt.Sprintf("[ws] session %s reset failed: %v", h.sessionID, err))
-			h.send(serverMsg{Type: "error", Content: err.Error()})
+			h.send(serverMsg{Type: "error", Code: codexDispatchErrorCode(err), Content: idleDeliveryError(err)})
+		}
+		if modeExitPending(h.sessionID) {
+			fail(errCodexModeBusy)
+			return
+		}
+		if h.agentType == agent.TypeCodex {
+			s, err := h.database.GetSession(h.sessionID)
+			if err != nil {
+				fail(err)
+				return
+			}
+			if codexCleanupBlocked(s) {
+				fail(agent.ErrProcessCleanupUnconfirmed)
+				return
+			}
+			if isCodexQuestionsMode(s) && (taskIsActive(h.sessionID) || runNowPending(h.sessionID) != nil) {
+				fail(errCodexModeBusy)
+				return
+			}
 		}
 		if h.roomWake && msg.RequireIdle {
 			// 工具重置：不取消任何東西；範圍前提與清除在同一個 DB 交易內。
@@ -526,6 +519,12 @@ func (h *wsConn) clearSessionData() error {
 }
 
 func (h *wsConn) onInterrupt(msg clientMsg) {
+	if !h.isGuest && !h.mcpAgent && !h.roomWake {
+		if exit, ok := codexModeExits.Load(h.sessionID); ok {
+			exit.(*codexModeExit).cancel()
+			return
+		}
+	}
 	if shellTaskActive(h.sessionID) {
 		// 只 cancel；DB 寫入與 finalize 由 goroutine 的 !done 分支負責
 		shellTaskCancel(h.sessionID)
@@ -534,6 +533,20 @@ func (h *wsConn) onInterrupt(msg clientMsg) {
 	// 按一次就 cancel context 強制 KillTree（見 taskInterrupt）；
 	// 收尾一律由 Run goroutine 的既有邏輯處理，避免前端提早變 IDLE 但進程還在跑。
 	// 使用者按停止＝不要自動接著跑，故暫停佇列。
+	if h.agentType == agent.TypeCodex {
+		if s, err := h.database.GetSession(h.sessionID); err == nil && isCodexQuestionsMode(s) {
+			if !h.canUseCodexQuestions() {
+				return
+			}
+			// Plan 的 active 登記留到程序收束，避免下一次送出或切換提前取得同一執行緒。
+			dl := dispatchLock(h.sessionID)
+			dl.Lock()
+			defer dl.Unlock()
+			if h.pausePlanTurn() {
+				return
+			}
+		}
+	}
 	// kiroacp 等授權時子進程在等我們回覆，直接強制取消。
 	if _, waiting := permPending(h.sessionID); waiting || questionPending(h.sessionID) != nil {
 		if !dropStalePrompts(h.sessionID) { // 沒有任務支撐的殘留項目直接清掉；有任務則照舊取消

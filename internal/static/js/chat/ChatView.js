@@ -74,7 +74,7 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
   const agentType = session.agent_type || 'claude';
   const agentReadOnly = agentType === 'kiro';
   const displayAgent = sessionDisplayAgent(session) || agentType;
-  // Claude / Cursor / Antigravity 皆支援 mode 切換（Codex / Telegram 暫無對應概念）
+  // 依 agent 顯示它支援的權限控制。Codex 的執行模式是獨立設定。
   const showPermModeSelect = agentType !== 'codex' && agentType !== 'kiro' && agentType !== 'telegram';
   const showEffortSelect = agentType !== 'cursor' && agentType !== 'telegram';
   const chatScrollRef = useRef(null);
@@ -84,6 +84,7 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
     state,
     permTools, setPermTools, permRetryTools,
     question, questionError,
+    codexMode, codexModePending, changeCodexMode,
     mode, setMode,
     modelSel, setModelSel,
     effortSel, setEffortSel,
@@ -972,12 +973,13 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
   };
 
   const agentRunning = state === 'THINKING' || state === 'STREAMING';
+  const planAwaitingInput = !isGuest && agentType === 'codex' && state === 'AWAITING_INPUT' && !!question?.native;
   const timelineMessages = useMemo(() => messages.filter(m => agentType === 'telegram' || m.role !== 'claude' ||
     m.status === 'interrupted' || m.content || m.html || m.attachments?.length), [messages, agentType]);
   const taskRunning = state === 'AWAITING_INPUT' || agentRunning || lingering || state === 'SHELL_RUNNING' || state === 'SHELL_EXEC';
   // Agent 執行中／等授權時仍可送出：後端排入佇列，前一輪成功後依序執行。
   const canQueue = inputMode !== 'shell' && (agentRunning || lingering || state === 'AWAITING_CONFIRM' || state === 'AWAITING_INPUT');
-  const isDisabled = !canAct || draftRestoring || (!canQueue && (state === 'THINKING' || state === 'STREAMING' || state === 'AWAITING_CONFIRM' || state === 'AWAITING_INPUT' || state === 'SHELL_RUNNING' || state === 'SHELL_AWAITING_APPROVAL' || state === 'SHELL_EXEC' || state === 'AWAITING_SHELL_CONFIRM'));
+  const isDisabled = !canAct || codexModePending || draftRestoring || (!canQueue && (state === 'THINKING' || state === 'STREAMING' || state === 'AWAITING_CONFIRM' || state === 'AWAITING_INPUT' || state === 'SHELL_RUNNING' || state === 'SHELL_AWAITING_APPROVAL' || state === 'SHELL_EXEC' || state === 'AWAITING_SHELL_CONFIRM'));
   uploadAllowedRef.current = canAct && !shareOver && !sending && !isDisabled && inputMode !== 'shell';
   const modeSwitchDisabled = ['THINKING', 'STREAMING', 'AWAITING_CONFIRM', 'AWAITING_INPUT', 'SHELL_RUNNING', 'SHELL_AWAITING_APPROVAL', 'SHELL_EXEC', 'AWAITING_SHELL_CONFIRM'].includes(state);
   const coarsePointer = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
@@ -992,7 +994,7 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
   }, [isDisabled]);
 
   // 中斷呼吸燈：任務停下來就解除。
-  useEffect(() => { if (!taskRunning) setInterrupting(false); }, [taskRunning]);
+  useEffect(() => { if (!taskRunning && !codexModePending) setInterrupting(false); }, [taskRunning, codexModePending]);
 
 
   useEffect(() => {
@@ -1362,7 +1364,7 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
               paused={queuePaused}
               delivery={(!isGuest && inputMode !== 'shell' && agentType !== 'telegram' && !agentReadOnly) ? queueDelivery : 'each'}
               canResume={queueCanResume({ count: queue.length, paused: queuePaused, state })}
-              canRunNow={queueCanRunNow({ canAct, shareOver, inputMode, agentType, state, lingering })}
+              canRunNow={queueCanRunNow({ canAct, shareOver, inputMode, agentType, state, lingering, nativeQuestion: planAwaitingInput })}
               pendingId={queueRunNowId}
               connected={connected}
               onRunNow={(id) => { if (!queueEditRef.current && !queueOperationPending()) sendOrToast({ type: 'queue_run_now', id }); }}
@@ -1476,6 +1478,10 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
                       {sheet && <span><strong>加入圖片或檔案</strong><small>選取後回到訊息草稿</small></span>}
                     </button>
                   );
+                  const codexControl = agentType === 'codex' && (
+                    <CodexModeControl sheet={sheet} value={codexMode} onChange={changeCodexMode}
+                      pending={codexModePending} disabled={!connected || !canAct || modeSwitchDisabled || lingering || sending || !!pendingInput || queue.length > 0} />
+                  );
                   const permissionControl = showPermModeSelect && (
                     <PermModeSelect
                       sheet={sheet}
@@ -1514,8 +1520,8 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
                     {attachmentControl}
                     {sheet && modeControl}
                     {!isGuest && inputMode !== 'shell' && (sheet
-                      ? <>{modelControl}{effortControl}{permissionControl}</>
-                      : <>{permissionControl}{modelControl}{effortControl}</>)}
+                      ? <>{codexControl}{modelControl}{effortControl}{permissionControl}</>
+                      : <>{codexControl}{permissionControl}{modelControl}{effortControl}</>)}
                     {sheet && !sheet.page && !isGuest && inputMode !== 'shell' && <p className="ra-tools-footnote">模型、思考強度與權限將於下次送出套用。</p>}
                   </>;
                 }}
@@ -1523,10 +1529,10 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
               {/* 把中斷／送出推到按鈕列右側 */}
               <div className="ra-composer-spacer flex-1" aria-hidden="true" />
               <div className="ra-composer-actions flex shrink-0 items-center gap-2">
-                {(agentRunning || lingering) && (
+                {(agentRunning || lingering || planAwaitingInput || codexModePending) && (
                   <button type="button" onClick={handleInterrupt}
-                    aria-label={interrupting ? '再按一次強制停止' : '中斷'}
-                    title={interrupting ? '再按一次強制停止' : '中斷'}
+                    aria-label={codexModePending ? '取消切換 Codex 模式' : interrupting ? '再按一次強制停止' : '中斷'}
+                    title={codexModePending ? '取消切換 Codex 模式' : interrupting ? '再按一次強制停止' : '中斷'}
                     className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-[8px] bg-red-900/70 hover:bg-red-800 text-red-200 text-sm ${interrupting ? 'animate-pulse' : ''}`}>
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" /></svg>
                   </button>

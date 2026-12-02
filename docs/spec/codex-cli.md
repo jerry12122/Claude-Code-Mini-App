@@ -332,10 +332,15 @@ Codex 內建 `codex mcp` 管理 MCP server，也能用 `codex mcp-server` 把 Co
 
 **Codex 應被視為「支援 session resume、typed item event stream、native structured output、可配置 sandbox/approval 的 CLI/app-server agent provider」**。
 
-## Questions 模式短命 `app-server` 控制（2026-12-01 / Task 2.2）
+## Plan 問答與普通執行
 
 - 一般聊天（`ArgCodexMode` 為空或 `"exec"`）維持既有 `codex exec --json` 參數、認證檢查與事件流，不做任何 fallback 重送。
 - 當 `opts.ExtraArgs[agent.ArgCodexMode] == "questions"`：每次執行啟動單輪短命 `codex app-server`，完成 `initialize`（`capabilities.experimentalApi: true`）→ `initialized` → `thread/start`（僅建線程時帶 `developerInstructions`，固定 `approvalPolicy: "never"`、`sandbox: "read-only"`）或 `thread/resume`（校驗回傳 `thread.id`、`cwd`、`model`、`approvalPolicy`、`sandbox`）→ `turn/start`（`collaborationMode: {"mode": "plan", "settings": {"model", "reasoning_effort", "developer_instructions": null}}`）。
-- 僅在收到相符 `(threadId, turnId)` 且 `status == "completed"` 的 `turn/completed`，並確認關閉 stdin 後子進程正常結束，才發出單一 `EventDone`；在尚無 Task 3.1 問題回呼前，遇 `item/tool/requestUserInput` 或未授權 server request 一律保留原 JSON-RPC `id` 回報 `-32601` 錯誤並以失敗收束。
-- `Runner.SetDefaultCollaborationMode` 供 Task 2.3 使用：需非空 `SessionID`，啟動短命 `codex app-server` 執行 `initialize` → `initialized` → `thread/resume` → `thread/settings/update`（`mode: "default"`、`developer_instructions: null`，不發 `turn/start`），並等待同線程 `thread/settings/updated` 且子進程正常結束後回傳 `nil`。
+- 只接受目前 thread 與 turn 的阻塞式 `item/tool/requestUserInput`。WebSocket `question_request` 提供暫存 `request_id` 及各題 `question_id`。擁有者以 `question_answer` 回傳該卡 ID 和各題答案，runner 以原型別 RPC ID 回覆 `{answers: {questionId: {answers: [...]}}}`。沒有回呼、非阻塞式問答和其他原生 server request 會顯式失敗。
+- 每次最多 3 題，每題最多 4 個選項，各文字欄位與答案上限 16,000 UTF-8 bytes。選項為 null 時開放文字，有選項時由 `isOther` 控制自由文字。機密回答使用遮蔽輸入，重連只補送題目。取消、逾時、EOF 或回合結束時清除待答卡。
+- MiniApp 對每個原生問答請求最多等待 10 分鐘。父 context 若較早取消或逾時，以父 context 為準。停止或逾時後，待答請求失效，晚到的回答會被拒絕，回合進入程序收束。10 分鐘是 MiniApp 的產品實作決策。
+- 僅在收到相符的 `turn/completed` 且狀態為 `completed`，並確認 stdin 關閉、子程序正常結束及所屬程序退出後，才發出單一 `EventDone`。Windows 在建立程序時指派 Job，短暫重試取得成員退出證據，仍會要求終止整個 Job。Linux 終止所屬程序群組，並確認群組內沒有仍在執行的程序。Linux 需要同一 PID 命名空間且未啟用 hidepid 的 `/proc`，範圍限於所屬群組。其他平台在能驗證退出前會拒絕啟動 Plan transport。普通執行維持原有路徑。
+- 無法確認原工作已停止時，會話保留原執行緒及佇列供查閱，並拒絕新回合、RunNow、模式切換及重置。啟動前先保存待驗證狀態。若 MiniApp 在 Plan 回合或模式切換尚未確認程序退出時當機或重啟，原會話也會維持隔離；重啟不會自動恢復執行。未取得退出證據時，即使故障後無法寫入錯誤說明，重連或重啟也不會解除封鎖。擁有者可先確認原工作已停止，再開新會話。
+- 只有擁有者可在閒置且佇列為空時，以 `set_codex_mode` 選擇 `exec` 或 `questions`。訪客、MCP 與工作室自動來源的 Plan 問答執行及作答會被拒絕。
+- 切回一般執行且已有 provider thread 時，`Runner.SetDefaultCollaborationMode` 接收該 `SessionID`，啟動短命 `codex app-server` 執行 `initialize` → `initialized` → `thread/resume` → `thread/settings/update`（`mode: "default"`、`developer_instructions: null`，不發 `turn/start`），並等待同執行緒 `thread/settings/updated` 且子進程正常結束。其後才能更新 MiniApp 並廣播 `codex_mode_changed`。任何失敗保留原模式。
 

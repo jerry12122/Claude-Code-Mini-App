@@ -13,14 +13,18 @@ import (
 )
 
 type codexModeSpyRunner struct {
-	calls atomic.Int32
-	block chan struct{}
-	ready chan struct{}
-	once  sync.Once
+	calls     atomic.Int32
+	planCalls atomic.Int32
+	block     chan struct{}
+	ready     chan struct{}
+	once      sync.Once
 }
 
 func (*codexModeSpyRunner) Name() string { return "codex-mode-spy" }
-func (r *codexModeSpyRunner) Run(ctx context.Context, _ agent.RunOptions, cb agent.EventCallback) error {
+func (r *codexModeSpyRunner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
+	if opts.ExtraArgs[agent.ArgCodexMode] == "questions" {
+		r.planCalls.Add(1)
+	}
 	r.calls.Add(1)
 	cb(agent.Event{Type: agent.EventStreamStart})
 	if r.ready != nil {
@@ -158,7 +162,13 @@ func TestCodexModeWSOwnerSwitchAndGuards(t *testing.T) {
 		t.Fatalf("no-thread questions->exec failed: %+v", backOwner)
 	}
 
-	// 6. 有 thread 時 questions -> exec 必明確 unsupported，不可寫 DB 或廣播
+	// 6. 缺少 Default setter 的 runner 仍須明確拒絕，且不可寫 DB 或廣播。
+	orig, err := agent.NewRunner(agent.TypeCodex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent.Register(agent.TypeCodex, func() agent.Runner { return &codexModeSpyRunner{} })
+	t.Cleanup(func() { agent.Register(agent.TypeCodex, func() agent.Runner { return orig }) })
 	owner.send(t, map[string]any{"type": "set_codex_mode", "mode": "questions"})
 	owner.await(t, "set questions again", func(m map[string]any) bool {
 		return m["type"] == "codex_mode_changed" && m["value"] == "questions"
@@ -389,16 +399,30 @@ func TestCodexQuestionsDispatchRejectedBeforeProvider(t *testing.T) {
 		return m["type"] == "codex_mode_changed" && m["value"] == "questions"
 	})
 
-	// Owner 送出 input (帶 request_id 與不帶 request_id) 都必須在 provider 啟動前明確 unsupported
-	owner.send(t, map[string]any{"type": "input", "data": "hello plan", "request_id": "req-q-1"})
-	rej := owner.await(t, "owner input_rejected", isType("input_rejected"))
-	if rej["request_id"] != "req-q-1" || rej["code"] != "unsupported" {
-		t.Fatalf("expected input_rejected unsupported, got %+v", rej)
+	// Owner 可執行後，原「owner 暫時封閉」反例移至 MCP 自動來源。
+	autoDB, autoDial := startFlaggedServer(t, "mcp_agent")
+	autoSession, err := autoDB.CreateSessionRecord(db.Session{Name: "MCP Plan guard", AgentType: agent.TypeCodex, CodexMode: db.CodexModeQuestions})
+	if err != nil {
+		t.Fatal(err)
 	}
-	owner.send(t, map[string]any{"type": "input", "data": "hello plan 2"})
-	errMsg := owner.await(t, "owner error", isType("error"))
-	if errMsg["code"] != "unsupported" {
-		t.Fatalf("expected error unsupported, got %+v", errMsg)
+	mcp := dialClient(t, autoDial(autoSession.ID))
+	mcp.await(t, "MCP sync", isType("sync"))
+	mcp.send(t, map[string]any{"type": "input", "data": "MCP Plan request", "request_id": "req-q-1"})
+	rej := mcp.await(t, "MCP input_rejected", isType("input_rejected"))
+	if rej["request_id"] != "req-q-1" || rej["code"] != "unsupported" {
+		t.Fatalf("MCP receipt input was not rejected: %+v", rej)
+	}
+	mcp.send(t, map[string]any{"type": "input", "data": "MCP legacy request"})
+	if got := mcp.await(t, "MCP error", isType("error")); got["code"] != "unsupported" {
+		t.Fatal(got)
+	}
+	mcp.send(t, map[string]any{"type": "question_answer", "request_id": "known-question", "answers": []map[string]any{{"text": "guess"}}})
+	mcp.await(t, "MCP question_error", isType("question_error"))
+	if n, err := autoDB.CountQueuedMessages(autoSession.ID); err != nil || n != 0 {
+		t.Fatalf("MCP wrote queue=%d, err=%v", n, err)
+	}
+	if accepted, err := autoDB.InputAccepted(autoSession.ID, "owner", "req-q-1", "MCP Plan request", "", nil); err != nil || accepted {
+		t.Fatalf("MCP wrote input receipt: %t, %v", accepted, err)
 	}
 
 	// Editor 訪客送出 input 同樣被拒，零 provider
@@ -489,6 +513,8 @@ func TestCodexModeWSRoomWakeBlockedAndConcurrentRace(t *testing.T) {
 	wakeConn.await(t, "wake sync", isType("sync"))
 	wakeConn.send(t, map[string]any{"type": "room_drain"})
 	wakeConn.await(t, "room_drained", isType("room_drained"))
+	wakeConn.send(t, map[string]any{"type": "question_answer", "request_id": "known-question", "answers": []map[string]any{{"text": "guess"}}})
+	wakeConn.await(t, "room wake question_error", isType("question_error"))
 	errEvt := wakeConn.await(t, "wake unsupported error", isType("error"))
 	if errEvt["code"] != "unsupported" {
 		t.Fatalf("room_wake drain in questions expected unsupported, got %+v", errEvt)
@@ -531,7 +557,7 @@ func TestCodexModeWSRoomWakeBlockedAndConcurrentRace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cur.CodexMode == db.CodexModeQuestions && spy.calls.Load() != 0 {
-		t.Fatalf("若切換先提交為 questions，input 絕不可執行 provider，calls=%d", spy.calls.Load())
+	if spy.calls.Load() != 1 || (cur.CodexMode == db.CodexModeQuestions) != (spy.planCalls.Load() == 1) {
+		t.Fatalf("競爭輸入須只啟動一輪且使用已提交的模式：mode=%s calls=%d Plan=%d", cur.CodexMode, spy.calls.Load(), spy.planCalls.Load())
 	}
 }

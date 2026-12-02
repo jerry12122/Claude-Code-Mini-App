@@ -3,6 +3,7 @@
 package ws
 
 import (
+	"context"
 	"strings"
 	"sync"
 
@@ -28,6 +29,7 @@ type wsConn struct {
 	notifyCfg       tg.NotifyConfig
 	ho              handlerOptions
 	c               *fiberws.Conn
+	connectionCtx   context.Context
 	sessionID       string
 	tgUserID        int64
 	roomWake        bool
@@ -67,7 +69,14 @@ func filterGuestQueue(items []db.QueuedMessage, readOnly bool) []db.QueuedMessag
 	return out
 }
 
+func (h *wsConn) canUseCodexQuestions() bool {
+	return !h.isGuest && !h.mcpAgent && !h.roomWake
+}
+
 func (h *wsConn) send(msg serverMsg) bool {
+	if msg.Question != nil && msg.Question.Native && !h.canUseCodexQuestions() {
+		return true
+	}
 	if h.isGuest {
 		if msg.Handoff != nil {
 			handoff := *msg.Handoff

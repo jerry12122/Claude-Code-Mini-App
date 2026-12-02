@@ -233,8 +233,17 @@ func (r roomRuntime) wakeSession(ctx context.Context, sessionID string, timeout 
 }
 
 func (r roomRuntime) wake(ctx context.Context, sessionID string) error {
-	_, err := r.wakeSession(ctx, sessionID, 2*time.Second, map[string]string{"type": "room_drain"}, "room_drained")
-	return err
+	payload, err := r.wakeSession(ctx, sessionID, 2*time.Second, map[string]string{"type": "room_drain"}, "room_drained")
+	if err != nil {
+		return err
+	}
+	var ack struct {
+		Code string `json:"code"`
+	}
+	if json.Unmarshal(payload, &ack) == nil && ack.Code == "unsupported" {
+		return db.ErrCodexQuestionsSource
+	}
+	return nil
 }
 
 // resetMemberSession 連上該 session 的 WS，等重置真正做完才回 nil。送出不算成功。

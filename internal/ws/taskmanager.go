@@ -247,6 +247,20 @@ func reapStalePrompts() {
 // 使用者得連按兩次且第一下無回饋，故退回單段；SendInterrupt／pid／softSent 保留未用，日後要恢復優雅停止可直接接回。
 //
 // 回傳 true 表示有動作被執行（任務仍在跑），false 表示目前沒有任務可停。
+func (h *wsConn) pausePlanTurn() bool {
+	taskManager.mu.Lock()
+	e := taskManager.tasks[h.sessionID]
+	taskManager.mu.Unlock()
+	if e == nil {
+		return false
+	}
+	h.pauseQueue()
+	if e.cancel != nil {
+		e.cancel()
+	}
+	return true
+}
+
 func taskInterrupt(sessionID string) bool {
 	if !taskIsActive(sessionID) {
 		return false

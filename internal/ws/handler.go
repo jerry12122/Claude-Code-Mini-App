@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 
@@ -303,6 +304,9 @@ func NewHandler(database *db.DB, botToken string, shellCfg ShellOpts, quotaSvc *
 		h.initDispatcher()
 		untrackLive := trackLive(h)
 		defer untrackLive()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		h.connectionCtx = ctx
 		h.readLoop()
 	}
 }

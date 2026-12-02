@@ -16,6 +16,14 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   const [state, setState]         = useState('IDLE');
   const [question, setQuestion] = useState(null);
   const [questionError, setQuestionError] = useState('');
+  const [codexMode, setCodexMode] = useState(() => session.codex_mode === 'questions' ? 'questions' : 'exec');
+  const [codexModePending, setCodexModePending] = useState(false);
+  const codexModeRequest = useRef(null);
+  const clearCodexModeRequest = () => {
+    clearTimeout(codexModeRequest.current?.timer);
+    codexModeRequest.current = null;
+    setCodexModePending(false);
+  };
   const [permTools, setPermTools] = useState([]);
   const [permRetryTools, setPermRetryTools] = useState(false);
   const [mode, setMode]           = useState(() => normalizePermMode(agentType, session.permission_mode || 'default'));
@@ -118,6 +126,8 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     setPermTools([]);
     setQuestion(null);
     setQuestionError('');
+    setCodexMode(session.codex_mode === 'questions' ? 'questions' : 'exec');
+    clearCodexModeRequest();
     setPermRetryTools(false);
     setShellRequest(null);
     setQueue([]);
@@ -379,6 +389,18 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           return;
         }
 
+        const modeRequest = codexModeRequest.current;
+        if (modeRequest?.ws === ws && msg.request_id === modeRequest.id &&
+            (msg.type === 'error' || msg.type === 'input_rejected')) {
+          clearCodexModeRequest();
+          showToast(msg.content || 'Codex 模式切換失敗', { error: true });
+          return;
+        }
+        if (msg.type === 'codex_mode_changed') {
+          if (msg.codex_mode === 'exec' || msg.codex_mode === 'questions') setCodexMode(msg.codex_mode);
+          if (modeRequest?.ws === ws && msg.request_id === modeRequest.id) clearCodexModeRequest();
+          return;
+        }
         if (msg.type === 'queue_batch_success' || msg.type === 'queue_batch_error' || msg.type === 'error') {
           const pending = queueBatchRef.current;
           if (pending?.ws === ws && pending.sessionId === activeSessionRef.current &&
@@ -439,6 +461,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           setSyncedSessionId(session.id);
           if (!isTG) setHistLoaded(true);
           if (msg.value !== 'AWAITING_INPUT') setQuestion(null);
+          if (msg.codex_mode === 'exec' || msg.codex_mode === 'questions') setCodexMode(msg.codex_mode);
           setQuestionError('');
           setState(msg.value);
           setLiveActivity(null);
@@ -777,6 +800,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
       };
 
       ws.onclose = (evt) => {
+        if (codexModeRequest.current?.ws === ws) clearCodexModeRequest();
         if (queueRunNowRef.current?.ws === ws) clearQueueRunNow();
         if (queueBatchRef.current?.ws === ws) finishBatch(queueBatchRef.current, new Error('連線中斷，批次結果未確認；請查看佇列'));
         clearTimeout(openTimer);
@@ -796,6 +820,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
         }
         if (!isCurrent() || wsRef.current !== ws) return;
         setConnected(false);
+        setQuestion(prev => prev?.native ? null : prev);
         const scheduleReconnect = () => {
           const delay = Math.min(400 * 2 ** attempt, 3000);
           attempt += 1;
@@ -836,6 +861,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
       window.removeEventListener('online', wake);
       cancelled = true;
       clearTimeout(deltaTimer);
+      if (codexModeRequest.current?.ws?._gen === effectGen) clearCodexModeRequest();
       if (queueBatchRef.current?.ws?._gen === effectGen) finishBatch(queueBatchRef.current, new Error('連線已切換，批次結果未確認'));
       if (initCtl) initCtl.abort();
       tgAbortRequest();
@@ -1085,9 +1111,25 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     return true;
   }, [agentType, send]);
 
+  const changeCodexMode = (next) => {
+    if (agentType !== 'codex' || isGuest || codexModeRequest.current || next === codexMode) return;
+    const id = newInputRequestID();
+    if (!send({ type: 'set_codex_mode', mode: next, request_id: id })) {
+      showToast('連線中斷，Codex 模式未切換', { error: true });
+      return;
+    }
+    const ws = wsRef.current;
+    codexModeRequest.current = { ws, id, timer: setTimeout(() => {
+      clearCodexModeRequest();
+      showToast('Codex 模式切換尚未確認，請稍後再試', { error: true });
+    }, 65000) };
+    setCodexModePending(true);
+  };
+
   return {
     messages,
     state,
+    codexMode, codexModePending, changeCodexMode,
     permTools, setPermTools, permRetryTools,
     question, questionError,
     mode, setMode,

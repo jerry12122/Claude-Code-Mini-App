@@ -10,6 +10,9 @@ import (
 // 以 errors.Is 判斷，由呼叫端告知使用者並處理接手。
 var ErrHandoff = errors.New("agent: session 無法繼續，需換新會話接手")
 
+// ErrProcessCleanupUnconfirmed 代表同一執行緒仍不可用於新回合。
+var ErrProcessCleanupUnconfirmed = errors.New("無法確認 Codex 程序樹已退出")
+
 func SupportsSystemInstruction(agentType string) bool {
 	switch agentType {
 	case TypeClaude, TypeCodex, TypeAntigravity:
@@ -35,9 +38,27 @@ type RunOptions struct {
 	// 當 runner 在回合中途收到工具授權請求時同步呼叫，會阻塞直到使用者決定或 ctx 取消。
 	// 回傳選定的 optionID；空字串代表拒絕／取消。nil 表示呼叫端不支援互動授權。
 	RequestPermission func(ctx context.Context, req PermissionRequest) string
+	// RequestQuestion 等待本輪的使用者回答；取消或失效時不傳答案。
+	RequestQuestion func(context.Context, []Question) (map[string][]string, error)
 	// OnStart 在子進程 cmd.Start() 成功後立即呼叫，帶入 PID。
 	// 供呼叫端記錄 PID 以便日後送出優雅停止信號（第一次按停止時使用）。nil 表示不需要。
 	OnStart func(pid int)
+}
+
+const QuestionMaxBytes = 16000
+
+type Question struct {
+	ID       string           `json:"id"`
+	Question string           `json:"question"`
+	Header   string           `json:"header"`
+	Options  []QuestionOption `json:"options"`
+	IsOther  bool             `json:"isOther"`
+	IsSecret bool             `json:"isSecret"`
+}
+
+type QuestionOption struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
 }
 
 // PermissionOption 是一個授權選項（對應 ACP session/request_permission 的 options 項目）。

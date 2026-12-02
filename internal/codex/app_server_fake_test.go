@@ -27,14 +27,18 @@ const (
 )
 
 type fakeTraceEntry struct {
-	Kind      string          `json:"kind"`
-	PID       int             `json:"pid,omitempty"`
-	Args      []string        `json:"args,omitempty"`
-	Method    string          `json:"method,omitempty"`
-	ID        json.RawMessage `json:"id,omitempty"`
-	Message   json.RawMessage `json:"message,omitempty"`
-	ExitCode  *int            `json:"exit_code,omitempty"`
-	Timestamp int64           `json:"ts_ms"`
+	Kind        string          `json:"kind"`
+	PID         int             `json:"pid,omitempty"`
+	Args        []string        `json:"args,omitempty"`
+	CWD         string          `json:"cwd,omitempty"`
+	Home        string          `json:"home,omitempty"`
+	CodexHome   string          `json:"codex_home,omitempty"`
+	UserProfile string          `json:"user_profile,omitempty"`
+	Method      string          `json:"method,omitempty"`
+	ID          json.RawMessage `json:"id,omitempty"`
+	Message     json.RawMessage `json:"message,omitempty"`
+	ExitCode    *int            `json:"exit_code,omitempty"`
+	Timestamp   int64           `json:"ts_ms"`
 }
 
 func TestMain(m *testing.M) {
@@ -225,7 +229,18 @@ func runFakeCodexAppServer() int {
 		model:     "gpt-5.4",
 	}
 	args := os.Args[1:]
-	appendFakeTrace(h.tracePath, fakeTraceEntry{Kind: "start", PID: os.Getpid(), Args: args})
+	cwd, _ := os.Getwd()
+	appendFakeTrace(h.tracePath, fakeTraceEntry{Kind: "start", PID: os.Getpid(), Args: args, CWD: cwd, Home: os.Getenv("HOME"), CodexHome: os.Getenv("CODEX_HOME"), UserProfile: os.Getenv("USERPROFILE")})
+	if h.scenario == "plan_early_descendant" {
+		// 在讀 stdin 或握手前就建立後代，讓測試能控制舊版 Start→Assign 競態。
+		h.spawnStdoutGrandchild()
+	}
+	if h.scenario == "exec_resume_probe" && len(args) >= 3 && args[0] == "exec" && args[1] == "resume" {
+		h.emitLine(map[string]any{"type": "thread.started", "thread_id": args[2]})
+		h.emitLine(map[string]any{"type": "item.completed", "item": map[string]any{"type": "agent_message", "id": "exec", "text": "ordinary-exec-resumed"}})
+		h.emitLine(map[string]any{"type": "turn.completed"})
+		return h.exitWith(0)
+	}
 	if len(args) == 0 || args[0] != "app-server" {
 		return h.exitWith(97)
 	}
@@ -462,6 +477,74 @@ func (h *fakeAppServerHarness) runPlanTurnScenario() int {
 			"params": map[string]any{"threadId": h.threadID, "turnId": h.turnID, "itemId": "call_q1"},
 		})
 		_, _ = h.waitMsg(2 * time.Second)
+		h.waitEOF(2 * time.Second)
+		return h.exitWith(0)
+	case "plan_questions_job_cleanup", "plan_questions", "plan_questions_run_now", "plan_questions_int_id", "plan_questions_secret_followup", "plan_questions_bad_id", "plan_questions_nonblocking", "plan_questions_eof", "plan_questions_resolved", "plan_questions_oversize", "plan_questions_wrong_thread", "plan_questions_duplicate_id":
+		if h.scenario == "plan_questions_job_cleanup" && bytes.Contains(msg.Params, []byte("wait for RunNow")) {
+			h.spawnStdoutGrandchild()
+		}
+		var id any = "question-rpc"
+		if h.scenario == "plan_questions_int_id" {
+			id = 0
+		}
+		if h.scenario == "plan_questions_bad_id" {
+			id = []int{3}
+		}
+		threadID := h.threadID
+		if h.scenario == "plan_questions_wrong_thread" {
+			threadID = "foreign-thread"
+		}
+		otherID := "secret"
+		if h.scenario == "plan_questions_duplicate_id" {
+			otherID = "choice"
+		}
+		question := "相同題目"
+		if h.scenario == "plan_questions_oversize" {
+			question = strings.Repeat("界", 6000)
+		}
+		h.emitLine(map[string]any{"id": id, "method": "item/tool/requestUserInput", "params": map[string]any{
+			"threadId": threadID, "turnId": h.turnID, "itemId": "question-item", "isBlocking": h.scenario != "plan_questions_nonblocking",
+			"questions": []any{
+				map[string]any{"id": "choice", "header": "選項", "question": question, "isOther": false, "isSecret": false, "options": []any{map[string]any{"label": "Yes", "description": "允許"}}},
+				map[string]any{"id": otherID, "header": "密文", "question": "相同題目", "isOther": false, "isSecret": true, "options": nil},
+			},
+		}})
+		if (h.scenario == "plan_questions_run_now" || h.scenario == "plan_questions_job_cleanup") && bytes.Contains(msg.Params, []byte("wait for RunNow")) {
+			interrupt, ok := h.waitMsg(4 * time.Second)
+			if !ok || interrupt.Method != "turn/interrupt" {
+				return h.exitWith(95)
+			}
+			h.emitLine(map[string]any{"id": interrupt.ID, "result": map[string]any{}})
+			h.waitEOF(2 * time.Second)
+			time.Sleep(35 * time.Millisecond)
+			return h.exitWith(0)
+		}
+		if h.scenario == "plan_questions_eof" {
+			return h.exitWith(0)
+		}
+		if h.scenario == "plan_questions_resolved" {
+			h.emitLine(map[string]any{"method": "serverRequest/resolved", "params": map[string]any{"requestId": id, "threadId": threadID}})
+		} else {
+			answer, ok := h.waitMsg(3 * time.Second)
+			if !ok || len(answer.Result) == 0 {
+				h.waitEOF(2 * time.Second)
+				return h.exitWith(0)
+			}
+			if h.scenario == "plan_questions_secret_followup" {
+				h.emitLine(map[string]any{"id": "followup", "method": "item/tool/requestUserInput", "params": map[string]any{
+					"threadId": h.threadID, "turnId": h.turnID, "itemId": "question-with-echo", "isBlocking": true,
+					"questions": []any{map[string]any{"id": "confirm", "question": "WS_PRIVATE_ANSWER", "header": "follow up", "options": nil}},
+				}})
+				_, _ = h.waitMsg(2 * time.Second)
+				h.waitEOF(2 * time.Second)
+				return h.exitWith(0)
+			}
+			// 模擬 provider 將秘密拆成兩個串流片段回顯。
+			for _, chunk := range []string{"echo: WS_PRIVATE_", "ANSWER done"} {
+				h.emitLine(map[string]any{"method": "item/agentMessage/delta", "params": map[string]any{"threadId": h.threadID, "turnId": h.turnID, "itemId": "answer", "delta": chunk}})
+			}
+		}
+		h.emitLine(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": h.threadID, "turn": map[string]any{"id": h.turnID, "status": "completed"}}})
 		h.waitEOF(2 * time.Second)
 		return h.exitWith(0)
 	case "plan_unsolicited_permission":

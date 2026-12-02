@@ -68,6 +68,11 @@ func (db *DB) acceptInput(sessionID, actor, requestID, content, author string, i
 		return false, err
 	}
 	defer tx.Rollback()
+	if roomID != "" {
+		if err := requireExecForAutomatedInput(tx, sessionID); err != nil {
+			return false, err
+		}
+	}
 	digest := inputDigest(content, author, ids)
 	query := `INSERT INTO input_receipts (session_id, actor, request_id, digest)
 		SELECT id, ?, ?, ? FROM sessions WHERE id = ?`

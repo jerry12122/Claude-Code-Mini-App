@@ -25,6 +25,10 @@ type appServerTurnState struct {
 	terminalSeen    bool
 	terminalStatus  string
 	lastErrMsg      string
+	question        *nativePendingQuestion
+	questionIDs     map[string]bool
+	secrets         []string
+	secretOutput    strings.Builder
 }
 
 type appServerItemPayload struct {
@@ -41,7 +45,7 @@ type appServerItemPayload struct {
 }
 
 func emitNonCancelError(ctx context.Context, cb agent.EventCallback, err error) error {
-	if err != nil && ctx.Err() == nil {
+	if err != nil && (ctx.Err() == nil || errors.Is(err, agent.ErrProcessCleanupUnconfirmed)) {
 		cb(agent.Event{Type: agent.EventError, Err: err})
 	}
 	return err
@@ -58,56 +62,63 @@ func newThreadResumeParams(opts agent.RunOptions, model string) threadResumePara
 	}
 }
 
-func (r *Runner) runQuestionsAppServer(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
+func (r *Runner) runQuestionsAppServer(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) (runErr error) {
+	defer func() { emitNonCancelError(ctx, cb, runErr) }()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	codexBin, err := ResolveBin()
 	if err != nil {
-		return emitNonCancelError(ctx, cb, err)
+		return err
 	}
 
 	client, err := startAppServerClient(codexBin, opts.WorkDir, opts.OnStart)
 	if err != nil {
-		return emitNonCancelError(ctx, cb, err)
+		return err
 	}
 	aborted := true
 	defer func() {
 		if aborted {
-			client.abort()
+			if cleanupErr := client.abort(); cleanupErr != nil {
+				runErr = errors.Join(runErr, cleanupErr)
+			}
 		}
 	}()
 
-	threadID, effectiveModel, err := openQuestionsThread(ctx, client, opts)
+	setupCtx, cancelSetup := context.WithTimeout(ctx, 60*time.Second)
+	defer cancelSetup()
+	threadID, effectiveModel, err := openQuestionsThread(setupCtx, client, opts)
 	if err != nil {
-		return emitNonCancelError(ctx, cb, err)
+		return err
 	}
 
 	st := &appServerTurnState{
 		threadID:      threadID,
 		streamedItems: make(map[string]bool),
+		questionIDs:   make(map[string]bool),
 	}
 	cb(agent.Event{Type: agent.EventSessionInit, SessionID: threadID})
 
-	turnID, err := startPlanTurn(ctx, client, opts, threadID, effectiveModel)
+	turnID, err := startPlanTurn(setupCtx, client, opts, threadID, effectiveModel)
+	cancelSetup()
 	if err != nil {
-		return emitNonCancelError(ctx, cb, err)
+		return err
 	}
 	st.turnID = turnID
 
-	if err := drivePlanTurnLoop(ctx, client, st, cb); err != nil {
-		return emitNonCancelError(ctx, cb, err)
+	if err := drivePlanTurnLoop(ctx, client, st, opts.RequestQuestion, cb); err != nil {
+		return err
 	}
 
 	aborted = false
 	if waitErr := client.closeClean(appServerShutdownGrace); waitErr != nil {
-		return emitNonCancelError(ctx, cb, fmt.Errorf("codex app-server exited with error: %w", waitErr))
+		return fmt.Errorf("codex app-server exited with error: %w", waitErr)
 	}
 	if !st.terminalSeen || st.terminalStatus != "completed" {
-		return emitNonCancelError(ctx, cb, errors.New("codex app-server: turn did not reach completed status"))
+		return errors.New("codex app-server: turn did not reach completed status")
 	}
 	if st.lastErrMsg != "" {
-		return emitNonCancelError(ctx, cb, errors.New(st.lastErrMsg))
+		return errors.New(st.lastErrMsg)
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -172,57 +183,88 @@ func startPlanTurn(ctx context.Context, client *appServerClient, opts agent.RunO
 	return res.Turn.ID, nil
 }
 
-func drivePlanTurnLoop(ctx context.Context, client *appServerClient, st *appServerTurnState, cb agent.EventCallback) error {
+func drivePlanTurnLoop(ctx context.Context, client *appServerClient, st *appServerTurnState, ask func(context.Context, []agent.Question) (map[string][]string, error), cb agent.EventCallback) error {
+	defer st.clearQuestion()
+	defer func() {
+		if st.secretOutput.Len() > 0 {
+			cb(agent.Event{Type: agent.EventDelta, Text: st.redact(st.secretOutput.String())})
+		}
+	}()
+	emit := func(e agent.Event) { st.emit(cb, e) }
+	handle := func(msg rpcMessage) (bool, error) {
+		if msg.Method == appServerMethodRequestUserInput {
+			return false, st.startQuestion(ctx, client, msg, ask)
+		}
+		if msg.Method == "serverRequest/resolved" && len(msg.ID) == 0 {
+			st.resolveQuestion(msg.Params)
+			return false, nil
+		}
+		return handlePlanMessage(client, msg, st, emit)
+	}
 	for {
+		if err := ctx.Err(); err != nil {
+			intCtx, cancel := context.WithTimeout(context.Background(), appServerInterruptGrace)
+			defer cancel()
+			_ = client.call(intCtx, appServerMethodTurnInterrupt, turnInterruptParams{ThreadID: st.threadID, TurnID: st.turnID}, nil)
+			return err
+		}
+		if st.lastErrMsg == "Codex 問答的回覆超過安全輸出上限" {
+			return errors.New(st.lastErrMsg)
+		}
+		// 先處理已收到的 resolved／terminal，避免晚答回到已失效的原生請求。
 		select {
 		case msg := <-client.eventsCh:
-			done, err := handlePlanMessage(client, msg, st, cb)
-			if err != nil {
+			if done, err := handle(msg); done || err != nil {
 				return err
 			}
-			if done {
-				return nil
+			continue
+		default:
+		}
+		var answer, questionEnd <-chan struct{}
+		if st.question != nil {
+			answer = st.question.done
+			questionEnd = st.question.ctx.Done()
+		}
+		select {
+		case msg := <-client.eventsCh:
+			if done, err := handle(msg); done || err != nil {
+				return err
 			}
 		case <-client.doneCh:
-			for {
-				select {
-				case msg := <-client.eventsCh:
-					done, err := handlePlanMessage(client, msg, st, cb)
-					if err != nil {
-						return err
-					}
-					if done {
-						return nil
-					}
-				default:
-					if err := client.getReadErr(); err != nil {
-						return err
-					}
-					return errors.New("codex app-server exited before turn/completed")
-				}
+			if len(client.eventsCh) > 0 {
+				continue
+			}
+			if err := client.getReadErr(); err != nil {
+				return err
+			}
+			return errors.New("codex app-server exited before turn/completed")
+		case <-answer:
+			if len(client.eventsCh) > 0 || ctx.Err() != nil {
+				continue
+			}
+			select {
+			case <-client.doneCh:
+				return errors.New("Codex 問答程序已結束")
+			default:
+			}
+			if err := st.sendQuestionAnswer(client); err != nil {
+				return err
+			}
+		case <-questionEnd:
+			if ctx.Err() == nil {
+				return errors.New("Codex 問答等待逾時")
 			}
 		case <-ctx.Done():
-			intCtx, cancelInt := context.WithTimeout(context.Background(), appServerInterruptGrace)
-			defer cancelInt()
-			_ = client.call(intCtx, appServerMethodTurnInterrupt, turnInterruptParams{
-				ThreadID: st.threadID,
-				TurnID:   st.turnID,
-			}, nil)
-			return ctx.Err()
 		}
 	}
 }
 
 func handlePlanMessage(client *appServerClient, msg rpcMessage, st *appServerTurnState, cb agent.EventCallback) (bool, error) {
 	if isServerRequest(msg) {
-		msgText := "codex app-server: unsupported server request"
-		if msg.Method == appServerMethodRequestUserInput {
-			msgText = "codex app-server: requestUserInput is unsupported without question callback"
-		}
-		_ = client.replyError(msg.ID, appServerErrUnsupportedCode, msgText)
-		return false, errors.New(msgText)
+		const text = "codex app-server: unsupported server request"
+		_ = client.replyError(msg.ID, appServerErrUnsupportedCode, text)
+		return false, errors.New(text)
 	}
-
 	switch msg.Method {
 	case "item/agentMessage/delta":
 		handlePlanAgentDelta(msg.Params, st, cb)
@@ -323,7 +365,7 @@ func handlePlanErrorNotification(raw json.RawMessage, st *appServerTurnState) {
 		return
 	}
 	if msg := strings.TrimSpace(p.Error.Message); msg != "" {
-		st.lastErrMsg = truncate(msg, 200)
+		st.lastErrMsg = "Codex Plan 回合失敗"
 	}
 }
 
@@ -338,8 +380,8 @@ func handlePlanTurnCompleted(raw json.RawMessage, st *appServerTurnState) (bool,
 			} `json:"error"`
 		} `json:"turn"`
 	}
-	if err := json.Unmarshal(raw, &p); err != nil {
-		return false, nil
+	if err := json.Unmarshal(raw, &p); err != nil || p.ThreadID == "" || p.Turn.ID == "" || p.Turn.Status == "" {
+		return false, errors.New("Codex Plan 回合終止事件格式無效")
 	}
 	if p.ThreadID != st.threadID || p.Turn.ID != st.turnID {
 		return false, nil
@@ -347,11 +389,7 @@ func handlePlanTurnCompleted(raw json.RawMessage, st *appServerTurnState) (bool,
 	st.terminalSeen = true
 	st.terminalStatus = p.Turn.Status
 	if p.Turn.Status != "completed" {
-		errMsg := fmt.Sprintf("codex app-server turn ended with status %q", p.Turn.Status)
-		if p.Turn.Error != nil && strings.TrimSpace(p.Turn.Error.Message) != "" {
-			errMsg = truncate(strings.TrimSpace(p.Turn.Error.Message), 200)
-		}
-		return false, errors.New(errMsg)
+		return false, errors.New("Codex Plan 回合未成功完成")
 	}
 	return true, nil
 }
@@ -382,7 +420,7 @@ func appServerItemActivity(item *appServerItemPayload) string {
 	}
 }
 
-func runSetDefaultCollaborationMode(ctx context.Context, opts agent.RunOptions) error {
+func runSetDefaultCollaborationMode(ctx context.Context, opts agent.RunOptions) (runErr error) {
 	if strings.TrimSpace(opts.SessionID) == "" {
 		return errors.New("codex: SetDefaultCollaborationMode requires non-empty SessionID")
 	}
@@ -401,7 +439,9 @@ func runSetDefaultCollaborationMode(ctx context.Context, opts agent.RunOptions) 
 	aborted := true
 	defer func() {
 		if aborted {
-			client.abort()
+			if cleanupErr := client.abort(); cleanupErr != nil {
+				runErr = errors.Join(runErr, cleanupErr)
+			}
 		}
 	}()
 
@@ -440,7 +480,7 @@ func runSetDefaultCollaborationMode(ctx context.Context, opts agent.RunOptions) 
 	if waitErr := client.closeClean(appServerShutdownGrace); waitErr != nil {
 		return fmt.Errorf("codex app-server default mode exit error: %w", waitErr)
 	}
-	return nil
+	return ctx.Err()
 }
 
 func waitDefaultSettingsUpdated(ctx context.Context, client *appServerClient, expectedThreadID string) error {

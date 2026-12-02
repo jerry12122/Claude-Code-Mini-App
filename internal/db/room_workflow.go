@@ -226,6 +226,9 @@ func (db *DB) DispatchRoomJobWithTitle(roomID, pmID, workerID, title, text strin
 			return 0, err
 		}
 	}
+	if err := requireExecForAutomatedInput(tx, workerID); err != nil {
+		return 0, err
+	}
 	res, err := tx.Exec(`INSERT INTO room_jobs(room_id, pm_id, worker_id,title,task_text,worker_name_snapshot)
  SELECT wm.room_id, pm.session_id, s.id,?,?,COALESCE(NULLIF(s.name,''),'未命名') FROM room_members wm
  JOIN sessions s ON s.id = wm.session_id
@@ -396,7 +399,10 @@ func (db *DB) DeliverRoomReportsAndListPMs() ([]string, error) {
 	if err := snapshotRoomJobResults(tx); err != nil {
 		return nil, err
 	}
-	pmRows, err := tx.Query(`SELECT DISTINCT pm.session_id FROM room_jobs j JOIN (` + roomPMQuery + `) pm ON pm.room_id = j.room_id WHERE j.outcome != '' AND j.reported = 0`)
+	// Plan PM 切回執行後再投遞既有回報，避免自動回報卡住空佇列的切換前提。
+	const reportPMs = `SELECT p.* FROM (` + roomPMQuery + `) p JOIN sessions s ON s.id=p.session_id
+	WHERE NOT (s.agent_type='codex' AND s.codex_mode='questions')`
+	pmRows, err := tx.Query(`SELECT DISTINCT pm.session_id FROM room_jobs j JOIN (` + reportPMs + `) pm ON pm.room_id = j.room_id WHERE j.outcome != '' AND j.reported = 0`)
 	if err != nil {
 		return nil, err
 	}
@@ -420,11 +426,11 @@ func (db *DB) DeliverRoomReportsAndListPMs() ([]string, error) {
   COALESCE(NULLIF(j.worker_name_snapshot,''),'派工時名稱未保存'),
   CASE WHEN trim(j.result_text) = '' THEN '' ELSE char(10) || char(10) || j.result_text END),
   'room-report:' || j.room_id, j.worker_id
- FROM room_jobs j JOIN (` + roomPMQuery + `) pm ON pm.room_id = j.room_id
+ FROM room_jobs j JOIN (` + reportPMs + `) pm ON pm.room_id = j.room_id
  WHERE j.outcome != '' AND j.reported = 0 ORDER BY j.id`); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec("UPDATE room_jobs SET reported = 1 WHERE outcome != '' AND reported = 0 AND room_id IN (SELECT room_id FROM (" + roomPMQuery + "))"); err != nil {
+	if _, err := tx.Exec("UPDATE room_jobs SET reported = 1 WHERE outcome != '' AND reported = 0 AND room_id IN (SELECT room_id FROM (" + reportPMs + "))"); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

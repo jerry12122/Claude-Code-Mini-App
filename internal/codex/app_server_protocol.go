@@ -9,15 +9,15 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
-	"github.com/jerry12122/Claude-Code-Mini-App/internal/proc"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 )
 
 const (
@@ -40,113 +40,13 @@ const (
 	appServerPostExitMaxGrace   = 1500 * time.Millisecond
 )
 
-type rpcMessage struct {
-	JSONRPC string          `json:"jsonrpc,omitempty"`
-	ID      json.RawMessage `json:"id,omitempty"`
-	Method  string          `json:"method,omitempty"`
-	Params  json.RawMessage `json:"params,omitempty"`
-	Result  json.RawMessage `json:"result,omitempty"`
-	Error   *rpcErrorObj    `json:"error,omitempty"`
-}
-
-type rpcErrorObj struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
-}
-
-type initializeParams struct {
-	ClientInfo   clientInfoPayload   `json:"clientInfo"`
-	Capabilities capabilitiesPayload `json:"capabilities"`
-}
-
-type clientInfoPayload struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
-}
-
-type capabilitiesPayload struct {
-	ExperimentalAPI bool `json:"experimentalApi"`
-}
-
-type threadStartParams struct {
-	Model                 string `json:"model,omitempty"`
-	CWD                   string `json:"cwd,omitempty"`
-	ApprovalPolicy        string `json:"approvalPolicy"`
-	Sandbox               string `json:"sandbox"`
-	DeveloperInstructions string `json:"developerInstructions,omitempty"`
-}
-
-type threadResumeParams struct {
-	ThreadID       string `json:"threadId"`
-	Model          string `json:"model,omitempty"`
-	CWD            string `json:"cwd,omitempty"`
-	ApprovalPolicy string `json:"approvalPolicy"`
-	Sandbox        string `json:"sandbox"`
-	ExcludeTurns   bool   `json:"excludeTurns"`
-}
-
-type turnInterruptParams struct {
-	ThreadID string `json:"threadId"`
-	TurnID   string `json:"turnId"`
-}
-
-type threadSessionResult struct {
-	Thread struct {
-		ID string `json:"id"`
-	} `json:"thread"`
-	Model          string          `json:"model"`
-	CWD            string          `json:"cwd"`
-	ApprovalPolicy string          `json:"approvalPolicy"`
-	Sandbox        json.RawMessage `json:"sandbox"`
-}
-
-type collaborationModePayload struct {
-	Mode     string                    `json:"mode"`
-	Settings collaborationModeSettings `json:"settings"`
-}
-
-type collaborationModeSettings struct {
-	Model                 string  `json:"model"`
-	ReasoningEffort       *string `json:"reasoning_effort"`
-	DeveloperInstructions *string `json:"developer_instructions"`
-}
-
-type turnStartParams struct {
-	ThreadID          string                    `json:"threadId"`
-	Input             []turnInputTextItem       `json:"input"`
-	Model             string                    `json:"model,omitempty"`
-	Effort            string                    `json:"effort,omitempty"`
-	CollaborationMode *collaborationModePayload `json:"collaborationMode"`
-}
-
-type turnInputTextItem struct {
-	Type         string `json:"type"`
-	Text         string `json:"text"`
-	TextElements []any  `json:"text_elements"`
-}
-
-type turnStartResult struct {
-	Turn struct {
-		ID string `json:"id"`
-	} `json:"turn"`
-}
-
-type threadSettingsUpdateParams struct {
-	ThreadID          string                    `json:"threadId"`
-	CollaborationMode *collaborationModePayload `json:"collaborationMode"`
-}
-
-type threadSettingsUpdatedParams struct {
-	ThreadID       string `json:"threadId"`
-	ThreadSettings struct {
-		CollaborationMode struct {
-			Mode string `json:"mode"`
-		} `json:"collaborationMode"`
-	} `json:"threadSettings"`
+type appServerProcess struct {
+	pid                int
+	wait, stop, finish func() error
 }
 
 type appServerClient struct {
-	cmd     *exec.Cmd
+	process appServerProcess
 	stdin   io.WriteCloser
 	writeMu sync.Mutex
 
@@ -174,42 +74,29 @@ type appServerClient struct {
 }
 
 func startAppServerClient(binPath, workDir string, onStart func(pid int)) (*appServerClient, error) {
-	cmd := exec.Command(binPath, "app-server")
-	if workDir != "" {
-		cmd.Dir = workDir
-	}
-	cmd.Env = codexEnv()
-	// stderr 原先即丟棄；設為 nil 讓 os/exec 直接連接 devnull，不建立 copy goroutine，
-	// 避免孫程序繼承 stderr 寫端時觸發 WaitDelay ErrWaitDelay。
-	cmd.Stderr = nil
-	cmd.SysProcAttr = proc.SysProcAttr()
-	cmd.WaitDelay = 5 * time.Second
-
-	stdin, err := cmd.StdinPipe()
+	stdinR, stdinW, err := os.Pipe()
 	if err != nil {
 		return nil, fmt.Errorf("codex app-server stdin pipe: %w", err)
 	}
+	defer stdinR.Close()
 	stdoutR, stdoutW, err := os.Pipe()
 	if err != nil {
-		_ = stdin.Close()
+		_ = stdinW.Close()
 		return nil, fmt.Errorf("codex app-server stdout pipe: %w", err)
 	}
-	cmd.Stdout = stdoutW
-	if err := cmd.Start(); err != nil {
-		_ = stdin.Close()
-		_ = stdoutW.Close()
-		_ = stdoutR.Close()
-		return nil, fmt.Errorf("codex app-server start: %w", err)
-	}
-	// 父程序必須立即關閉 stdout 寫端，確保直接子進程結束時讀端能感知 EOF（孫程序另行繼承者除外）。
+	process, err := startAppServerProcess(binPath, workDir, stdinR, stdoutW)
 	_ = stdoutW.Close()
-	if onStart != nil && cmd.Process != nil {
-		onStart(cmd.Process.Pid)
+	if err != nil {
+		_ = stdinW.Close()
+		_ = stdoutR.Close()
+		return nil, fmt.Errorf("codex app-server 無法啟動已受控程序: %w", err)
 	}
-
+	if onStart != nil {
+		onStart(process.pid)
+	}
 	c := &appServerClient{
-		cmd:      cmd,
-		stdin:    stdin,
+		process:  process,
+		stdin:    stdinW,
 		stdoutR:  stdoutR,
 		pending:  make(map[string]chan rpcMessage),
 		eventsCh: make(chan rpcMessage, 64),
@@ -229,7 +116,7 @@ func (c *appServerClient) readLoopWrap() {
 }
 
 func (c *appServerClient) waitProcessLoop() {
-	c.waitErr = c.cmd.Wait()
+	c.waitErr = c.process.wait()
 	close(c.waitDone)
 	c.reapStdoutAfterExit()
 	close(c.reapDone)
@@ -326,7 +213,7 @@ func (c *appServerClient) readLoop(stdout io.Reader) {
 			continue
 		}
 		var msg rpcMessage
-		if err := json.Unmarshal(line, &msg); err != nil {
+		if err := json.Unmarshal(line, &msg); err != nil || !utf8.Valid(line) {
 			// 不在錯誤中重印原始 JSONL 內容，避免洩漏潛在敏感資料。
 			c.setReadErr(errors.New("codex app-server: malformed JSON-RPC frame"))
 			return
@@ -406,7 +293,7 @@ func (c *appServerClient) call(ctx context.Context, method string, params any, o
 	if params != nil {
 		req["params"] = params
 	}
-	if err := c.writeJSON(req); err != nil {
+	if err := c.writeJSONBounded(ctx, req); err != nil {
 		return fmt.Errorf("codex app-server send %s: %w", method, err)
 	}
 
@@ -430,7 +317,7 @@ func (c *appServerClient) call(ctx context.Context, method string, params any, o
 
 func decodeRPCResponse(method string, resp rpcMessage, out any) error {
 	if resp.Error != nil {
-		return fmt.Errorf("codex app-server %s rpc error (%d): %s", method, resp.Error.Code, truncate(resp.Error.Message, 200))
+		return fmt.Errorf("codex app-server %s rpc error (%d)", method, resp.Error.Code)
 	}
 	if out != nil && len(bytes.TrimSpace(resp.Result)) > 0 {
 		if err := json.Unmarshal(resp.Result, out); err != nil {
@@ -440,12 +327,12 @@ func decodeRPCResponse(method string, resp rpcMessage, out any) error {
 	return nil
 }
 
-func (c *appServerClient) notify(method string, params any) error {
+func (c *appServerClient) notify(ctx context.Context, method string, params any) error {
 	msg := map[string]any{"method": method}
 	if params != nil {
 		msg["params"] = params
 	}
-	return c.writeJSON(msg)
+	return c.writeJSONBounded(ctx, msg)
 }
 
 func (c *appServerClient) replyError(id json.RawMessage, code int, message string) error {
@@ -453,7 +340,7 @@ func (c *appServerClient) replyError(id json.RawMessage, code int, message strin
 	if len(trimmed) == 0 {
 		return errors.New("codex app-server: empty request id")
 	}
-	return c.writeJSON(map[string]any{
+	return c.writeJSONBounded(context.Background(), map[string]any{
 		"id": json.RawMessage(trimmed),
 		"error": map[string]any{
 			"code":    code,
@@ -473,12 +360,34 @@ func (c *appServerClient) writeJSON(v any) error {
 	return err
 }
 
+// 寫端阻塞時以程序結束解除 pipe 寫入，並等取消回呼退出後才把控制權交回收尾。
+func (c *appServerClient) writeJSONBounded(parent context.Context, v any) error {
+	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(done)
+		// 關閉 Go pipe 同時解除尚在寫入的等待，再由持有的 Job 收束程序。
+		_ = c.stdin.Close()
+		_ = c.process.stop()
+	})
+	err := c.writeJSON(v)
+	if !stop() {
+		<-done
+		return ctx.Err()
+	}
+	return err
+}
+
 func (c *appServerClient) closeClean(grace time.Duration) error {
 	return c.shutdownWithGrace(grace)
 }
 
-func (c *appServerClient) abort() {
-	_ = c.shutdownWithGrace(100 * time.Millisecond)
+func (c *appServerClient) abort() error {
+	return c.shutdownWithGrace(100 * time.Millisecond)
 }
 
 func (c *appServerClient) stop() {
@@ -497,19 +406,27 @@ func (c *appServerClient) shutdownWithGrace(grace time.Duration) error {
 
 	timer := time.NewTimer(grace)
 	defer timer.Stop()
+	var shutdownErr, cleanupErr error
 	select {
 	case <-c.waitDone:
 	case <-timer.C:
-		if c.cmd != nil && c.cmd.Process != nil {
-			if err := proc.KillTree(c.cmd.Process.Pid); err != nil {
-				_ = c.cmd.Process.Kill()
-			}
+		shutdownErr = errors.New("codex app-server: process shutdown timed out")
+		cleanupErr = c.process.stop()
+		select {
+		case <-c.waitDone:
+		case <-time.After(time.Second):
+			c.closeStdout()
+			return errors.Join(shutdownErr, agent.ErrProcessCleanupUnconfirmed, cleanupErr)
 		}
-		<-c.waitDone
+	}
+	if cleanupErr == nil {
+		cleanupErr = c.process.finish()
+	}
+	if cleanupErr != nil {
+		shutdownErr = errors.Join(shutdownErr, agent.ErrProcessCleanupUnconfirmed, cleanupErr)
 	}
 	<-c.reapDone
-	<-c.doneCh
-	return c.waitErr
+	return errors.Join(shutdownErr, c.waitErr)
 }
 
 func (c *appServerClient) initialize(ctx context.Context) error {
@@ -523,7 +440,7 @@ func (c *appServerClient) initialize(ctx context.Context) error {
 	if err := c.call(ctx, appServerMethodInit, params, nil); err != nil {
 		return err
 	}
-	if err := c.notify(appServerMethodInitialized, nil); err != nil {
+	if err := c.notify(ctx, appServerMethodInitialized, nil); err != nil {
 		return fmt.Errorf("codex app-server send initialized: %w", err)
 	}
 	return nil

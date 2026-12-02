@@ -63,6 +63,9 @@ func (h *wsConn) sendInitialSync(entry *connEntry) bool {
 	}
 	syncMsg.Lingering = syncData.UIState == StateIdle && taskIsActive(h.sessionID)
 	h.send(syncMsg.withTaskTiming(h.sessionID))
+	if h.canUseCodexQuestions() && codexCleanupBlocked(h.sess) {
+		h.send(serverMsg{Type: "error", Code: codexCleanupCode, Content: codexCleanupMessage})
+	}
 	if !h.quietPresence && entry != nil {
 		announcePresence(h.sessionID, "join", entry.displayName(), h.isGuest)
 	}
@@ -99,9 +102,11 @@ func (h *wsConn) restoreState() {
 	if tools, ok := permPending(h.sessionID); ok {
 		h.send(serverMsg{Type: "permission_request", Tools: tools})
 	}
-	if q := questionPending(h.sessionID); q != nil {
+	pendingQuestions.Lock()
+	if q := pendingQuestions.m[h.sessionID]; q != nil && !q.resolved && (q.ctx == nil || q.ctx.Err() == nil) {
 		h.send(serverMsg{Type: "question_request", Question: q})
 	}
+	pendingQuestions.Unlock()
 
 	if strings.TrimSpace(h.sess.ShellPending) != "" {
 		var p shellPendingPayload
@@ -122,7 +127,8 @@ func (h *wsConn) initDispatcher() {
 	}
 	h.dispatcher = &sessionDispatcher{
 		database: h.database, sessionID: h.sessionID, actor: actor, author: h.author,
-		start: h.startInput, reply: h.send, broadcastQueue: h.broadcastQueue, broadcast: h.broadcast,
+		ownerQuestions: h.canUseCodexQuestions(),
+		start:          h.startInput, reply: h.send, broadcastQueue: h.broadcastQueue, broadcast: h.broadcast,
 		quotaGuard: quotaGuardFor(h.quotaSvc, h.agentType, h.ho.quotaGuardPercent, h.ho.quotaGuardSettings),
 	}
 	h.drainIfIdle = h.dispatcher.Drain

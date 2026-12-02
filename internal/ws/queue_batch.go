@@ -27,7 +27,10 @@ func ChangeQueueBatch(ctx context.Context, database *db.DB, roomID, sessionID, r
 	if err != nil {
 		return "", db.ErrQueueBatchConflict
 	}
-	if !queueBatchSupported(s) {
+	if modeExitPending(sessionID) {
+		return "", errCodexModeBusy
+	}
+	if !queueBatchSupported(s) || (roomID != "" && isCodexQuestionsMode(s)) {
 		return "", db.ErrQueueBatchForbidden
 	}
 	if cancelID != "" {
@@ -97,7 +100,7 @@ func (h *wsConn) startQueuedBatch(q *db.QueuedMessage) error {
 	if err != nil {
 		return err
 	}
-	if isCodexQuestionsMode(s) {
+	if isCodexQuestionsMode(s) && (!h.canUseCodexQuestions() || !ownerPlanQueueItem(*q)) {
 		return errCodexQuestionsUnsupported
 	}
 	if _, _, err := h.database.QueueBatchInput(h.sessionID, *q); err != nil {
@@ -110,6 +113,9 @@ func (h *wsConn) startQueuedBatch(q *db.QueuedMessage) error {
 	var batch []db.QueuedMessage
 	for _, row := range rows {
 		if row.BatchID == q.BatchID {
+			if isCodexQuestionsMode(s) && !ownerPlanQueueItem(row) {
+				return errCodexQuestionsUnsupported
+			}
 			batch = append(batch, row)
 		}
 	}

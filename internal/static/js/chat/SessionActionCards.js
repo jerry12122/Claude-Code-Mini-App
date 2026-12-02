@@ -1,10 +1,14 @@
 function QuestionCard({ question, error, canAct, connected, send }) {
+  const titleId = React.useId();
   const [answers, setAnswers] = useState(() => question.questions.map(() => ({ selected: [], text: '' })));
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState('');
   const lock = useRef(false);
   const remoteError = error?.request_id === question.request_id ? error.message : '';
   useEffect(() => { lock.current = false; setSubmitting(false); }, [error, connected, question]);
+  useEffect(() => {
+    if (!connected) setAnswers(prev => prev.map((answer, i) => question.questions[i].isSecret ? { selected: [], text: '' } : answer));
+  }, [connected, question]);
   const update = (i, value) => setAnswers(prev => prev.map((answer, n) => n === i ? value : answer));
   const complete = answers.every(a => a.selected.length > 0 || a.text.trim());
   const disabled = !canAct || !connected || submitting;
@@ -13,18 +17,21 @@ function QuestionCard({ question, error, canAct, connected, send }) {
     if (disabled || !complete || lock.current) return;
     lock.current = true;
     setLocalError('');
-    if (send({ type: 'question_answer', request_id: question.request_id, answers })) setSubmitting(true);
+    const payload = question.native
+      ? answers.map((answer, i) => ({ ...answer, question_id: question.questions[i].question_id }))
+      : answers;
+    if (send({ type: 'question_answer', request_id: question.request_id, answers: payload })) setSubmitting(true);
     else { lock.current = false; setLocalError('連線中斷，請重連後再送出'); }
   };
   return (
-    <form onSubmit={submit} className="rounded-xl border border-blue-700 bg-blue-950/30 px-4 py-3 text-sm">
-      <div className="text-blue-300 font-semibold mb-3">Claude 需要你的回答</div>
+    <form onSubmit={submit} aria-labelledby={titleId} className="rounded-xl border border-blue-700 bg-blue-950/30 px-4 py-3 text-sm">
+      <div id={titleId} className="text-blue-300 font-semibold mb-3">需要你的回答</div>
       {question.questions.map((q, i) => (
-        <fieldset key={i} disabled={disabled} className="mb-4 min-w-0">
-          <legend className="font-medium text-gray-100 mb-2 whitespace-pre-wrap">{q.question} <span className="text-xs text-gray-400">（{q.multiSelect ? '可複選' : '單選'}）</span></legend>
-          {q.options.map((option, n) => (
-            <label key={n} className="flex min-h-11 items-start gap-2 p-2 rounded hover:bg-blue-900/30 cursor-pointer">
-              <input type={q.multiSelect ? 'checkbox' : 'radio'} name={`${question.request_id}-${i}`}
+        <fieldset key={q.question_id || i} disabled={disabled} className="mb-4 min-w-0">
+          <legend className="font-medium text-gray-100 mb-2 whitespace-pre-wrap break-words">{q.question} {q.options && <span className="text-xs text-gray-400">（{q.multiSelect ? '可複選' : '單選'}）</span>}</legend>
+          {q.options?.map((option, n) => (
+            <label key={n} htmlFor={`${titleId}-${i}-${n}`} className="flex min-h-11 items-start gap-2 p-2 rounded hover:bg-blue-900/30 cursor-pointer">
+              <input id={`${titleId}-${i}-${n}`} type={q.multiSelect ? 'checkbox' : 'radio'} name={`${titleId}-${i}`}
                 checked={answers[i].selected.includes(option.label)} className="mt-1"
                 onChange={event => update(i, { text: q.multiSelect ? answers[i].text : '', selected: q.multiSelect
                   ? event.target.checked ? [...answers[i].selected, option.label] : answers[i].selected.filter(v => v !== option.label)
@@ -35,11 +42,23 @@ function QuestionCard({ question, error, canAct, connected, send }) {
               </span>
             </label>
           ))}
-          <label className="block mt-2 text-xs text-gray-400">其他回答{q.multiSelect ? '（可補充）' : ''}
-            <textarea value={answers[i].text} maxLength={16000} rows={2}
-              onChange={event => update(i, { selected: q.multiSelect ? answers[i].selected : [], text: event.target.value })}
-              className="block mt-1 w-full rounded bg-gray-900 border border-gray-600 p-2 text-sm text-gray-100" />
-          </label>
+          {(!question.native || !q.options || q.isOther) && (() => {
+            const id = `${titleId}-answer-${i}`;
+            const props = {
+              id, value: answers[i].text, maxLength: 16000, required: !q.options,
+              onChange: event => update(i, { selected: q.multiSelect ? answers[i].selected : [], text: event.target.value }),
+              className: "block mt-1 w-full rounded bg-gray-900 border border-gray-600 p-2 text-sm text-gray-100",
+            };
+            return <>
+              <label htmlFor={id} className="block mt-2 text-xs text-gray-400">
+                {q.isSecret ? (q.options ? '其他機密回答' : '機密回答') : (q.options ? '其他回答' : '文字回答')}
+                {q.multiSelect ? '（可補充）' : ''}
+              </label>
+              {q.isSecret
+                ? <input {...props} type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="done" />
+                : <textarea {...props} rows={2} />}
+            </>;
+          })()}
         </fieldset>
       ))}
       {(remoteError || localError) && <div role="alert" className="text-red-300 mb-2">{remoteError || localError}</div>}
@@ -150,7 +169,7 @@ function SessionActionCards({ socket, canAct = true, isGuest = false }) {
           </div>
         )}
 
-        {question && (
+        {question && (!question.native || (canAct && !isGuest)) && (
           <QuestionCard key={question.request_id} question={question} error={questionError}
             canAct={canAct} connected={connected} send={send} />
         )}

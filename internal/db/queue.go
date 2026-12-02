@@ -41,6 +41,11 @@ func (db *DB) EnqueueAgentMessageCancelQuota(sessionID, content, author, source 
 		return nil, err
 	}
 	defer tx.Rollback()
+	if message != nil || source != "" {
+		if err := requireExecForAutomatedInput(tx, sessionID); err != nil {
+			return nil, err
+		}
+	}
 	if message != nil {
 		if message.Intent == "completion" {
 			return nil, errors.New("完工通知只走 FinishRoomJob → DeliverRoomReports，不可從一般 agent 輸入入列")

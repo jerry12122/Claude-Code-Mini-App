@@ -1,13 +1,13 @@
 // A pending history.back must finish before another composer can own the top entry.
 let composerToolsBackPending = false;
 
-function ComposerToolChoice({ id, label, value, options, onChange, disabled, danger, sheet }) {
+function ComposerToolChoice({ id, label, value, options, onChange, disabled, danger, sheet, pending }) {
   const name = React.useId();
   const selected = options.find(option => option.value === value);
   const choices = selected ? options : [...options, { value, label: value || '預設' }];
   if (!sheet.page) return (
     <button type="button" className={'ra-tool-row' + (danger ? ' danger' : '')}
-      data-tool={id} aria-label={label} disabled={disabled}
+      data-tool={id} aria-label={label} aria-busy={pending} disabled={disabled}
       onClick={() => sheet.setPage({ id, label })}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {label === '模型' ? <><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5" /></>
@@ -33,6 +33,28 @@ function ComposerToolChoice({ id, label, value, options, onChange, disabled, dan
         </label>
       ))}
     </fieldset>
+  );
+}
+
+const CODEX_EXECUTION_MODES = [
+  { value: 'exec', label: '一般執行' },
+  { value: 'questions', label: 'Plan 問答（先規劃）' },
+];
+
+function CodexModeControl({ sheet, value, onChange, pending, disabled }) {
+  const label = 'Codex 執行模式';
+  const title = pending ? '正在切換 Codex 執行模式' : label;
+  if (sheet) return <ComposerToolChoice id="chat-codex-mode" label={label} value={value}
+    options={CODEX_EXECUTION_MODES} onChange={onChange} pending={pending} disabled={disabled || pending} sheet={sheet} />;
+  return (
+    <div className={selectWrapClass(true)} title={title}>
+      <span className="ra-select-label" aria-hidden="true">執行</span>
+      <select aria-label={label} aria-busy={pending} value={value} disabled={disabled || pending}
+        onChange={event => onChange(event.target.value)} className={selectClass(true, false)}>
+        {CODEX_EXECUTION_MODES.map(mode => <option key={mode.value} value={mode.value}>{mode.label}</option>)}
+      </select>
+      <SelectChevron compact />
+    </div>
   );
 }
 

@@ -13,13 +13,23 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 )
 
-var errCodexQuestionsUnsupported = errors.New("Codex Plan 問答執行通道尚未啟用")
+var errCodexQuestionsUnsupported = db.ErrCodexQuestionsSource
 
 func isCodexQuestionsMode(s *db.Session) bool {
 	return s != nil && s.AgentType == agent.TypeCodex && s.CodexMode == db.CodexModeQuestions
 }
 
+func ownerPlanQueueItem(q db.QueuedMessage) bool {
+	return q.Author == "" && q.SourceSessionID == ""
+}
+
 func codexDispatchErrorCode(err error) string {
+	if errors.Is(err, agent.ErrProcessCleanupUnconfirmed) {
+		return codexCleanupCode
+	}
+	if errors.Is(err, errCodexModeBusy) {
+		return "busy"
+	}
 	if errors.Is(err, errCodexQuestionsUnsupported) {
 		return "unsupported"
 	}
@@ -27,6 +37,9 @@ func codexDispatchErrorCode(err error) string {
 }
 
 func idleDeliveryError(err error) string {
+	if errors.Is(err, agent.ErrProcessCleanupUnconfirmed) {
+		return codexCleanupMessage
+	}
 	if errors.Is(err, db.ErrQueueBatchInvalid) {
 		return "連續可一起送的訊息超過 100 筆或 16 MiB，已暫停且未送出"
 	}
@@ -72,27 +85,35 @@ type sessionDispatcher struct {
 	broadcastQueue           func()
 	broadcast                func(serverMsg)
 	// quotaGuard 非 nil 時，伺服器自動啟動佇列下一則前先呼叫；回傳非空字串＝額度不足的原因，需暫停佇列。
-	quotaGuard func() string
-	runNowWait time.Duration
+	quotaGuard     func() string
+	runNowWait     time.Duration
+	ownerQuestions bool
 }
 
 func (d *sessionDispatcher) busy(s *db.Session) bool {
-	return queueBatchBlocked(s, d.sessionID) || runNowPending(d.sessionID) != nil || taskIsActive(d.sessionID) || shellTaskActive(d.sessionID) || strings.TrimSpace(s.PendingDenials) != ""
+	return codexCleanupBlocked(s) || modeExitPending(d.sessionID) || queueBatchBlocked(s, d.sessionID) || runNowPending(d.sessionID) != nil || taskIsActive(d.sessionID) || shellTaskActive(d.sessionID) || strings.TrimSpace(s.PendingDenials) != ""
 }
 
 func (d *sessionDispatcher) runNowItem(id int64) (*db.QueuedMessage, error) {
+	if modeExitPending(d.sessionID) {
+		return nil, errCodexModeBusy
+	}
 	s, err := d.database.GetSession(d.sessionID)
 	if err != nil {
 		return nil, err
 	}
+	if codexCleanupBlocked(s) {
+		return nil, agent.ErrProcessCleanupUnconfirmed
+	}
 	if !supportsRunNow(s.AgentType) {
 		return nil, fmt.Errorf("此 agent 不支援立刻執行")
 	}
-	if isCodexQuestionsMode(s) {
+	questions := isCodexQuestionsMode(s)
+	if questions && !d.ownerQuestions {
 		return nil, errCodexQuestionsUnsupported
 	}
 	_, permission := permPending(d.sessionID)
-	if permission || questionPending(d.sessionID) != nil || strings.TrimSpace(s.PendingDenials) != "" {
+	if permission || (!questions && questionPending(d.sessionID) != nil) || strings.TrimSpace(s.PendingDenials) != "" {
 		return nil, fmt.Errorf("請先處理待確認的授權或問題")
 	}
 	if shellTaskActive(d.sessionID) || peekShellPending(d.sessionID) != nil || strings.TrimSpace(s.ShellPending) != "" {
@@ -104,6 +125,9 @@ func (d *sessionDispatcher) runNowItem(id int64) (*db.QueuedMessage, error) {
 	}
 	for _, q := range items {
 		if q.ID == id {
+			if questions && !ownerPlanQueueItem(q) {
+				return nil, errCodexQuestionsUnsupported
+			}
 			if q.BatchID != "" {
 				return nil, db.ErrQueueBatchConflict
 			}
@@ -128,7 +152,7 @@ func (d *sessionDispatcher) RunNow(id int64) {
 	defer dl.Unlock()
 	q, err := d.runNowItem(id)
 	if err != nil {
-		d.reply(serverMsg{Type: "error", Code: codexDispatchErrorCode(err), Content: err.Error()})
+		d.reply(serverMsg{Type: "error", Code: codexDispatchErrorCode(err), Content: idleDeliveryError(err)})
 		return
 	}
 	done := runNowPending(d.sessionID)
@@ -161,7 +185,7 @@ func (d *sessionDispatcher) RunNow(id int64) {
 		}
 	}
 	if _, err := d.runNowItem(id); err != nil {
-		d.reply(serverMsg{Type: "error", Code: codexDispatchErrorCode(err), Content: err.Error()})
+		d.reply(serverMsg{Type: "error", Code: codexDispatchErrorCode(err), Content: idleDeliveryError(err)})
 		return
 	}
 	if taskIsActive(d.sessionID) {
@@ -169,7 +193,7 @@ func (d *sessionDispatcher) RunNow(id int64) {
 		return
 	}
 	if err := d.start(clientMsg{Data: q.Content, AttachmentIDs: q.AttachmentIDs, interrupted: done != nil}, q); err != nil {
-		d.reply(serverMsg{Type: "error", Code: codexDispatchErrorCode(err), Content: err.Error()})
+		d.reply(serverMsg{Type: "error", Code: codexDispatchErrorCode(err), Content: idleDeliveryError(err)})
 	}
 	d.broadcastQueue()
 }
@@ -189,6 +213,14 @@ func (d *sessionDispatcher) drainLocked(guarded bool) {
 	if len(items) == 0 {
 		return
 	}
+	session, sessionErr := d.database.GetSession(d.sessionID)
+	if sessionErr != nil || codexCleanupBlocked(session) {
+		return
+	}
+	if isCodexQuestionsMode(session) && (!d.ownerQuestions || !ownerPlanQueueItem(items[0])) {
+		d.reply(serverMsg{Type: "error", Code: "unsupported", Content: errCodexQuestionsUnsupported.Error()})
+		return
+	}
 	if guarded && d.quotaGuard != nil {
 		if reason := d.quotaGuard(); reason != "" {
 			_ = d.database.SetQueuePaused(d.sessionID, true)
@@ -197,9 +229,8 @@ func (d *sessionDispatcher) drainLocked(guarded bool) {
 			return
 		}
 	}
-	session, sessionErr := d.database.GetSession(d.sessionID)
 	var q db.QueuedMessage
-	if sessionErr == nil && queueBatchSupported(session) {
+	if queueBatchSupported(session) {
 		q, err = d.database.ApplyIdleDelivery(context.Background(), d.sessionID)
 		if err != nil {
 			_ = d.database.SetQueuePaused(d.sessionID, true)
@@ -215,7 +246,7 @@ func (d *sessionDispatcher) drainLocked(guarded bool) {
 	}
 	if err := d.start(clientMsg{Data: q.Content, AttachmentIDs: q.AttachmentIDs}, &q); err != nil {
 		_ = d.database.SetQueuePaused(d.sessionID, true)
-		d.broadcast(serverMsg{Type: "error", Code: codexDispatchErrorCode(err), Content: err.Error()})
+		d.broadcast(serverMsg{Type: "error", Code: codexDispatchErrorCode(err), Content: idleDeliveryError(err)})
 	}
 	d.broadcastQueue()
 }
@@ -226,7 +257,7 @@ func (d *sessionDispatcher) Dispatch(input clientMsg) {
 		if input.RequestID != "" {
 			kind = "input_rejected"
 		}
-		d.reply(serverMsg{Type: kind, RequestID: input.RequestID, Code: codexDispatchErrorCode(err), Content: err.Error()})
+		d.reply(serverMsg{Type: kind, RequestID: input.RequestID, Code: codexDispatchErrorCode(err), Content: idleDeliveryError(err)})
 	}
 	uncertain := func(err error) {
 		if errors.Is(err, db.ErrInputConflict) {
@@ -253,6 +284,23 @@ func (d *sessionDispatcher) Dispatch(input clientMsg) {
 	dl := dispatchLock(d.sessionID)
 	dl.Lock()
 	defer dl.Unlock()
+	if modeExitPending(d.sessionID) {
+		reject(errCodexModeBusy)
+		return
+	}
+	s, err := d.database.GetSession(d.sessionID)
+	if err != nil {
+		reject(err)
+		return
+	}
+	if codexCleanupBlocked(s) {
+		reject(agent.ErrProcessCleanupUnconfirmed)
+		return
+	}
+	if isCodexQuestionsMode(s) && (!d.ownerQuestions || input.SourceSessionID != "" || input.agentMessage != nil) {
+		reject(errCodexQuestionsUnsupported)
+		return
+	}
 	if input.RequestID != "" {
 		accepted, err := d.database.InputAccepted(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs)
 		if err != nil {
@@ -261,7 +309,7 @@ func (d *sessionDispatcher) Dispatch(input clientMsg) {
 		}
 		if accepted {
 			d.reply(serverMsg{Type: "input_accepted", RequestID: input.RequestID})
-			if s, err := d.database.GetSession(d.sessionID); err == nil && !d.busy(s) && strings.TrimSpace(s.ShellPending) == "" {
+			if !d.busy(s) && strings.TrimSpace(s.ShellPending) == "" {
 				d.drainLocked(false)
 			}
 			return
@@ -271,17 +319,8 @@ func (d *sessionDispatcher) Dispatch(input clientMsg) {
 		reject(err)
 		return
 	}
-	s, err := d.database.GetSession(d.sessionID)
-	if err != nil {
-		reject(err)
-		return
-	}
 	if strings.TrimSpace(s.ShellPending) != "" {
 		reject(fmt.Errorf("請先處理待確認的 Shell 指令"))
-		return
-	}
-	if isCodexQuestionsMode(s) {
-		reject(errCodexQuestionsUnsupported)
 		return
 	}
 	if input.RequestID != "" {
@@ -313,19 +352,27 @@ func (d *sessionDispatcher) Dispatch(input clientMsg) {
 // Drain 是伺服器自動啟動佇列的入口，會過額度守門。
 func (d *sessionDispatcher) Drain() { d.drain(true) }
 
-func (d *sessionDispatcher) drain(guarded bool) {
+func (d *sessionDispatcher) drain(guarded bool) error {
 	release, err := admitWork()
 	if err != nil {
-		return
+		return err
 	}
 	defer release()
 	dl := dispatchLock(d.sessionID)
 	dl.Lock()
 	defer dl.Unlock()
-	if s, err := d.database.GetSession(d.sessionID); err == nil && !d.busy(s) && strings.TrimSpace(s.ShellPending) == "" {
+	s, err := d.database.GetSession(d.sessionID)
+	if err != nil {
+		return err
+	}
+	if isCodexQuestionsMode(s) && !d.ownerQuestions {
+		return errCodexQuestionsUnsupported
+	}
+	if !d.busy(s) && strings.TrimSpace(s.ShellPending) == "" {
 		d.drainLocked(guarded)
 	}
 	d.broadcastQueue()
+	return nil
 }
 
 // Resume 是使用者按「繼續」。先清掉自動排程，再沿原本的手動恢復啟動一次，不過額度守門。
@@ -345,6 +392,25 @@ func (d *sessionDispatcher) resume(cancelSchedule bool) {
 		return
 	}
 	defer release()
+	dl := dispatchLock(d.sessionID)
+	dl.Lock()
+	defer dl.Unlock()
+	if modeExitPending(d.sessionID) {
+		d.reply(serverMsg{Type: "error", Code: "busy", Content: errCodexModeBusy.Error()})
+		return
+	}
+	s, err := d.database.GetSession(d.sessionID)
+	if err != nil {
+		return
+	}
+	if codexCleanupBlocked(s) {
+		d.reply(serverMsg{Type: "error", Code: codexCleanupCode, Content: codexCleanupMessage})
+		return
+	}
+	if isCodexQuestionsMode(s) && (!d.ownerQuestions || !cancelSchedule) {
+		d.reply(serverMsg{Type: "error", Code: "unsupported", Content: errCodexQuestionsUnsupported.Error()})
+		return
+	}
 	if cancelSchedule {
 		if err := d.database.CancelQuotaResume(d.sessionID); err != nil {
 			d.reply(serverMsg{Type: "error", Content: "無法取消自動繼續，請稍後再試"})
@@ -355,5 +421,8 @@ func (d *sessionDispatcher) resume(cancelSchedule bool) {
 		d.reply(serverMsg{Type: "error", Content: "無法恢復佇列，請稍後再試"})
 		return
 	}
-	d.drain(false) // 使用者明確按「繼續」，不再被額度守門擋回
+	if !d.busy(s) {
+		d.drainLocked(false)
+	} // 使用者明確按「繼續」，不再被額度守門擋回
+	d.broadcastQueue()
 }

@@ -20,12 +20,17 @@ import (
 
 // startShareServer 與 startTestServer 相同，但多一層模擬 authMiddleware 的 guest 分支：
 // URL 帶 ?share=<token> 時解析訪客並寫入 Locals（與 internal/server/guest.go 一致）。
-func startShareServer(t *testing.T) (*db.DB, func(sessionID, guestToken string) string) {
+func startShareServer(t *testing.T, fixtureSources ...string) (*db.DB, func(sessionID, guestToken string) string) {
 	t.Helper()
 	database, err := db.Open(t.TempDir() + "/ws.db")
 	if err != nil {
 		t.Fatal(err)
 	}
+	return database, serveShareTestDB(t, database, fixtureSources...)
+}
+
+func serveShareTestDB(t *testing.T, database *db.DB, fixtureSources ...string) func(sessionID, guestToken string) string {
+	t.Helper()
 	app := fiber.New(fiber.Config{DisableStartupMessage: true})
 	lifecycle := newWSTestLifecycle(database)
 	app.Get("/sessions/:id/ws", func(c *fiber.Ctx) error {
@@ -40,6 +45,11 @@ func startShareServer(t *testing.T) (*db.DB, func(sessionID, guestToken string) 
 			c.Locals("share_nickname", ga.Guest.Nickname)
 			c.Locals("share_expires_at", ga.Share.ExpiresAt)
 		}
+		for _, source := range fixtureSources {
+			if c.Query("fixture_source") == source {
+				c.Locals(source, true)
+			}
+		}
 		return c.Next()
 	}, fiberws.New(lifecycle.wrap(NewHandler(database, "", ShellOpts{}, nil, tg.NotifyConfig{}))))
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -50,7 +60,7 @@ func startShareServer(t *testing.T) (*db.DB, func(sessionID, guestToken string) 
 	go func() { defer close(served); _ = app.Listener(ln) }()
 	t.Cleanup(func() { lifecycle.close(t, app, served) })
 	port := ln.Addr().(*net.TCPAddr).Port
-	return database, func(id, tok string) string {
+	return func(id, tok string) string {
 		u := fmt.Sprintf("ws://127.0.0.1:%d/sessions/%s/ws", port, id)
 		if tok != "" {
 			u += "?share=" + tok

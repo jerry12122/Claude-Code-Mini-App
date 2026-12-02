@@ -26,6 +26,9 @@ var migrations = []migration{
 	{name: "session_categories", upTx: migrateSessionCategories},
 	{name: "manual_unread", upTx: migrateManualUnread},
 	{name: "codex_mode", upTx: migrateCodexMode},
+	{name: "codex_cleanup_pending", upTx: func(tx *sql.Tx) error {
+		return addSessionColumn(tx, "codex_cleanup_pending", "INTEGER NOT NULL DEFAULT 0")
+	}},
 }
 
 func migrateCodexMode(tx *sql.Tx) error {

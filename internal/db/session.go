@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ const (
 )
 
 var (
+	ErrCodexQuestionsSource = errors.New("Codex Plan 問答只接受擁有者直接送出的訊息")
 	ErrInvalidCodexMode     = errors.New("無效的 Codex 模式，只支援 exec 或 questions")
 	ErrCodexModeUnsupported = errors.New("只有 Codex 會話支援設定 codex_mode")
 )
@@ -54,6 +56,8 @@ type Session struct {
 	InputMode string `json:"input_mode"`
 	// CodexMode：Codex 會話執行模式（exec 或 questions）；其餘會話預設為 exec。
 	CodexMode string `json:"codex_mode"`
+	// Persist the requirement for exit proof before the app-server can start.
+	CodexCleanupPending bool `json:"-"`
 	// ShellPending 為待確認的 shell 指令 JSON（見 docs/shell-allowlist-schema.md）；空字串表示無。
 	ShellPending string `json:"shell_pending,omitempty"`
 	// ActiveModel 為此 session 最後已知的 model 顯示名稱。
@@ -160,7 +164,7 @@ func (db *DB) CreateSessionRecord(s Session) (*Session, error) {
 
 func (db *DB) GetSession(id string) (*Session, error) {
 	row := db.QueryRow(
-		`SELECT s.id, s.agent_type, s.agent_session_id, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
+		`SELECT s.id, s.agent_type, s.agent_session_id, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.codex_cleanup_pending, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
 		       s.global_instruction_text, s.global_instruction_mode, s.category_id, s.manual_unread, s.manual_unread_revision,
 		       COALESCE((SELECT json_group_array(m.id ORDER BY m.id) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram'), '[]'),
 		       (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram') AS unread_count
@@ -171,7 +175,7 @@ func (db *DB) GetSession(id string) (*Session, error) {
 
 func (db *DB) ListSessions() ([]*Session, error) {
 	rows, err := db.Query(
-		`SELECT s.id, s.agent_type, s.agent_session_id, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
+		`SELECT s.id, s.agent_type, s.agent_session_id, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.codex_cleanup_pending, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
 		       s.global_instruction_text, s.global_instruction_mode, s.category_id, s.manual_unread, s.manual_unread_revision,
 		       COALESCE((SELECT json_group_array(m.id ORDER BY m.id) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram'), '[]'),
 		       (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram') AS unread_count
@@ -417,6 +421,48 @@ func (db *DB) UpdateCodexMode(id, mode string) error {
 	return nil
 }
 
+func requireExecForAutomatedInput(tx *sql.Tx, sessionID string) error {
+	var questions bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sessions WHERE id=? AND agent_type='codex' AND codex_mode='questions')`, sessionID).Scan(&questions); err != nil {
+		return err
+	}
+	if questions {
+		return ErrCodexQuestionsSource
+	}
+	return nil
+}
+
+// SetCodexCleanupPending claims a Plan app-server lifecycle before launch and
+// releases it only after the runner confirms cleanup.
+func (db *DB) SetCodexCleanupPending(id string, pending bool) error {
+	res, err := db.Exec(`UPDATE sessions SET codex_cleanup_pending=?
+ WHERE id=? AND agent_type='codex' AND codex_mode='questions' AND codex_cleanup_pending=?`, pending, id, !pending)
+	return roomChange(res, err, errors.New("無法更新 Codex 程序收尾狀態"))
+}
+
+// ChangeIdleCodexMode 重驗資料庫內的執行緒及佇列，避免與工作室寫入競爭。
+func (db *DB) ChangeIdleCodexMode(ctx context.Context, previous *Session, mode string) error {
+	if !ValidCodexMode(mode) {
+		return ErrInvalidCodexMode
+	}
+	res, err := db.ExecContext(ctx, `UPDATE sessions SET codex_mode = ?
+ WHERE id=? AND agent_type='codex' AND codex_mode=? AND COALESCE(agent_session_id,'')=? AND codex_cleanup_pending=0
+ AND status='idle' AND COALESCE(shell_pending,'')='' AND COALESCE(pending_denials,'')=''
+ AND NOT EXISTS (SELECT 1 FROM queued_messages WHERE session_id=sessions.id)`,
+		mode, previous.ID, previous.CodexMode, previous.AgentSessionID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return errors.New("Codex 會話或佇列已變更")
+	}
+	return nil
+}
+
 type scanner interface {
 	Scan(...any) error
 }
@@ -429,7 +475,7 @@ func scanSession(s scanner) (*Session, error) {
 	var unreadIDs sql.NullString
 	err := s.Scan(
 		&sess.ID, &sess.AgentType, &sess.AgentSessionID, &sess.Name, &sess.Description,
-		&sess.WorkDir, &sess.PermissionMode, &allowedTools, &sess.PendingDenials, &sess.LastActive, &sess.Status, &extraJSON, &sess.InputMode, &sess.CodexMode, &sess.ShellPending,
+		&sess.WorkDir, &sess.PermissionMode, &allowedTools, &sess.PendingDenials, &sess.LastActive, &sess.Status, &extraJSON, &sess.InputMode, &sess.CodexMode, &sess.CodexCleanupPending, &sess.ShellPending,
 		&sess.ActiveModel, &sess.ActiveModelSource, &sess.ActiveModelAt, &sess.Model, &sess.Effort, &sess.LastReadAt, &sess.DisguiseAgent, &sess.LastErrorText, &sess.LastErrorAt, &sess.Pinned, &sess.SystemInstruction,
 		&sess.GlobalInstruction.Text, &sess.GlobalInstruction.Mode, &categoryID, &sess.ManualUnread, &sess.ManualUnreadRevision, &unreadIDs, &sess.UnreadCount,
 	)

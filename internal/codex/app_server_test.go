@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -1141,8 +1142,9 @@ func TestAppServerRevision3N2_GrandchildHoldingStdout(t *testing.T) {
 		if !ok {
 			t.Fatal("Run hung on cancel when grandchild held stdout")
 		}
-		if runErr != context.Canceled && runErr != context.DeadlineExceeded {
-			t.Fatalf("expected context cancel error, got %v", runErr)
+		if (!errors.Is(runErr, context.Canceled) && !errors.Is(runErr, context.DeadlineExceeded)) ||
+			errors.Is(runErr, agent.ErrProcessCleanupUnconfirmed) {
+			t.Fatalf("expected context cancel with confirmed process cleanup, got %v", runErr)
 		}
 		if countEventType(events, agent.EventDone) != 0 || countEventType(events, agent.EventError) != 0 {
 			t.Fatalf("cancel must emit 0 EventDone and 0 EventError, got %+v", events)

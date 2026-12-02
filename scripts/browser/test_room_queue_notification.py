@@ -247,19 +247,22 @@ def test_failure_handoff_stale_and_unmount_never_false_notify(page, login, made_
 
     # 4) 卸載時進行中請求遲到：不冒 toast、不噴 pageerror
     held_unmount = []
-    page.route(queue_url, lambda route: held_unmount.append(route) if not held_unmount else route.continue_())
+    # 扣住這段期間的輪詢及手動請求，避免輪詢在卸載前合法完成手動通知。
+    page.route(queue_url, lambda route: held_unmount.append(route))
     region.get_by_role("button", name="重新同步").click()
-    _wait_until(page, lambda: len(held_unmount) == 1)
-    # 切到其他 session 讓 RoomView 卸載
+    expect(region.get_by_text("正在重新同步佇列…")).to_be_visible()
+    _wait_until(page, lambda: bool(held_unmount))
+    # 切到其他 session 並確認 RoomView 已卸載，再送遲到回應。
     page.locator(".ra-session-card:not(.room-list-card)").first.click()
-    page.wait_for_timeout(200)
-    try:
-        held_unmount[0].fulfill(
-            status=200,
-            content_type="application/json",
-            body=f'{{"pm_id":"{new_pm}","queue":[],"has_more":false,"next_after_id":0,"batch_ready":false}}',
-        )
-    except Exception:
-        pass
+    expect(region).to_have_count(0)
+    for route in held_unmount:
+        try:
+            route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=f'{{"pm_id":"{new_pm}","queue":[],"has_more":false,"next_after_id":0,"batch_ready":false}}',
+            )
+        except Exception:
+            pass
     page.wait_for_timeout(400)
     assert toasts.count() == 0
