@@ -91,6 +91,10 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
   if (isGuestMode) return null;
 
   const notify = () => window.dispatchEvent(new Event(ROOMS_CHANGED_EVENT));
+  const sessionMap = useMemo(
+    () => new Map((Array.isArray(sessions) ? sessions : []).map((s) => [s.id, s])),
+    [sessions]
+  );
   const menuRoom = menu ? rooms.find((r) => r.id === menu.roomId) : null;
 
   const openEdit = async (room) => {
@@ -123,14 +127,25 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
       <ul className="ml-[18px] border-l border-ra-line-soft pl-2.5">
         {rooms.map((r) => {
           const active = r.id === activeRoomId;
+          const roomStatus = roomAggregateStatus(r, sessionMap);
+          const statusProxy = { status: roomStatus };
+          const statusClass = sessionStatusDotClass(statusProxy);
+          const statusLabel = sessionStatusLabel(statusProxy);
           return (
             <li key={r.id} className={'ra-session-card room-list-card group/card' + (active ? ' active' : '')}>
               <div className="flex min-w-0 items-center">
                 <button type="button" onClick={() => onOpenRoom(r.id)} aria-current={active ? 'true' : undefined}
-                  title={`${r.name}（${r.member_count} 位成員）`}
+                  title={`${r.name}（${r.member_count} 位成員${statusLabel ? ' · ' + statusLabel : ''}）`}
                   className="room-list-open flex min-w-0 flex-1 items-center gap-2 px-2.5 py-[7px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400 rounded-lg">
                   <span className="inline-flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-[6px] bg-ra-raised px-1 text-[11px] font-semibold tabular-nums text-ra-t3">{r.member_count}</span>
                   <span className="room-list-name min-w-0 flex-1 truncate text-[13.5px] font-medium leading-snug text-ra-t3">{r.name}</span>
+                  {statusClass ? (
+                    <span
+                      className={statusClass}
+                      title={statusLabel}
+                      aria-label={statusLabel}
+                    />
+                  ) : null}
                 </button>
                 <button type="button" data-context-surface aria-label={`更多操作：${r.name}`} aria-haspopup="menu"
                   className="room-list-menu shrink-0 min-w-[32px] rounded-lg text-ra-t4 hover:bg-ra-raised hover:text-ra-t1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400"

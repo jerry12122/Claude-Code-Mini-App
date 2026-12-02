@@ -113,13 +113,8 @@ function SessionTabBar({
     if (!el) return undefined;
     const onWheel = (e) => {
       const zone = e.target.closest?.('[data-tab-zone]');
-      if (!zone || e.ctrlKey || zone.scrollWidth <= zone.clientWidth) return;
-      // 觸控板已有橫向位移時維持原生行為
-      if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
-      // deltaMode: 0=pixel, 1=line, 2=page
-      const delta = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * zone.clientWidth : e.deltaY;
-      zone.scrollLeft += delta;
-      e.preventDefault();
+      if (!zone) return;
+      handleHorizontalWheelScroll(e, zone);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);

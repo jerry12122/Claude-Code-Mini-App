@@ -119,7 +119,16 @@
     .room-members-full, .room-members-compact { min-width: 0; max-width: 100%; }
     .room-members-compact { display: flex; }
     .room-members-compact .room-member-chip { flex: 1 1 0; min-width: 0; }
-    .room-members-full { display: none; }
+    .room-members-full {
+      display: none;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+    }
+    @supports not (scrollbar-width: none) {
+      .room-members-full::-webkit-scrollbar { display: none; width: 0; height: 0; }
+    }
+    .room-board-resizer { display: none; }
     .room-workspace[data-board-open="true"] .room-board { display: flex; flex: 1 1 auto; }
     .room-workspace[data-board-open="true"] .room-thread {
       visibility: hidden; position: absolute; inset: 0; pointer-events: none;
@@ -178,7 +187,7 @@
         grid-template-rows: minmax(0, 1fr);
       }
       .room-screen .room-workspace[data-board-open="true"] {
-        grid-template-columns: minmax(0, 1fr) clamp(17.5rem, 22cqi, 21.25rem);
+        grid-template-columns: minmax(0, 1fr) auto clamp(15rem, var(--room-board-width, clamp(17.5rem, 22cqi, 21.25rem)), max(15rem, calc(100% - 20rem)));
       }
       .room-screen .room-thread,
       .room-screen .room-board {
@@ -187,9 +196,11 @@
         max-height: 100%;
         overflow: auto;
       }
+      .room-workspace[data-board-open="true"] .room-board-resizer {
+        display: block;
+      }
       .room-workspace[data-board-open="true"] .room-board {
         display: flex;
-        border-inline-start: 1px solid oklch(var(--ra-line-soft));
       }
       .room-workspace[data-board-open="true"] .room-thread {
         visibility: visible; position: static; pointer-events: auto;
@@ -288,6 +299,9 @@
       --orange-100: 124 45 18; --orange-200: 154 52 18; --orange-300: 194 65 12; --orange-400: 234 88 12;
       --sky-100: 12 74 110; --sky-200: 7 89 133; --sky-300: 3 105 161; --sky-400: 2 132 199;
       --emerald-100: 6 78 59; --emerald-200: 6 95 70; --emerald-300: 4 120 87; --emerald-400: 5 150 105;
+    }
+    html, body.ra-body {
+      overscroll-behavior: none;
     }
     body.ra-body {
       background: var(--ra-bg0);
@@ -578,6 +592,7 @@
     .ra-mobile-session-details > summary { list-style: none; }
     .ra-mobile-session-details > summary::-webkit-details-marker { display: none; }
     .ra-mobile-session-details[open] .ra-mobile-header-chevron { transform: rotate(180deg); }
+    .ra-chat-header { overscroll-behavior: none; }
     .ra-chat-header-desktop {
       display: none;
       box-sizing: border-box;

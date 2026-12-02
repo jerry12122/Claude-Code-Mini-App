@@ -1060,7 +1060,7 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
       data-chat-pane={isSecondaryPane ? 'secondary' : 'primary'}
       data-chat-focused={isFocused}
       tabIndex={-1}
-      className={`flex flex-col ${fullHeight ? 'h-app' : 'h-full'}`}
+      className={`flex flex-col min-h-0 overflow-hidden ${fullHeight ? 'h-app' : 'h-full'}`}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}

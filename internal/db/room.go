@@ -63,10 +63,12 @@ type Room struct {
 }
 
 type RoomSummary struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	CreatedAt   string `json:"created_at"`
-	MemberCount int    `json:"member_count"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	CreatedAt   string   `json:"created_at"`
+	MemberCount int      `json:"member_count"`
+	Status      string   `json:"status"`
+	MemberIDs   []string `json:"member_ids,omitempty"`
 }
 
 // migrateRooms 建立工作室兩張表。role 用 CHECK 把關，即使上層漏驗證也寫不進非法角色。
@@ -424,24 +426,73 @@ func (db *DB) deleteRoom(id, expectedPM string, approval ...string) error {
 	return tx.Commit()
 }
 
-// ListRooms 新到舊。member_count 只算 session 仍存在的成員。
+func roomAggregateStatus(statuses []string) string {
+	rank := func(st string) int {
+		switch st {
+		case SessionStatusAwaitingConfirm:
+			return 4
+		case SessionStatusAwaitingInput:
+			return 3
+		case SessionStatusAwaitingShellConfirm:
+			return 2
+		case SessionStatusRunning:
+			return 1
+		default:
+			return 0
+		}
+	}
+	best := SessionStatusIdle
+	bestRank := 0
+	for _, st := range statuses {
+		if r := rank(st); r > bestRank {
+			bestRank = r
+			best = st
+		}
+	}
+	return best
+}
+
+// ListRooms 新到舊。member_count 只算 session 仍存在的成員，status 取成員中最高優先狀態。
 func (db *DB) ListRooms() ([]*RoomSummary, error) {
-	rows, err := db.Query(`SELECT r.id, r.name, r.created_at,
-		(SELECT COUNT(*) FROM room_members rm JOIN sessions s ON s.id = rm.session_id WHERE rm.room_id = r.id)
-		FROM rooms r ORDER BY r.created_at DESC, r.rowid DESC`)
+	rows, err := db.Query(`SELECT r.id, r.name, r.created_at, COALESCE(m.session_id, ''), COALESCE(m.status, '')
+		FROM rooms r
+		LEFT JOIN (
+			SELECT rm.room_id, rm.session_id, s.status, rm.position
+			FROM room_members rm
+			JOIN sessions s ON s.id = rm.session_id
+		) m ON m.room_id = r.id
+		ORDER BY r.created_at DESC, r.rowid DESC, m.position, m.session_id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []*RoomSummary
+	byID := make(map[string]*RoomSummary)
+	statuses := make(map[string][]string)
 	for rows.Next() {
-		var r RoomSummary
-		if err := rows.Scan(&r.ID, &r.Name, &r.CreatedAt, &r.MemberCount); err != nil {
+		var id, name, createdAt, sessionID, status string
+		if err := rows.Scan(&id, &name, &createdAt, &sessionID, &status); err != nil {
 			return nil, err
 		}
-		out = append(out, &r)
+		r, ok := byID[id]
+		if !ok {
+			r = &RoomSummary{ID: id, Name: name, CreatedAt: createdAt}
+			byID[id] = r
+			out = append(out, r)
+		}
+		if sessionID != "" {
+			r.MemberCount++
+			r.MemberIDs = append(r.MemberIDs, sessionID)
+			statuses[id] = append(statuses[id], status)
+		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, r := range out {
+		r.Status = roomAggregateStatus(statuses[r.ID])
+	}
+	return out, nil
 }
 
 // GetRoom 回工作室與成員清單。以 JOIN sessions 讀取，所以就算有殘留的孤兒成員列也不會出現。

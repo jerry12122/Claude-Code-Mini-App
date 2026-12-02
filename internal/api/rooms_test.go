@@ -259,6 +259,12 @@ func TestRoomsListUpdateDelete(t *testing.T) {
 	if code != 200 || len(list) != 1 || list[0]["id"] != id || list[0]["name"] != "舊名" || list[0]["member_count"] != float64(1) {
 		t.Fatalf("list: %d %s", code, body)
 	}
+	if list[0]["status"] != db.SessionStatusIdle {
+		t.Fatalf("status=%v, want %q", list[0]["status"], db.SessionStatusIdle)
+	}
+	if ids, ok := list[0]["member_ids"].([]any); !ok || len(ids) != 1 || ids[0] != a.ID {
+		t.Fatalf("member_ids=%v", list[0]["member_ids"])
+	}
 
 	// 改名 + 換成員與角色
 	code, body = e.do("PUT", "/rooms/"+id, map[string]any{"name": " 新名 ", "members": []member{

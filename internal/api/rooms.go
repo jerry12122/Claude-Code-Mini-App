@@ -228,7 +228,18 @@ func (h *RoomsHandler) List(c *fiber.Ctx) error {
 	}
 	out := make([]fiber.Map, 0, len(rooms))
 	for _, r := range rooms {
-		out = append(out, fiber.Map{"id": r.ID, "name": r.Name, "created_at": r.CreatedAt, "member_count": r.MemberCount})
+		ids := r.MemberIDs
+		if ids == nil {
+			ids = []string{}
+		}
+		out = append(out, fiber.Map{
+			"id":           r.ID,
+			"name":         r.Name,
+			"created_at":   r.CreatedAt,
+			"member_count": r.MemberCount,
+			"status":       r.Status,
+			"member_ids":   ids,
+		})
 	}
 	c.Set("Cache-Control", "no-store")
 	return c.JSON(out)

@@ -11,6 +11,36 @@ const ROOM_ROLE_LABEL = { pm: 'PM', worker: '執行者' };
 
 function roomsUrl() { return '/rooms'; }
 function roomUrl(id) { return `/rooms/${encodeURIComponent(id)}`; }
+
+/** 依工作室成員的即時會話狀態計算最高優先狀態（待授權／待回答／待確認 Shell 優先於執行中）。 */
+function roomAggregateStatus(room, sessionMap) {
+  const rank = (st) => {
+    const v = String(st || '').toLowerCase();
+    if (v === 'awaiting_confirm') return 4;
+    if (v === 'awaiting_input') return 3;
+    if (v === 'awaiting_shell_confirm') return 2;
+    if (v === 'running') return 1;
+    return 0;
+  };
+  const ids = room && Array.isArray(room.member_ids) ? room.member_ids : [];
+  if (ids.length && sessionMap && sessionMap.size > 0) {
+    let best = '';
+    let bestRank = 0;
+    let matched = false;
+    for (const id of ids) {
+      const s = sessionMap.get(id);
+      if (!s) continue;
+      matched = true;
+      const r = rank(s.status);
+      if (r > bestRank) {
+        bestRank = r;
+        best = s.status;
+      }
+    }
+    if (matched) return best;
+  }
+  return room && room.status ? String(room.status) : '';
+}
 /** before 是後端回的不透明游標，原樣編碼帶回。member 空白＝總覽；有值時後端先篩選再分頁。 */
 function roomTimelineUrl(id, before, limit, member) {
   return `${roomUrl(id)}/timeline?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}${member ? `&member=${encodeURIComponent(member)}` : ''}`;

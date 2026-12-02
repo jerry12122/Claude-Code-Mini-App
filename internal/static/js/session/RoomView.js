@@ -58,6 +58,28 @@ function RoomOverviewChip({ pressed, onSelect }) {
 
 // 跨過 1024 會整棵換掉工作室畫面。閱讀位置留在這裡，重建後才還原得回來。
 const roomScrollMemory = new Map();
+const ROOM_BOARD_WIDTH_STORAGE_KEY = 'cc_room_board_width_px';
+const ROOM_BOARD_WIDTH_MIN = 240;
+const ROOM_THREAD_WIDTH_MIN = 320;
+
+function readStoredRoomBoardWidthPx() {
+  try {
+    const raw = localStorage.getItem(ROOM_BOARD_WIDTH_STORAGE_KEY);
+    if (!raw) return null;
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function clampRoomBoardWidthPx(w, workspaceWidth) {
+  const hostWidth = Number.isFinite(workspaceWidth) && workspaceWidth > 0
+    ? workspaceWidth
+    : (typeof window !== 'undefined' ? window.innerWidth : 1200);
+  const max = Math.max(ROOM_BOARD_WIDTH_MIN, Math.min(Math.floor(hostWidth * 0.65), Math.floor(hostWidth - ROOM_THREAD_WIDTH_MIN)));
+  return Math.min(Math.max(Math.round(w), ROOM_BOARD_WIDTH_MIN), max);
+}
 
 function roomTimelineMeasurable(el) {
   if (!el || el.clientHeight < 1) return false;
@@ -74,6 +96,8 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
   const { state, error: tlError, notFound: tlGone, loadingOlder, loadOlder, refresh, admitLocal, patchLocal } = useRoomTimeline(roomId, target);
   const scrollRef = useRef(null);
   const contentRef = useRef(null);
+  const workspaceRef = useRef(null);
+  const membersFullRef = useRef(null);
   const remembered = roomScrollMemory.get(roomId);
   const stickRef = useRef(remembered ? remembered.stick : true);
   const savedTopRef = useRef(remembered ? remembered.top : null);
@@ -84,6 +108,9 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
   const [showJump, setShowJump] = useState(false);
   const [boardOpen, setBoardOpen] = useState(false);
   const [boardTab, setBoardTab] = useState('jobs');
+  const [boardWidthPx, setBoardWidthPx] = useState(readStoredRoomBoardWidthPx);
+  const lastBoardWidthRef = useRef(boardWidthPx);
+  lastBoardWidthRef.current = boardWidthPx;
   const [lightboxSrc, setLightboxSrc] = useState('');
   const role = target ? target.role : '';
   const gone = roomGone || tlGone;
@@ -354,6 +381,79 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
     }
   }, [roomId]);
 
+  const hasMembers = members.length > 0;
+  useEffect(() => {
+    const el = membersFullRef.current;
+    if (!el) return undefined;
+    const onWheel = (e) => handleHorizontalWheelScroll(e, el);
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [hasMembers]);
+
+  const handleBoardResizeStart = useCallback((e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const workspace = workspaceRef.current;
+    const board = workspace && workspace.querySelector('#room-work-board');
+    if (!workspace || !board) return;
+    e.preventDefault();
+    const getX = (ev) => (ev.touches && ev.touches.length ? ev.touches[0].clientX : ev.clientX);
+    const startX = getX(e);
+    const wsWidth = workspace.getBoundingClientRect().width;
+    const startW = board.getBoundingClientRect().width;
+
+    const onMove = (ev) => {
+      ev.preventDefault();
+      const next = clampRoomBoardWidthPx(startW + (startX - getX(ev)), wsWidth);
+      lastBoardWidthRef.current = next;
+      setBoardWidthPx(next);
+    };
+
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      document.removeEventListener('touchmove', onMove);
+      document.removeEventListener('touchend', onUp);
+      document.removeEventListener('touchcancel', onUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      if (lastBoardWidthRef.current != null) {
+        try { localStorage.setItem(ROOM_BOARD_WIDTH_STORAGE_KEY, String(lastBoardWidthRef.current)); } catch (_) {}
+      }
+    };
+
+    if (e.type === 'touchstart') {
+      document.addEventListener('touchmove', onMove, { passive: false });
+      document.addEventListener('touchend', onUp);
+      document.addEventListener('touchcancel', onUp);
+    } else {
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+    }
+  }, []);
+
+  const resetBoardWidth = useCallback(() => {
+    lastBoardWidthRef.current = null;
+    setBoardWidthPx(null);
+    try { localStorage.removeItem(ROOM_BOARD_WIDTH_STORAGE_KEY); } catch (_) {}
+  }, []);
+
+  const handleBoardResizeKeyDown = useCallback((e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const workspace = workspaceRef.current;
+    const board = workspace && workspace.querySelector('#room-work-board');
+    if (!workspace || !board) return;
+    e.preventDefault();
+    const wsWidth = workspace.getBoundingClientRect().width;
+    const current = board.getBoundingClientRect().width;
+    const step = e.key === 'ArrowLeft' ? 24 : -24;
+    const next = clampRoomBoardWidthPx(current + step, wsWidth);
+    lastBoardWidthRef.current = next;
+    setBoardWidthPx(next);
+    try { localStorage.setItem(ROOM_BOARD_WIDTH_STORAGE_KEY, String(next)); } catch (_) {}
+  }, []);
+
   const err = roomError || tlError;
   const pendingFocus = useRef(null);
   const focusPending = (sessionId) => {
@@ -425,7 +525,7 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
                 style={{ flex: '0 0 auto' }}
                 onClick={() => { setBoardTab('members'); setBoardOpen(true); }}>成員 {viewMembers.length}</button>
             </div>
-            <div className="room-members-full app-scroll mt-1 gap-1.5 overflow-x-auto px-0.5 pb-1 pt-0.5" role="group" aria-label="對話篩選">
+            <div ref={membersFullRef} className="room-members-full mt-1 gap-1.5 overflow-x-auto px-0.5 pb-1 pt-0.5" role="group" aria-label="對話篩選">
               <div className="flex shrink-0"><RoomOverviewChip pressed={!target} onSelect={() => selectFilter('')} /></div>
               <div role="list" aria-label="成員" className="flex shrink-0 gap-1.5">
                 {viewMembers.map((mb) => (
@@ -437,7 +537,8 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
         ) : null}
       </header>
 
-      <div className="room-workspace flex min-h-0 flex-1" data-board-open={boardOpen}>
+      <div ref={workspaceRef} className="room-workspace flex min-h-0 flex-1" data-board-open={boardOpen}
+        style={boardWidthPx != null ? { '--room-board-width': `${boardWidthPx}px` } : undefined}>
         <div className="room-thread min-w-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1">
             <div ref={scrollRef} onScroll={onScroll} role="log" aria-label={target ? `合併時間軸（篩選：${target.name}）` : '合併時間軸'} tabIndex={0}
@@ -502,6 +603,28 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
             </footer>
           )}
         </div>
+        {room && !gone ? (
+          <div
+            role="separator"
+            tabIndex={0}
+            aria-orientation="vertical"
+            aria-label="調整工作概況寬度"
+            aria-controls="room-work-board"
+            aria-valuenow={boardWidthPx != null ? Math.round(boardWidthPx) : undefined}
+            aria-valuemin={ROOM_BOARD_WIDTH_MIN}
+            title="拖曳調整工作概況寬度（雙擊重設）"
+            className="room-board-resizer group relative w-1.5 shrink-0 cursor-col-resize select-none touch-none bg-transparent hover:bg-[oklch(0.62_0.19_275_/15%)]"
+            onMouseDown={handleBoardResizeStart}
+            onTouchStart={handleBoardResizeStart}
+            onDoubleClick={resetBoardWidth}
+            onKeyDown={handleBoardResizeKeyDown}
+          >
+            <span
+              className="pointer-events-none absolute left-1/2 top-0 bottom-0 w-px -translate-x-1/2 bg-ra-line-soft group-hover:bg-violet-400/70"
+              aria-hidden="true"
+            />
+          </div>
+        ) : null}
         {room && !gone ? <RoomWorkBoard roomId={roomId} members={viewMembers} tab={boardTab} onTab={setBoardTab} onOpenSession={onOpenSession} /> : null}
       </div>
       {lightboxSrc ? <ChatImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc('')} /> : null}

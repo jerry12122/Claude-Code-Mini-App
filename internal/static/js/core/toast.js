@@ -113,3 +113,13 @@ function hapticTap() {
     if (navigator.vibrate) navigator.vibrate(15);
   } catch (_) { /* 無觸覺裝置，忽略 */ }
 }
+
+/** 將垂直滑鼠滾輪轉換為橫向捲動（觸控板原生橫移維持不變）。 */
+function handleHorizontalWheelScroll(e, el) {
+  if (!el || e.ctrlKey || el.scrollWidth <= el.clientWidth) return false;
+  if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return false;
+  const delta = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * el.clientWidth : e.deltaY;
+  el.scrollLeft += delta;
+  e.preventDefault();
+  return true;
+}

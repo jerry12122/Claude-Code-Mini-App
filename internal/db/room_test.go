@@ -178,6 +178,51 @@ func TestRoomListCountsMembers(t *testing.T) {
 	}
 }
 
+func TestRoomListAggregatesMemberStatusAndIDs(t *testing.T) {
+	database := roomTestDB(t)
+	a := roomSession(t, database, "A", "claude")
+	b := roomSession(t, database, "B", "claude")
+	c := roomSession(t, database, "C", "claude")
+	if err := database.UpdateSessionStatus(a.ID, SessionStatusRunning); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.UpdateSessionStatus(b.ID, SessionStatusAwaitingConfirm); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.UpdateSessionStatus(c.ID, SessionStatusRunning); err != nil {
+		t.Fatal(err)
+	}
+	r1, err := database.CreateRoom("running-only", []RoomMember{{SessionID: a.ID, Role: RoomRolePM}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2, err := database.CreateRoom("mixed", []RoomMember{{SessionID: c.ID, Role: RoomRolePM}, {SessionID: b.ID, Role: RoomRoleWorker}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r3, err := database.CreateRoom("empty", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := database.ListRooms()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]*RoomSummary{}
+	for _, r := range list {
+		byID[r.ID] = r
+	}
+	if byID[r1.ID].Status != SessionStatusRunning || len(byID[r1.ID].MemberIDs) != 1 || byID[r1.ID].MemberIDs[0] != a.ID {
+		t.Errorf("running-only=%+v", byID[r1.ID])
+	}
+	if byID[r2.ID].Status != SessionStatusAwaitingConfirm || len(byID[r2.ID].MemberIDs) != 2 {
+		t.Errorf("mixed=%+v", byID[r2.ID])
+	}
+	if byID[r3.ID].Status != SessionStatusIdle || len(byID[r3.ID].MemberIDs) != 0 {
+		t.Errorf("empty=%+v", byID[r3.ID])
+	}
+}
+
 func TestRoomDeleteKeepsSessionsAndMessages(t *testing.T) {
 	database := roomTestDB(t)
 	a := roomSession(t, database, "A", "claude")
