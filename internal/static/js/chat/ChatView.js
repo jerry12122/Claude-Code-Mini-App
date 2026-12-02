@@ -98,7 +98,7 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
     sessionModel,
     liveActivity,
     runStartedAt,
-    queue, queuePaused, queueRunNowId, quotaResume, lingering,
+    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering,
     send,
     submitInput,
     editQueuedMessage, changeQueueBatch, queueBatching, queueOperationPending,
@@ -1360,6 +1360,7 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
               sessionId={session.id}
               items={queue}
               paused={queuePaused}
+              delivery={(!isGuest && inputMode !== 'shell' && agentType !== 'telegram' && !agentReadOnly) ? queueDelivery : 'each'}
               canResume={queueCanResume({ count: queue.length, paused: queuePaused, state })}
               canRunNow={queueCanRunNow({ canAct, shareOver, inputMode, agentType, state, lingering })}
               pendingId={queueRunNowId}
@@ -1709,7 +1710,7 @@ function QueuedMessageEditor({ edit, isDequeued, api }) {
 }
 
 /** 排隊中的訊息：每則可原地編輯或移除；暫停（前一輪失敗／中斷／拒絕授權）時需手動繼續。 */
-function QueuedMessages({ items, paused, canResume, canRunNow, pendingId, connected, onRunNow, onRemove, onResume, sessionId, edit, editApi, isGuest, onBatch, onCancelBatch, batching }) {
+function QueuedMessages({ items, paused, delivery = 'each', canResume, canRunNow, pendingId, connected, onRunNow, onRemove, onResume, sessionId, edit, editApi, isGuest, onBatch, onCancelBatch, batching }) {
   const queueItems = Array.isArray(items) ? items : [];
   const isEditing = !!edit;
   const boundary = queueItems.findIndex(q => q.author || q.source_session_id || q.batch_id);
@@ -1722,7 +1723,7 @@ function QueuedMessages({ items, paused, canResume, canRunNow, pendingId, connec
   return (
     <div className="mb-2 rounded-lg border border-ra-line bg-ra-card px-2 py-1.5 text-xs" aria-label="排隊中的訊息">
       <div className="flex items-center justify-between mb-1 text-ra-t4">
-        <span>{queueStatusLabel(queueItems.length, paused)}</span>
+        <span>{queueStatusLabel(queueItems, paused, delivery)}</span>
         <div className="flex items-center gap-1.5">
           {!isGuest && batchItems.length >= 2 && !queueItems.some(q => q.batch_id) && (
             <button type="button" onClick={() => onBatch?.(batchItems)}

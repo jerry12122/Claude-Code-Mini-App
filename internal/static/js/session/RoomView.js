@@ -472,6 +472,7 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
           </div>
           {room && !gone ? <RoomApprovalCard approval={approvalState.approval} busy={approvalState.busy} error={approvalState.error} onAnswer={approvalState.answer} /> : null}
           {pm && !gone ? <RoomQueuePanel roomId={roomId} queue={queueRows} paused={pmSynced && pmSocket.queuePaused}
+            delivery={(pmSynced && pmSocket.inputMode !== 'shell' && pmAgentType !== 'telegram') ? pmSocket.queueDelivery : 'each'}
             canResume={pmCanResume} canRunNow={pmCanRunNow} canAct={pmCanAct} wsConnected={pmWsReady}
             pendingId={pmSynced ? pmSocket.queueRunNowId : null} wsBatching={pmSynced && pmSocket.queueBatching}
             error={queueState.error || batchError} busy={batchBusy} ready={queueState.ready} batchReady={queueState.batchReady}

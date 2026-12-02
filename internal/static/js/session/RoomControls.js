@@ -40,7 +40,7 @@ function roomLocalAttachment(item) {
   };
 }
 
-function RoomQueuePanel({ roomId, queue, paused, canResume, canRunNow, canAct = true, wsConnected, pendingId, wsBatching, error, busy, ready, batchReady, edit, editPresent, editApi, onBatch, onRunNow, onRemove, onResume, onRefresh, refreshing, locals }) {
+function RoomQueuePanel({ roomId, queue, paused, delivery = 'each', canResume, canRunNow, canAct = true, wsConnected, pendingId, wsBatching, error, busy, ready, batchReady, edit, editPresent, editApi, onBatch, onRunNow, onRemove, onResume, onRefresh, refreshing, locals }) {
   const roomUserAuthor = roomId ? 'room-user:' + roomId : '';
   const roomUserItems = roomUserAuthor ? queue.filter(q => q.author === roomUserAuthor && !q.source_session_id) : queue;
   const roomBatch = roomUserItems.find(q => q.batch_id)?.batch_id;
@@ -54,7 +54,7 @@ function RoomQueuePanel({ roomId, queue, paused, canResume, canRunNow, canAct = 
   if (!queue.length && !edit && !error && !locals.length && !refreshing) return null;
   return <section role="region" aria-label="排隊中的訊息" className="room-queue-panel shrink-0 border-t border-ra-line-soft bg-ra-card px-3 text-xs" style={{ maxHeight: '40vh', overflowY: 'auto' }}>
     <div className="flex flex-wrap items-center justify-between gap-2 text-ra-t3">
-      <span>{queueStatusLabel(queue.length, paused)}</span>
+      <span>{queueStatusLabel(queue, paused, delivery)}</span>
       <div className="flex items-center gap-1.5">
         <button type="button" onClick={onRefresh} disabled={anyBusy || refreshing} aria-busy={refreshing ? 'true' : undefined} className="room-queue-btn px-2">{refreshing ? '重新同步中' : '重新同步'}</button>
         {roomBatch ? <button type="button" disabled={anyBusy || isEditing || !ready} onClick={() => onBatch(roomBatch)} className="room-queue-btn px-2">取消批次</button> : !anyBatch && roomUserItems.length >= 2 && batchReady === true ?

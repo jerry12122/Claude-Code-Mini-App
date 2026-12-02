@@ -76,6 +76,8 @@ func (h *wsConn) send(msg serverMsg) bool {
 		}
 		if msg.Type == "sync" || msg.Type == "queue_update" {
 			msg.Queue = filterGuestQueue(msg.Queue, h.readOnly)
+			// 擁有者的全域設定不屬於單一分享會話，一律不送給訪客。
+			msg.QueueDelivery = ""
 		}
 	}
 	return h.writer.Send(msg)

@@ -70,6 +70,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   };
   useEffect(() => () => { clearQueueRunNow(); }, []);
   const [queuePaused, setQueuePaused] = useState(false);
+  const [queueDelivery, setQueueDelivery] = useState('each');
   const [quotaResume, setQuotaResume] = useState(() => emptyQuotaResume());
   /** status 已 IDLE 但後端任務程序仍活著（等喚醒中）：後端視為忙碌，需顯示中斷鈕 */
   const [lingering, setLingering] = useState(false);
@@ -127,6 +128,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
       queueEditRequestsRef.current.delete(id);
     }
     setQueuePaused(false);
+    setQueueDelivery('each');
     setQuotaResume(emptyQuotaResume());
     setLingering(false);
     setShellPendingCmd(null);
@@ -478,6 +480,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           if (msg.model) setSessionModel(msg.model);
           setQueue(msg.queue || []);
           setQueuePaused(!!msg.queue_paused);
+          setQueueDelivery(msg.queue_delivery === 'batch' ? 'batch' : 'each');
           setQuotaResume((prev) => reduceQuotaResume(prev, msg));
           setLingering(!!msg.lingering);
           return;
@@ -495,6 +498,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           if (pending?.ws === ws && !(msg.queue || []).some(q => q.id === pending.id)) clearQueueRunNow(pending);
           setQueue(msg.queue || []);
           setQueuePaused(!!msg.queue_paused);
+          setQueueDelivery(msg.queue_delivery === 'batch' ? 'batch' : 'each');
           setQuotaResume((prev) => reduceQuotaResume(prev, msg));
           return;
         }
@@ -1101,7 +1105,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     sessionModel,
     liveActivity,
     runStartedAt,
-    queue, queuePaused, queueRunNowId, quotaResume, lingering,
+    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering,
     send,
     submitInput,
     editQueuedMessage, changeQueueBatch, queueBatching, queueOperationPending,

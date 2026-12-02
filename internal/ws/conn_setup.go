@@ -54,7 +54,7 @@ func (h *wsConn) sendInitialSync(entry *connEntry) bool {
 	}
 	syncMsg.MaxMessageBytes, _ = h.c.Locals("max_message_bytes").(int)
 	syncMsg.Model = sessionModelPayload(h.sess)
-	syncMsg.Queue, syncMsg.QueuePaused = loadQueueState(h.database, h.sessionID)
+	syncMsg.Queue, syncMsg.QueuePaused, syncMsg.QueueDelivery = loadQueueState(h.database, h.sessionID)
 	if state, at, _, err := h.database.GetQuotaResume(h.sessionID); err != nil {
 		slog.Info(fmt.Sprintf("[ws] quota resume sync: %v", err))
 	} else {

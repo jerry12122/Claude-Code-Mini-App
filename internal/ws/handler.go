@@ -147,8 +147,9 @@ type serverMsg struct {
 	ShellPending *shellPendingInfo  `json:"shell_pending,omitempty"`
 	Quota        *quota.Payload     `json:"quota,omitempty"`
 	Model        *model.Payload     `json:"model,omitempty"`
-	Queue        []db.QueuedMessage `json:"queue,omitempty"`
-	QueuePaused  bool               `json:"queue_paused,omitempty"`
+	Queue         []db.QueuedMessage `json:"queue,omitempty"`
+	QueuePaused   bool               `json:"queue_paused,omitempty"`
+	QueueDelivery string             `json:"queue_delivery,omitempty"`
 	// sync 與 queue_update 才帶這兩欄。指標讓 none 也能送出空的時間，清掉畫面舊狀態。
 	QuotaResumeState *string            `json:"quota_resume_state,omitempty"`
 	QuotaResumeAt    *string            `json:"quota_resume_at,omitempty"`
