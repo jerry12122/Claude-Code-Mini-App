@@ -99,6 +99,7 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
   const operationScopeRef = useRef(operationScope); operationScopeRef.current = operationScope;
   useEffect(() => () => { saveSeq.current += 1; }, [operationScope]);
   const onManualSynced = useCallback(() => { showToast('已重新同步'); }, []);
+  const approvalState = useRoomApproval(roomId);
   const queueState = useRoomQueue(roomId, room?.pm_id || '', { onManualSynced });
   const queueBusy = useRef(false);
   const [batchBusy, setBatchBusy] = useState(false);
@@ -420,6 +421,7 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
               </button>
             ) : null}
           </div>
+          {room && !gone ? <RoomApprovalCard approval={approvalState.approval} busy={approvalState.busy} error={approvalState.error} onAnswer={approvalState.answer} /> : null}
           {pm && !gone ? <RoomQueuePanel queue={queueRows} error={queueState.error || batchError} busy={batchBusy} ready={queueState.ready} batchReady={queueState.batchReady}
             edit={edit} editPresent={editPresent} editApi={editApi} onBatch={changeBatch} onRefresh={() => refreshQueue(true)}
             refreshing={queueState.refreshing}

@@ -169,9 +169,9 @@ send_message 在對方忙碌時會排成下一輪，**不是保證即時修改�
 | 回報是相同 job 的同一交付 | 不再驗收或回覆「收到」 |
 | 缺確認、取消或確認逾時 | 保留資料，向使用者說明未執行 |
 
-清理先說明具體目標、動作、影響及備份，取得該清單確認。PM 專用 reset_session/room_delete 還需 expected_version，server 會向 PM 會話的使用者面板詢問，批准綁定當次範圍與狀態、五分鐘單次有效。模型不可代答；服務需要能連到該確認面板。
+清理先說明具體目標、動作、影響及備份，取得該清單確認。PM 專用 reset_session/room_delete 還需 expected_version，server 會在**工作室畫面**放一張確認卡等使用者按「批准」或「取消」，批准綁定當次範圍與目標自身狀態、五分鐘單次有效。模型不可代答，工具呼叫會等到使用者回答。
 
-全域 delete_session 另外需要 session_id、room_id、pm_session_id、expected_version，仍走使用者確認。它不是繞過本室／共用／busy 檢查的替代入口。沒有該工具就請使用者用現有介面處理，不自行造一個 room_delete 別名。
+全域 delete_session 另外需要 session_id、room_id、pm_session_id、expected_version，仍走工作室確認卡。要刪多位時用 delete_sessions（session_ids 1–50 位、不含 PM），整批只要使用者批准一次，任何一位忙碌或狀態已變就整批不刪。它不是繞過本室／共用／busy 檢查的替代入口。沒有該工具就請使用者用現有介面處理，不自行造一個 room_delete 別名。
 
 reset 清的是 MiniApp 續接與資料，不代表清掉 provider 本機歷史或額度；刪工作室會刪本室關係、memo、jobs與室內佇列，並不刪所有成員會話。個別操作後果以工具顯示的確認清單為準。
 

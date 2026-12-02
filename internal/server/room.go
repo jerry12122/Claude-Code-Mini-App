@@ -62,7 +62,45 @@ func (r roomRuntime) registerRoutes(app *fiber.App, auth fiber.Handler, quotaSvc
 	app.Patch("/rooms/:id/messages/:queue_id", auth, h.EditQueuedMessage)
 	app.Post("/rooms/:id/messages/batch", auth, h.QueueBatch)
 	app.Delete("/rooms/:id/messages/batch/:batch_id", auth, h.QueueBatch)
+	app.Get("/rooms/:id/approval", auth, r.approvalPending)
+	app.Post("/rooms/:id/approval", auth, r.approvalAnswer)
 	app.Post("/mcp/room", r.mcpAuth, adaptor.HTTPHandler(mymcp.NewRoomHTTPHandler(r.db, quotaSvc, r.resetMemberSession)))
+}
+
+// 批准卡只給使用者看、只給使用者答；agent 憑證（MCP／worker）一律 403，訪客靠路由白名單預設拒絕。
+func approvalAgentDenied(c *fiber.Ctx) bool {
+	agent, _ := c.Locals("mcp_agent").(bool)
+	if agent {
+		_ = c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "agent 不可查看或回答批准；請由使用者在工作室回答"})
+	}
+	return agent
+}
+
+// GET /rooms/:id/approval：這間工作室目前等使用者回答的批准卡，沒有就 {"approval": null}。
+func (r roomRuntime) approvalPending(c *fiber.Ctx) error {
+	if approvalAgentDenied(c) {
+		return nil
+	}
+	c.Set("Cache-Control", "no-store")
+	return c.JSON(fiber.Map{"approval": ws.PendingOperationApproval(c.Params("id"))})
+}
+
+// POST /rooms/:id/approval {"id","decision":"approve"|"cancel"}：id 對不上、已回答或已逾時回 409。
+func (r roomRuntime) approvalAnswer(c *fiber.Ctx) error {
+	if approvalAgentDenied(c) {
+		return nil
+	}
+	var in struct {
+		ID       string `json:"id"`
+		Decision string `json:"decision"`
+	}
+	if err := c.BodyParser(&in); err != nil || in.ID == "" || (in.Decision != "approve" && in.Decision != "cancel") {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "需要 id 與 decision（approve 或 cancel）"})
+	}
+	if err := ws.AnswerOperationApproval(c.Params("id"), in.ID, in.Decision == "approve"); err != nil {
+		return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.SendStatus(fiber.StatusNoContent)
 }
 
 func (r roomRuntime) listen(ctx context.Context, app *fiber.App, ln net.Listener) error {

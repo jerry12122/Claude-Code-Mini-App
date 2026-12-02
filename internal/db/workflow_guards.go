@@ -131,7 +131,7 @@ var ErrOperationStale = errors.New("批准已失效（相關狀態已變動、�
 
 // operationState 綁定 exact action/room/PM/target 與清理範圍的世代，狀態改回原值也不能復用。
 func operationState(tx *sql.Tx, action, roomID, pmID, target string) (string, error) {
-	if action != "room_delete" && action != "reset_session" && action != "delete_session" {
+	if action != "room_delete" && action != "reset_session" && action != "delete_session" && action != "delete_sessions" {
 		return "", ErrOperationApproval
 	}
 	if err := checkOperationScope(tx, action, roomID, pmID, target); err != nil {
@@ -144,6 +144,16 @@ func operationState(tx *sql.Tx, action, roomID, pmID, target string) (string, er
 		// 只綁目標自己的世代：其他成員／PM 的一般活動不該讓使用者剛給的批准失效。
 		// PM 身分與目標歸屬已由 checkOperationScope 重驗；忙碌／佇列／派工由 idleCleanupTarget 與 dispatchLock 重驗。
 		query, args = `SELECT scope,revision FROM workflow_revisions WHERE scope='session:' || ? ORDER BY scope`, []any{target}
+	}
+	if action == "delete_sessions" {
+		// 批次：每位目標各自的世代，仍不含其他成員。
+		ids := strings.Split(target, ",")
+		marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+		args = make([]any, len(ids))
+		for i, id := range ids {
+			args[i] = "session:" + id
+		}
+		query = `SELECT scope,revision FROM workflow_revisions WHERE scope IN (` + marks + `) ORDER BY scope`
 	}
 	rows, err := tx.Query(query, args...)
 	if err != nil {
@@ -181,12 +191,21 @@ func checkOperationScope(tx *sql.Tx, action, roomID, pmID, target string) error 
 		}
 		return nil
 	}
-	var count, belongs int
-	if err := tx.QueryRow("SELECT COUNT(*),COALESCE(SUM(room_id=?),0) FROM room_members WHERE session_id=?", roomID, target).Scan(&count, &belongs); err != nil {
-		return err
+	targets := []string{target}
+	if action == "delete_sessions" {
+		targets = strings.Split(target, ",")
 	}
-	if !(action == "delete_session" && count == 0) && (count != 1 || belongs != 1) {
-		return errors.New("目標必須只屬於這個工作室；共用或其他工作室未清理")
+	for _, id := range targets {
+		if action == "delete_sessions" && id == pmID {
+			return errors.New("批次名單不可包含 PM")
+		}
+		var count, belongs int
+		if err := tx.QueryRow("SELECT COUNT(*),COALESCE(SUM(room_id=?),0) FROM room_members WHERE session_id=?", roomID, id).Scan(&count, &belongs); err != nil {
+			return err
+		}
+		if !(action == "delete_session" && count == 0) && (count != 1 || belongs != 1) {
+			return errors.New("目標必須只屬於這個工作室；共用或其他工作室未清理")
+		}
 	}
 	return nil
 }
