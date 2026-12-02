@@ -60,6 +60,7 @@ function bind(context, react) {
   context.useState = react.useState.bind(react);
   context.useRef = react.useRef.bind(react);
   context.useEffect = react.useEffect.bind(react);
+  context.useLayoutEffect = react.useEffect.bind(react);
   context.useCallback = react.useCallback.bind(react);
   context.useMemo = react.useMemo.bind(react);
 }
@@ -87,6 +88,7 @@ const context = {
   Intl, Date, Object, Array, Map, Set, JSON, Math, Number, Promise, String,
   console,
   isTelegram: false,
+  isGuestMode: false,
   socketMessageLimit: 16 * 1024 * 1024,
   AbortController: class { abort() {} },
   setTimeout() { return 0; },

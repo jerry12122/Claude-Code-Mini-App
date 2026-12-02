@@ -120,34 +120,34 @@ type clientMsg struct {
 }
 
 type serverMsg struct {
-	BatchID      string             `json:"batch_id,omitempty"`
-	Question     *pendingQuestion   `json:"question,omitempty"`
-	RequestID    string             `json:"request_id,omitempty"`
-	Code         string             `json:"code,omitempty"` // 機器可讀的拒絕原因，例如 update_in_progress
-	CreatedAt    string             `json:"created_at,omitempty"`
-	RunStartedAt int64              `json:"run_started_at,omitempty"` // status/sync：任務開始時間，Unix 毫秒。
-	ServerTime   int64              `json:"server_time,omitempty"`    // 同份快照的伺服器時間，供前端校正時鐘差。
-	Attachments  []db.Attachment    `json:"attachments,omitempty"`
-	Type         string             `json:"type"`
-	Role         string             `json:"role,omitempty"`
-	Value        string             `json:"value,omitempty"`
-	Content      string             `json:"content,omitempty"`
-	ID           int64              `json:"id,omitempty"`
-	Tools        interface{}        `json:"tools,omitempty"`
-	RetryTools   bool               `json:"retry_tools,omitempty"` // 舊 Claude 重跑：本輪放行整個工具，而非單次操作
-	Messages     json.RawMessage    `json:"messages,omitempty"`
-	InputMode    string             `json:"input_mode,omitempty"`
-	CodexMode    string             `json:"codex_mode,omitempty"`
-	ShellType    string             `json:"shell_type,omitempty"`
-	WorkDir      string             `json:"work_dir,omitempty"`
-	Command      string             `json:"command,omitempty"`
-	Line         string             `json:"line,omitempty"`
-	WorkDirKey   string             `json:"work_dir_key,omitempty"`
-	Stream       string             `json:"stream,omitempty"`
-	ExitCode     int                `json:"exit_code,omitempty"`
-	ShellPending *shellPendingInfo  `json:"shell_pending,omitempty"`
-	Quota        *quota.Payload     `json:"quota,omitempty"`
-	Model        *model.Payload     `json:"model,omitempty"`
+	BatchID       string             `json:"batch_id,omitempty"`
+	Question      *pendingQuestion   `json:"question,omitempty"`
+	RequestID     string             `json:"request_id,omitempty"`
+	Code          string             `json:"code,omitempty"` // 機器可讀的拒絕原因，例如 update_in_progress
+	CreatedAt     string             `json:"created_at,omitempty"`
+	RunStartedAt  int64              `json:"run_started_at,omitempty"` // status/sync：任務開始時間，Unix 毫秒。
+	ServerTime    int64              `json:"server_time,omitempty"`    // 同份快照的伺服器時間，供前端校正時鐘差。
+	Attachments   []db.Attachment    `json:"attachments,omitempty"`
+	Type          string             `json:"type"`
+	Role          string             `json:"role,omitempty"`
+	Value         string             `json:"value,omitempty"`
+	Content       string             `json:"content,omitempty"`
+	ID            int64              `json:"id,omitempty"`
+	Tools         interface{}        `json:"tools,omitempty"`
+	RetryTools    bool               `json:"retry_tools,omitempty"` // 舊 Claude 重跑：本輪放行整個工具，而非單次操作
+	Messages      json.RawMessage    `json:"messages,omitempty"`
+	InputMode     string             `json:"input_mode,omitempty"`
+	CodexMode     string             `json:"codex_mode,omitempty"`
+	ShellType     string             `json:"shell_type,omitempty"`
+	WorkDir       string             `json:"work_dir,omitempty"`
+	Command       string             `json:"command,omitempty"`
+	Line          string             `json:"line,omitempty"`
+	WorkDirKey    string             `json:"work_dir_key,omitempty"`
+	Stream        string             `json:"stream,omitempty"`
+	ExitCode      int                `json:"exit_code,omitempty"`
+	ShellPending  *shellPendingInfo  `json:"shell_pending,omitempty"`
+	Quota         *quota.Payload     `json:"quota,omitempty"`
+	Model         *model.Payload     `json:"model,omitempty"`
 	Queue         []db.QueuedMessage `json:"queue,omitempty"`
 	QueuePaused   bool               `json:"queue_paused,omitempty"`
 	QueueDelivery string             `json:"queue_delivery,omitempty"`
