@@ -54,7 +54,7 @@ func (db *DB) GetGeneralSettings() (GeneralSettings, error) {
 	var s GeneralSettings
 	if err := json.Unmarshal([]byte(value), &s); err != nil {
 		// DB 損壞時回預設，不視為錯誤（與 GetAppearance 一致的容錯策略）。
-		return GeneralSettings{}, nil
+		return GeneralSettings{QueueDelivery: QueueDeliveryBatch}, nil
 	}
 	s.normalizeQueueDelivery()
 	return s, nil
@@ -85,10 +85,9 @@ func (db *DB) PutGeneralSettings(raw []byte) (GeneralSettings, error) {
 	}
 	if deliverySet {
 		s.QueueDelivery = delivery
-	} else if current.QueueDelivery == QueueDeliveryBatch {
-		s.QueueDelivery = QueueDeliveryBatch
 	} else {
-		s.QueueDelivery = QueueDeliveryEach
+		s.QueueDelivery = current.QueueDelivery
+		s.normalizeQueueDelivery()
 	}
 	encoded, err := json.Marshal(s)
 	if err != nil {
@@ -165,9 +164,10 @@ func (db *DB) EffectiveGeneralSettings(configGuardPercent float64) (GeneralSetti
 	return s, nil
 }
 
+// 預設一起送（減少輪數）；只有明確選過逐筆才逐筆。
 func (s *GeneralSettings) normalizeQueueDelivery() {
-	if s.QueueDelivery != QueueDeliveryBatch {
-		s.QueueDelivery = QueueDeliveryEach
+	if s.QueueDelivery != QueueDeliveryEach {
+		s.QueueDelivery = QueueDeliveryBatch
 	}
 }
 
@@ -189,7 +189,7 @@ func queueDeliveryFromRaw(raw []byte) (string, bool, error) {
 
 func generalSettingsFromConfig(configGuardPercent float64) GeneralSettings {
 	enabled, percent := guardFromConfig(configGuardPercent)
-	return GeneralSettings{QuotaGuardEnabled: enabled, QuotaGuardPercent: percent, QueueDelivery: QueueDeliveryEach}
+	return GeneralSettings{QuotaGuardEnabled: enabled, QuotaGuardPercent: percent, QueueDelivery: QueueDeliveryBatch}
 }
 
 func guardFromConfig(configGuardPercent float64) (enabled bool, percent float64) {

@@ -479,7 +479,7 @@ func (d *deps) prepareConsult(toID, fromID, rawText string, mode consultMode) (s
 	if err != nil {
 		return "", fmt.Errorf("session_id 不存在")
 	}
-	latest, err := d.db.LatestUserMessage(fromID)
+	latest, err := d.db.LatestUserInput(fromID)
 	if err != nil {
 		return "", err
 	}

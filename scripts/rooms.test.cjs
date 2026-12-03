@@ -677,11 +677,11 @@ function queueUiChecks() {
   const qWrk = { id: 4, author: 'room-report:r1', source_session_id: 'w1' };
   assert.equal(qlbl.queueStatusLabel([qPriv, qPriv, qPriv], false, 'each'), '佇列（3）· 完成後依序執行');
   assert.equal(qlbl.queueStatusLabel([qPriv, qPriv, qPriv], false, 'batch'), '佇列（3）· 完成後一起送');
-  assert.equal(qlbl.queueIdleBatchPrefixCount([qRu1, qRu1, qWrk, qPriv]), 2);
-  assert.equal(qlbl.queueStatusLabel([qRu1, qRu1, qWrk, qPriv], false, 'batch'), '佇列（4）· 完成後前 2 則同來源一起送');
-  assert.equal(qlbl.queueStatusLabel([qWrk, qPriv, qPriv], false, 'batch').includes('一起送'), false);
-  assert.equal(qlbl.queueStatusLabel([qRu1, qRu2], false, 'batch').includes('一起送'), false);
-  assert.equal(qlbl.queueStatusLabel([qRu1, qPriv], false, 'batch').includes('一起送'), false);
+  const qJob = { id: 5, author: 'room-job:7', source_session_id: '' };
+  assert.equal(qlbl.queueStatusLabel([qRu1, qRu2, qWrk, qPriv], false, 'batch'), '佇列（4）· 完成後一起送');
+  assert.equal(qlbl.queueStatusLabel([qWrk, qPriv, qJob, qPriv], false, 'batch'), '佇列（4）· 完成後前 2 則一起送');
+  assert.equal(qlbl.queueStatusLabel([qJob, qPriv, qPriv], false, 'batch'), '佇列（3）· 完成後依序執行（首則單獨送）');
+  assert.equal(qlbl.queueIdleBatchPrefixCount([{ ...qPriv, id: -1 }, qPriv]), 0);
   assert.equal(qlbl.queueStatusLabel([{ ...qPriv, batch_id: 'b1' }, { ...qPriv, batch_id: 'b1' }, qPriv], false, 'each'), '佇列（3）· 前 2 則已安排一起送');
   assert.equal(qlbl.queueStatusLabel([qPriv, qPriv], true, 'batch'), '⏸ 佇列已暫停（2）');
 }

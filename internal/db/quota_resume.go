@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 const (
@@ -136,22 +139,8 @@ func (db *DB) ArmQuotaResume(sessionID string, userMsgID int64, from, to, at str
 	if !quotaArmEdge(from, to) {
 		return false, nil
 	}
-	var content, author, rawIDs string
-	err := db.QueryRow(
-		`SELECT content, author, attachment_ids FROM messages WHERE id = ? AND session_id = ? AND role = 'user'`,
-		userMsgID, sessionID,
-	).Scan(&content, &author, &rawIDs)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, fmt.Errorf("找不到本次使用者訊息")
-	}
+	inputs, err := db.turnInputs(sessionID, userMsgID)
 	if err != nil {
-		return false, err
-	}
-	ids, err := decodeAttachmentIDs(rawIDs)
-	if err != nil {
-		return false, err
-	}
-	if _, err := db.ResolveAttachments(sessionID, ids); err != nil {
 		return false, err
 	}
 	ctx := context.Background()
@@ -184,10 +173,31 @@ func (db *DB) ArmQuotaResume(sessionID string, userMsgID int64, from, to, at str
 	if minID.Valid && minID.Int64 < 0 {
 		base = minID.Int64
 	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO queued_messages (id, session_id, content, attachment_ids, author) VALUES (?, ?, ?, ?, ?)`,
-		base-1, sessionID, content, attachmentIDsJSON(ids), author); err != nil {
-		return false, err
+	// 整輪依原順序插回最前面（id 一律 <= 0）。原本合併送出的回合直接建回同一批，重跑才不會只剩最後一則。
+	base -= int64(len(inputs))
+	batchID := ""
+	if len(inputs) > 1 {
+		batchID = uuid.NewString()
+	}
+	for i := range inputs {
+		r := &inputs[i]
+		r.ID = base + int64(i)
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO queued_messages (id, session_id, content, attachment_ids, author, source_session_id, batch_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			r.ID, sessionID, r.Content, r.RawIDs, r.Author, r.Source, batchID); err != nil {
+			return false, err
+		}
+	}
+	if batchID != "" {
+		snapshot, err := json.Marshal(inputs)
+		if err != nil {
+			return false, err
+		}
+		roomID := strings.TrimPrefix(roomOnlyAuthor(inputs), RoomUserAuthorPrefix)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO queue_batches(id,session_id,room_id,request_id,digest,snapshot) VALUES(?,?,?,?,'',?)`,
+			batchID, sessionID, roomID, "quota-"+batchID, string(snapshot)); err != nil {
+			return false, err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE sessions SET queue_paused = 1 WHERE id = ?`, sessionID); err != nil {
 		return false, err
@@ -196,6 +206,40 @@ func (db *DB) ArmQuotaResume(sessionID string, userMsgID int64, from, to, at str
 		return false, err
 	}
 	return true, nil
+}
+
+// turnInputs 讀出 userMsgID 那一輪的全部 user 訊息，形狀與佇列批次列相同。
+func (db *DB) turnInputs(sessionID string, userMsgID int64) ([]queueBatchRow, error) {
+	rows, err := db.Query(`SELECT content, author, source_session_id, attachment_ids FROM messages
+	 WHERE session_id = ?1 AND role = 'user' AND id IN (`+turnInputIDs+`) ORDER BY id`, sessionID, userMsgID)
+	if err != nil {
+		return nil, err
+	}
+	var out []queueBatchRow
+	for rows.Next() {
+		var r queueBatchRow
+		if err := rows.Scan(&r.Content, &r.Author, &r.Source, &r.RawIDs); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("找不到本次使用者訊息")
+	}
+	for _, r := range out {
+		ids, err := decodeAttachmentIDs(r.RawIDs)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := db.ResolveAttachments(sessionID, ids); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // SnapshotQuotaResume 一次讀出這次是不是自動重跑，以及當時的世代。

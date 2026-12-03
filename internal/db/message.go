@@ -193,16 +193,24 @@ func (db *DB) DeleteImageMessage(sessionID string, messageID int64, freshIDs []s
 	return tx.Commit()
 }
 
-// LatestUserMessage 回傳 session 最近一則 user 訊息內容；沒有時回空字串。
-func (db *DB) LatestUserMessage(sessionID string) (string, error) {
+// turnInputIDs 回傳與 messageID 同一輪送出的 user 訊息 id（依序）。
+// 合併批次的成員取自已完成批次的 snapshot（PromoteQueuedBatch 寫入），不靠相鄰順序猜；單筆回合只有它自己。
+const turnInputIDs = `SELECT j.value AS id FROM queue_batches b, json_each(b.snapshot) j
+ WHERE b.session_id = ?1 AND b.state = 'completed' AND EXISTS (SELECT 1 FROM json_each(b.snapshot) k WHERE k.value = ?2)
+ UNION SELECT ?2`
+
+// LatestUserInput 回傳 session 最近一輪的 user 輸入；沒有時回空字串。
+// 一輪可能有多筆，全部串起來，互問 hop 才能取到整批最大值。
+func (db *DB) LatestUserInput(sessionID string) (string, error) {
+	var latest sql.NullInt64
+	if err := db.QueryRow(`SELECT MAX(id) FROM messages WHERE session_id = ? AND role = 'user'`, sessionID).Scan(&latest); err != nil || !latest.Valid {
+		return "", err
+	}
 	var content string
 	err := db.QueryRow(
-		`SELECT content FROM messages WHERE session_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1`,
-		sessionID,
+		`SELECT COALESCE(group_concat(content, char(10)), '') FROM messages WHERE session_id = ?1 AND id IN (`+turnInputIDs+`)`,
+		sessionID, latest.Int64,
 	).Scan(&content)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
 	return content, err
 }
 

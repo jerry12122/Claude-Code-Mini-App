@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -28,6 +29,7 @@ func newGuardHarness(t *testing.T, snap quota.Snapshot, percent float64) *guardH
 	if err != nil {
 		t.Fatal(err)
 	}
+	useEachDelivery(t, database)
 	t.Cleanup(func() { database.Close() })
 	s, err := database.CreateSession("guard", "", "", "default", "claude", nil, "agent")
 	if err != nil {
@@ -204,6 +206,7 @@ func newRuntimeGuardHarness(t *testing.T, snap quota.Snapshot) (h *guardHarness,
 	if err != nil {
 		t.Fatal(err)
 	}
+	useEachDelivery(t, database)
 	t.Cleanup(func() { database.Close() })
 	s, err := database.CreateSession("guard-runtime", "", "", "default", "claude", nil, "agent")
 	if err != nil {
@@ -312,5 +315,24 @@ func TestQuotaGuardRuntimeStaleAndNoPercentPass(t *testing.T) {
 	h.d.Drain()
 	if h.starts != 2 {
 		t.Fatalf("無 percent 的視窗應放行: starts=%d", h.starts)
+	}
+}
+
+// 回報情境：額度守門暫停後按一次「繼續」，預設的一起送要把整個佇列送出。
+func TestQuotaGuardResumeSendsWholeBatchByDefault(t *testing.T) {
+	h := newGuardHarness(t, snapWith(false, quota.Window{Key: "session", Percent: pct(95)}), 90)
+	if _, err := h.db.PutGeneralSettings([]byte(`{"queueDelivery":"batch"}`)); err != nil {
+		t.Fatal(err)
+	}
+	h.d.start = func(_ clientMsg, q *db.QueuedMessage) error {
+		h.starts++
+		_, err := h.db.PromoteQueuedBatch(context.Background(), h.id, *q)
+		return err
+	}
+	h.enqueue(t, "a", "b", "c")
+	h.d.Drain()
+	h.d.Resume()
+	if h.starts != 1 || queueLen(h.db, h.id) != 0 {
+		t.Fatalf("繼續應整批送出: starts=%d queue=%d", h.starts, queueLen(h.db, h.id))
 	}
 }

@@ -225,7 +225,10 @@ func replaceRoomMembers(tx *sql.Tx, roomID string, members []RoomMember) error {
 // 只移交這個工作室尚未處理的輸入；不帶走舊 PM 的私人佇列、暫停狀態或授權。
 func handoffRoomInputs(tx *sql.Tx, roomID, oldPM, newPM string) error {
 	var grouped bool
-	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM queue_batches WHERE room_id=? AND session_id=? AND state='pending')`, roomID, oldPM).Scan(&grouped); err != nil {
+	// 會話範圍的混合批次也可能含本室項目；搬走一部分會讓整批永遠送不出去。
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM queue_batches WHERE room_id=? AND session_id=? AND state='pending')
+		OR EXISTS(SELECT 1 FROM queued_messages WHERE session_id=? AND batch_id!='' AND author IN (?, ?))`,
+		roomID, oldPM, oldPM, RoomUserAuthorPrefix+roomID, "room-report:"+roomID).Scan(&grouped); err != nil {
 		return err
 	}
 	if grouped {
@@ -410,6 +413,14 @@ func (db *DB) deleteRoom(id, expectedPM string, approval ...string) error {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM room_memos WHERE room_id = ?`, id); err != nil {
+		return err
+	}
+	// 混合批次若含本室項目，整批解組，剩下的訊息照常逐筆或重新併批。
+	if _, err := tx.Exec(`UPDATE queue_batches SET state='cancelled' WHERE state='pending' AND id IN
+		(SELECT batch_id FROM queued_messages WHERE author IN (?, ?))`, RoomUserAuthorPrefix+id, "room-report:"+id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE queued_messages SET batch_id='' WHERE batch_id IN (SELECT id FROM queue_batches WHERE state='cancelled')`); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM queued_messages WHERE author IN (?, ?)

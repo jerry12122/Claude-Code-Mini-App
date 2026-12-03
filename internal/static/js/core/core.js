@@ -275,7 +275,7 @@ const GENERAL_DEFAULTS = {
   autoResumeOnQuota: false,
   quotaGuardEnabled: true,
   quotaGuardPercent: 90,
-  queueDelivery: 'each',
+  queueDelivery: 'batch',
 };
 
 async function getGeneralSettings() {
@@ -300,7 +300,7 @@ async function putGeneralSettings(general) {
       autoResumeOnQuota: !!general.autoResumeOnQuota,
       quotaGuardEnabled: !!general.quotaGuardEnabled,
       quotaGuardPercent: Number(general.quotaGuardPercent),
-      queueDelivery: general.queueDelivery === 'batch' ? 'batch' : 'each',
+      queueDelivery: general.queueDelivery === 'each' ? 'each' : 'batch',
     }),
   });
   if (!res.ok) {

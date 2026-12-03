@@ -124,6 +124,29 @@ func queueBatchAttachmentIDs(ctx context.Context, tx *sql.Tx, sessionID string, 
 	return union, nil
 }
 
+// queueBatchEligible 判斷一筆能否併入批次。工作室範圍（roomAuthor 非空）只收該室使用者輸入；
+// 會話範圍收所有來源，但派工要單獨成一輪：完工回報綁在「該輪最後一筆輸入」上，併批會漏報。
+func queueBatchEligible(roomAuthor, author, source string) bool {
+	if roomAuthor != "" {
+		return author == roomAuthor && source == ""
+	}
+	return !strings.HasPrefix(author, "room-job:")
+}
+
+// roomOnlyAuthor 在整批都是同一工作室的使用者輸入時回傳該作者，否則空字串。
+// 這種批次一律屬於工作室範圍，工作室畫面才能看到並取消它。
+func roomOnlyAuthor(rows []queueBatchRow) string {
+	if len(rows) == 0 || !strings.HasPrefix(rows[0].Author, RoomUserAuthorPrefix) {
+		return ""
+	}
+	for _, r := range rows {
+		if r.Author != rows[0].Author || r.Source != "" {
+			return ""
+		}
+	}
+	return rows[0].Author
+}
+
 // ScheduleQueueBatch 保留原 queue 與 receipt；快照、CAS、PM 與批次 receipt 在同一交易提交。
 func (db *DB) ScheduleQueueBatch(ctx context.Context, roomID, sessionID, requestID string, items []QueueBatchItem) (string, error) {
 	if requestID == "" || len(requestID) > 128 || strings.ContainsRune(requestID, 0) || !utf8.ValidString(requestID) || len(items) < 2 || len(items) > 100 {
@@ -189,8 +212,11 @@ func (db *DB) ScheduleQueueBatch(ctx context.Context, roomID, sessionID, request
 		}
 	}
 	snapshot := append([]queueBatchRow(nil), rows[start:start+len(items)]...)
+	if author == "" && roomOnlyAuthor(snapshot) != "" {
+		return "", ErrQueueBatchForbidden
+	}
 	for i, r := range snapshot {
-		if r.Author != author || r.Source != "" {
+		if !queueBatchEligible(author, r.Author, r.Source) {
 			return "", ErrQueueBatchForbidden
 		}
 		if r.ID != items[i].ID || r.Content != *items[i].Previous || r.BatchID != "" {
@@ -286,7 +312,7 @@ func (db *DB) PromoteQueuedBatch(ctx context.Context, sessionID string, q Queued
 	for i, r := range snapshot {
 		current := rows[i]
 		current.BatchID = ""
-		if current != r || rows[i].BatchID != q.BatchID || r.Author != author || r.Source != "" {
+		if current != r || rows[i].BatchID != q.BatchID || !queueBatchEligible(author, r.Author, r.Source) {
 			return nil, ErrQueueBatchConflict
 		}
 	}
@@ -313,7 +339,16 @@ func (db *DB) PromoteQueuedBatch(ctx context.Context, sessionID string, q Queued
 	if _, err := tx.ExecContext(ctx, `DELETE FROM queued_messages WHERE session_id=? AND batch_id=?`, sessionID, q.BatchID); err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE queue_batches SET state='completed' WHERE id=?`, q.BatchID); err != nil {
+	// 完成後 snapshot 不再用於重驗，改存本輪的訊息 id 供 LatestUserInput 找回整批。
+	ids := make([]int64, len(out))
+	for i, m := range out {
+		ids[i] = m.ID
+	}
+	sent, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE queue_batches SET state='completed', snapshot=? WHERE id=?`, string(sent), q.BatchID); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

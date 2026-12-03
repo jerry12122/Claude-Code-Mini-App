@@ -81,6 +81,7 @@ func startTestServer(t *testing.T) (*db.DB, func(sessionID string) string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	useEachDelivery(t, database)
 	app := fiber.New(fiber.Config{DisableStartupMessage: true})
 	lifecycle := newWSTestLifecycle(database)
 	app.Get("/sessions/:id/ws", fiberws.New(lifecycle.wrap(NewHandler(database, "", ShellOpts{}, nil, tg.NotifyConfig{}))))
@@ -379,4 +380,12 @@ func TestLingering_NotifiedWhileProcessOutlivesResult(t *testing.T) {
 	}
 	fakeGate <- nil
 	expect("lingering:off")
+}
+
+// useEachDelivery 給驗證逐筆行為的測試用；之後不帶 queueDelivery 的設定寫入會保留這個選擇。
+func useEachDelivery(t *testing.T, database *db.DB) {
+	t.Helper()
+	if _, err := database.PutGeneralSettings([]byte(`{"queueDelivery":"each"}`)); err != nil {
+		t.Fatal(err)
+	}
 }

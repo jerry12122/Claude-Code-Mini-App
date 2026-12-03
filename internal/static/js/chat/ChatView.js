@@ -1719,9 +1719,8 @@ function QueuedMessageEditor({ edit, isDequeued, api }) {
 function QueuedMessages({ items, paused, delivery = 'each', canResume, canRunNow, pendingId, connected, onRunNow, onRemove, onResume, sessionId, edit, editApi, isGuest, onBatch, onCancelBatch, batching }) {
   const queueItems = Array.isArray(items) ? items : [];
   const isEditing = !!edit;
-  const boundary = queueItems.findIndex(q => q.author || q.source_session_id || q.batch_id);
-  const batchItems = queueItems.slice(0, boundary < 0 ? 100 : Math.min(boundary, 100));
-  const activeBatchId = queueItems.find(q => q.batch_id && !q.author && !q.source_session_id)?.batch_id;
+  const batchItems = queueItems.slice(0, Math.min(queueIdleBatchPrefixCount(queueItems), 100));
+  const activeBatchId = queueItems.find(q => q.batch_id && !queueRoomOnly(queueItems.filter(x => x.batch_id === q.batch_id)))?.batch_id;
   const isDequeued = isEditing && !queueItems.some((q) => q.id === edit.id);
 
   if (queueItems.length === 0 && !isDequeued) return null;
@@ -1731,7 +1730,7 @@ function QueuedMessages({ items, paused, delivery = 'each', canResume, canRunNow
       <div className="flex items-center justify-between mb-1 text-ra-t4">
         <span>{queueStatusLabel(queueItems, paused, delivery)}</span>
         <div className="flex items-center gap-1.5">
-          {!isGuest && batchItems.length >= 2 && !queueItems.some(q => q.batch_id) && (
+          {!isGuest && batchItems.length >= 2 && !queueRoomOnly(batchItems) && !queueItems.some(q => q.batch_id) && (
             <button type="button" onClick={() => onBatch?.(batchItems)}
               disabled={!connected || isEditing || pendingId != null || batching}
               style={{ minHeight: 24 }}
@@ -1741,7 +1740,7 @@ function QueuedMessages({ items, paused, delivery = 'each', canResume, canRunNow
           )}
           {canResume && (
             <QueueResumeButton onClick={onResume}
-              disabled={!connected || isEditing || batching || pendingId != null || queueItems.some(q => q.batch_id)}
+              disabled={!connected || isEditing || batching || pendingId != null}
               style={{ minHeight: 44, minWidth: 44 }}
               className="px-2 py-0.5 rounded bg-[oklch(0.62_0.19_275)] hover:brightness-110 text-white" />
           )}

@@ -34,6 +34,10 @@ func TestPMCloseoutRejectsLiveLingeringTask(t *testing.T) {
 	runner := &closeoutLingeringRunner{entered: make(chan struct{}), release: make(chan struct{}), finished: make(chan struct{})}
 	useE2ERunner(t, runner)
 	database, runtime, _ := startCloseout(t, true)
+	// 本測試驗證逐筆行為；預設是一起送。
+	if _, err := database.PutGeneralSettings([]byte(`{"queueDelivery":"each"}`)); err != nil {
+		t.Fatal(err)
+	}
 	pm, roomID, worker := closeoutLingeringWorker(t, database)
 	conn := dialCloseout(t, runtime, worker.ID)
 	discardCloseout(conn)

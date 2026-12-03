@@ -754,22 +754,21 @@ function queueCanResume({ count = 0, paused = false, state = 'IDLE' } = {}) {
   return count > 0 && (!!paused || state === 'IDLE' || state === 'SHELL_IDLE');
 }
 
+// 對齊 internal/db/queue_delivery.go：不分來源都可併批，只有派工與額度自動繼續的原訊息（id <= 0）單獨送。
 function queueIdleBatchItem(q) {
-  if (!q || q.source_session_id || q.batch_id) return false;
-  const author = q.author || '';
-  if (author === '') return true;
-  return author.startsWith('room-user:') && author.length > 'room-user:'.length;
+  return !!q && !q.batch_id && q.id > 0 && !(q.author || '').startsWith('room-job:');
 }
 
 function queueIdleBatchPrefixCount(items) {
-  if (!Array.isArray(items) || items.length === 0 || !queueIdleBatchItem(items[0])) return 0;
-  const author = items[0].author || '';
-  let count = 0;
-  for (const q of items) {
-    if (!queueIdleBatchItem(q) || (q.author || '') !== author) break;
-    count += 1;
-  }
-  return count;
+  if (!Array.isArray(items)) return 0;
+  const end = items.findIndex((q) => !queueIdleBatchItem(q));
+  return end < 0 ? items.length : end;
+}
+
+// 整批都是同一工作室的使用者輸入：屬於工作室範圍，由工作室畫面安排與取消。
+function queueRoomOnly(items) {
+  const author = items[0]?.author || '';
+  return author.startsWith('room-user:') && items.every((q) => q.author === author && !q.source_session_id);
 }
 
 function queueStatusLabel(queueOrCount, paused, delivery = 'each') {
@@ -788,10 +787,10 @@ function queueStatusLabel(queueOrCount, paused, delivery = 'each') {
   const prefixCount = queueIdleBatchPrefixCount(items);
   if (prefixCount > 100) return `佇列（${count}）· 超過合併上限（100 則），請調整佇列`;
   if (prefixCount >= 2 && prefixCount <= 100) {
-    return prefixCount === count ? `佇列（${count}）· 完成後一起送` : `佇列（${count}）· 完成後前 ${prefixCount} 則同來源一起送`;
+    return prefixCount === count ? `佇列（${count}）· 完成後一起送` : `佇列（${count}）· 完成後前 ${prefixCount} 則一起送`;
   }
   if (count >= 2 && items) {
-    return prefixCount === 0 ? `佇列（${count}）· 完成後依序執行（首則來源不合併）` : `佇列（${count}）· 完成後依序執行（前兩則不合併）`;
+    return prefixCount === 0 ? `佇列（${count}）· 完成後依序執行（首則單獨送）` : `佇列（${count}）· 完成後依序執行（前兩則不合併）`;
   }
   return `佇列（${count}）· 完成後依序執行`;
 }

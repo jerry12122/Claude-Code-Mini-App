@@ -40,7 +40,7 @@ class State:
         self.http = []
         self.general = {
             "vscodeNoAdmin": False, "claudeAutoAllowAsk": False, "autoResumeOnQuota": False,
-            "quotaGuardEnabled": True, "quotaGuardPercent": 90,
+            "quotaGuardEnabled": True, "quotaGuardPercent": 90, "queueDelivery": "each",
         }
         self.hold = threading.Event()
         self.hold.set()

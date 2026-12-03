@@ -28,6 +28,7 @@ func openQuotaDB(t *testing.T) *db.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
+	useEachDelivery(t, database)
 	t.Cleanup(func() { database.Close() })
 	return database
 }
@@ -414,6 +415,7 @@ func TestQuotaResumeHandlerFinishDoesNotRearmAfterNewInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	useEachDelivery(t, database)
 	spy := &refreshSpy{snap: fullSessionSnap()}
 	app := fiber.New(fiber.Config{DisableStartupMessage: true})
 	app.Get("/sessions/:id/ws", fiberws.New(NewHandler(database, "", ShellOpts{}, nil, tg.NotifyConfig{}, WithQuotaResumeRefresh(spy.call))))

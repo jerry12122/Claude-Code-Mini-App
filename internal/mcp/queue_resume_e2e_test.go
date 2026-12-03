@@ -30,6 +30,10 @@ func TestQueueResumeEndToEndAfterRestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// 本測試驗證逐筆行為；預設是一起送。
+		if _, err := database.PutGeneralSettings([]byte(`{"queueDelivery":"each"}`)); err != nil {
+			t.Fatal(err)
+		}
 		app := fiber.New(fiber.Config{DisableStartupMessage: true})
 		app.Get("/sessions/:id/ws", fiberws.New(ws.NewHandler(database, "", ws.ShellOpts{}, nil, tg.NotifyConfig{})))
 		ln, err := net.Listen("tcp", "127.0.0.1:0")

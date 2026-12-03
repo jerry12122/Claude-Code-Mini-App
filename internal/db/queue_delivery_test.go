@@ -14,8 +14,8 @@ func TestQueueDeliveryPersistsAndRejectsIllegal(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := d.GetGeneralSettings()
-	if err != nil || got.QueueDelivery != QueueDeliveryEach {
-		t.Fatalf("缺設定應為逐筆: %+v %v", got, err)
+	if err != nil || got.QueueDelivery != QueueDeliveryBatch {
+		t.Fatalf("缺設定應為一起送: %+v %v", got, err)
 	}
 	saved, err := d.PutGeneralSettings([]byte(`{"vscodeNoAdmin":true,"quotaGuardEnabled":true,"quotaGuardPercent":80,"queueDelivery":"batch"}`))
 	if err != nil || saved.QueueDelivery != QueueDeliveryBatch || !saved.VscodeNoAdmin {
@@ -88,7 +88,7 @@ func TestIdleDeliverySnapshotsPrefixOnly(t *testing.T) {
 	}
 }
 
-func TestIdleDeliverySingleSourceAndOverLimit(t *testing.T) {
+func TestIdleDeliveryMixedSourcesAndOverLimit(t *testing.T) {
 	d, pm := newFailureTestSession(t, t.TempDir()+"/bound.db")
 	defer d.Close()
 	other, err := d.CreateSession("other", "", "/tmp/o", "default", "codex", nil, "agent")
@@ -108,8 +108,26 @@ func TestIdleDeliverySingleSourceAndOverLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	head, err := d.ApplyIdleDelivery(context.Background(), pm.ID)
-	if err != nil || head.BatchID != "" || head.Content != "私人" {
-		t.Fatalf("不同來源不可黏成一批，單筆應原樣送出: %+v %v", head, err)
+	if err != nil || head.BatchID == "" {
+		t.Fatalf("不同來源應併成一批: %+v %v", head, err)
+	}
+	mixed, _ := d.ListQueuedMessages(pm.ID)
+	if mixed[1].BatchID != head.BatchID || mixed[2].BatchID != "" {
+		t.Fatalf("派工不可併批: %+v", mixed)
+	}
+	sent, err := d.PromoteQueuedBatch(context.Background(), pm.ID, head)
+	if err != nil || len(sent) != 2 {
+		t.Fatalf("混合批次應能寫入歷史: %d %v", len(sent), err)
+	}
+	// 互問 hop 要看整批：高 hop 那筆不在最後也算。人另外插話後只看新那一則。
+	if got, err := d.LatestUserInput(pm.ID); err != nil || got != "私人\n別的來源" {
+		t.Fatalf("最近一輪應含整批: %q %v", got, err)
+	}
+	if err := d.AddMessage(pm.ID, "user", "插話", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := d.LatestUserInput(pm.ID); err != nil || got != "插話" {
+		t.Fatalf("插話後只看新訊息: %q %v", got, err)
 	}
 	if err := d.ClearQueuedMessages(pm.ID); err != nil {
 		t.Fatal(err)
@@ -133,8 +151,8 @@ func TestIdleDeliverySingleSourceAndOverLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, _ := d.ListQueuedMessages(pm.ID)
-	if rows[0].BatchID == "" || rows[1].BatchID != rows[0].BatchID || rows[2].BatchID != "" {
-		t.Fatalf("不同 room 不可併入: %+v", rows)
+	if rows[0].BatchID == "" || rows[1].BatchID != rows[0].BatchID || rows[2].BatchID != rows[0].BatchID {
+		t.Fatalf("不同 room 也應併入: %+v", rows)
 	}
 	if err := d.ClearQueuedMessages(pm.ID); err != nil {
 		t.Fatal(err)
@@ -180,6 +198,9 @@ func TestIdleDeliverySingleSourceAndOverLimit(t *testing.T) {
 func TestIdleDeliveryEachKeepsFIFOAndCancel(t *testing.T) {
 	d, s := newFailureTestSession(t, t.TempDir()+"/each.db")
 	defer d.Close()
+	if _, err := d.PutGeneralSettings([]byte(`{"queueDelivery":"each"}`)); err != nil {
+		t.Fatal(err)
+	}
 	for _, text := range []string{"先", "後"} {
 		if _, err := d.EnqueueMessage(s.ID, text, ""); err != nil {
 			t.Fatal(err)
@@ -233,5 +254,76 @@ func TestIdleDeliveryEachKeepsFIFOAndCancel(t *testing.T) {
 	kept, _ := d.ListQueuedMessages(solo.ID)
 	if len(kept) != 2 || kept[0].BatchID != "" || kept[1].Content != huge {
 		t.Fatal("超限不可截斷或消耗")
+	}
+}
+
+func TestMixedBatchSurvivesRoomChanges(t *testing.T) {
+	d := roomTestDB(t)
+	old := roomSession(t, d, "old", "claude")
+	next := roomSession(t, d, "next", "codex")
+	room, err := d.CreateRoom("mixed", []RoomMember{{SessionID: old.ID, Role: RoomRolePM}, {SessionID: next.ID, Role: RoomRoleWorker}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireRoomTestOK(t, d.AcceptRoomInput(room.ID, old.ID, "one", "室內", nil))
+	if _, err := d.EnqueueMessage(old.ID, "私人", ""); err != nil {
+		t.Fatal(err)
+	}
+	q, _ := d.ListQueuedMessages(old.ID)
+	if _, err := d.ScheduleQueueBatch(context.Background(), "", old.ID, "mixed", batchItems(q)); err != nil {
+		t.Fatal(err)
+	}
+	members := []RoomMember{{SessionID: old.ID, Role: RoomRoleWorker}, {SessionID: next.ID, Role: RoomRolePM}}
+	if err := d.UpdateRoom(room.ID, nil, &members, old.ID); !errors.Is(err, ErrRoomHandoffBusy) {
+		t.Fatalf("混合批次含本室項目時不可交接拆批: %v", err)
+	}
+	requireRoomTestOK(t, d.DeleteRoom(room.ID))
+	left, _ := d.ListQueuedMessages(old.ID)
+	if len(left) != 1 || left[0].BatchID != "" {
+		t.Fatalf("刪除工作室應解組並保留其他訊息: %+v", left)
+	}
+}
+
+func TestQuotaResumeRequeuesWholeBatch(t *testing.T) {
+	d, s := newFailureTestSession(t, t.TempDir()+"/requeue.db")
+	defer d.Close()
+	other, err := d.CreateSession("other", "", "/tmp/o", "default", "codex", nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.PutGeneralSettings([]byte(`{"autoResumeOnQuota":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.enqueueMessage(s.ID, "甲", "", other.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.EnqueueMessage(s.ID, "乙", ""); err != nil {
+		t.Fatal(err)
+	}
+	head, err := d.ApplyIdleDelivery(context.Background(), s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent, err := d.PromoteQueuedBatch(context.Background(), s.ID, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.EnqueueMessage(s.ID, "晚到", ""); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := d.ArmQuotaResume(s.ID, sent[1].ID, QuotaResumeNone, QuotaResumeWaiting, "2026-12-03T10:00:00Z", 0)
+	if err != nil || !ok {
+		t.Fatalf("arm: %v %v", ok, err)
+	}
+	head, err = d.ApplyIdleDelivery(context.Background(), s.ID)
+	if err != nil || head.BatchID == "" || head.Content != "甲" || head.SourceSessionID != other.ID {
+		t.Fatalf("整批應回到佇列最前: %+v %v", head, err)
+	}
+	again, err := d.PromoteQueuedBatch(context.Background(), s.ID, head)
+	if err != nil || len(again) != 2 || again[1].Content != "乙" {
+		t.Fatalf("重跑應含整批: %d %v", len(again), err)
+	}
+	if left, _ := d.ListQueuedMessages(s.ID); len(left) != 1 || left[0].Content != "晚到" {
+		t.Fatalf("晚到的訊息不併入: %+v", left)
 	}
 }

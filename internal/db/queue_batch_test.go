@@ -220,7 +220,7 @@ func TestQueueBatchCASAndSourceAreAtomic(t *testing.T) {
 	if rows, _ := d.ListQueuedMessages(s.ID); !reflect.DeepEqual(rows, q) {
 		t.Fatal("CAS 部分修改")
 	}
-	if _, err := d.Exec("UPDATE queued_messages SET author='room-report:other' WHERE id=?", q[1].ID); err != nil {
+	if _, err := d.Exec("UPDATE queued_messages SET author='room-job:1' WHERE id=?", q[1].ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.ScheduleQueueBatch(context.Background(), "", s.ID, "op", batchItems(q)); !errors.Is(err, ErrQueueBatchForbidden) {

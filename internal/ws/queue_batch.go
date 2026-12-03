@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
@@ -123,9 +124,6 @@ func (h *wsConn) startQueuedBatch(q *db.QueuedMessage) error {
 	if err != nil {
 		return err
 	}
-	if q.Author != "" {
-		prompt = "[" + db.RoomMessageAuthor(q.Author) + "] " + prompt
-	}
 	msgs, err := h.database.PromoteQueuedBatch(context.Background(), h.sessionID, *q)
 	if err != nil {
 		return err
@@ -144,8 +142,17 @@ func batchDispatchPrompt(database *db.DB, sessionID string, rows []db.QueuedMess
 		return "", db.ErrQueueBatchConflict
 	}
 	var b strings.Builder
+	// 署名相同時整批標一次；混合來源逐筆標，避免把別人的訊息算到第一則作者頭上。
+	mixed := slices.ContainsFunc(rows, func(r db.QueuedMessage) bool { return r.Author != rows[0].Author })
+	if !mixed && rows[0].Author != "" {
+		fmt.Fprintf(&b, "[%s] ", db.RoomMessageAuthor(rows[0].Author))
+	}
 	for i, row := range rows {
-		fmt.Fprintf(&b, "訊息%d\n%s\n", i+1, row.Content)
+		content := row.Content
+		if mixed && row.Author != "" {
+			content = "[" + db.RoomMessageAuthor(row.Author) + "] " + content
+		}
+		fmt.Fprintf(&b, "訊息%d\n%s\n", i+1, content)
 		atts, err := database.ResolveAttachments(sessionID, row.AttachmentIDs)
 		if err != nil {
 			return "", err

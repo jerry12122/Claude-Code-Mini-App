@@ -528,6 +528,10 @@ func TestQuotaResumeCancelledBeforeStartDoesNotRun(t *testing.T) {
 
 func TestQuotaResumeFastSuccessDoesNotRestore(t *testing.T) {
 	database := openQuotaResumeDB(t)
+	// 本測試驗證逐筆行為；預設是一起送。
+	if _, err := database.PutGeneralSettings([]byte(`{"queueDelivery":"each"}`)); err != nil {
+		t.Fatal(err)
+	}
 	s := newQuotaResumeSession(t, database)
 	setQuotaResumeSwitch(t, database, true)
 	pauseQuotaQueue(t, database, s.ID, "first")

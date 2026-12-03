@@ -323,8 +323,8 @@ function GeneralSection({ passwordChange = false } = {}) {
       setRefreshingModels(false);
     }
   };
-  const [deliveryDraft, setDeliveryDraft] = useState(general.queueDelivery === 'batch' ? 'batch' : 'each');
-  useEffect(() => { setDeliveryDraft(general.queueDelivery === 'batch' ? 'batch' : 'each'); }, [general.queueDelivery]);
+  const [deliveryDraft, setDeliveryDraft] = useState(general.queueDelivery === 'each' ? 'each' : 'batch');
+  useEffect(() => { setDeliveryDraft(general.queueDelivery === 'each' ? 'each' : 'batch'); }, [general.queueDelivery]);
   const saveDelivery = (event) => {
     event.preventDefault();
     saveGeneral({ ...general, queueDelivery: deliveryDraft });
