@@ -725,7 +725,7 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
                 onClick={() => enterSection(s.id)}
                 className={`flex w-full items-center rounded-lg text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text ${mobile ? 'min-h-12 px-3' : 'min-h-10 px-3'} ${
                   !mobile && section === s.id
-                    ? 'bg-ra-card font-medium text-ra-t1 shadow-[inset_2px_0_0_var(--ra-accent)]'
+                    ? 'bg-ra-card font-medium text-ra-t1'
                     : 'text-ra-t3 hover:bg-ra-card hover:text-ra-t1'
                 }`}
               >
