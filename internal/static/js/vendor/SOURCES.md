@@ -11,6 +11,7 @@ in production builds. License texts are in `THIRD_PARTY_NOTICES.txt`.
 | purify.min.js | https://raw.githubusercontent.com/cure53/DOMPurify/3.4.17/dist/purify.min.js (license: DOMPurify.LICENSE) |
 | marked.min.js | https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js |
 | highlight.min.js, github*.css | https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/ |
+| nacl-fast.min.js | https://unpkg.com/tweetnacl@1.0.3/nacl-fast.min.js（與 cdn.jsdelivr.net 的同版本檔 SHA-256 相同：3ec535c0…ea5131；公有領域，用於臨時密文傳輸的 NaCl box，不依賴 crypto.subtle） |
 | telegram-web-app.js | https://telegram.org/js/telegram-web-app.js (downloaded 2026-11-05) |
 | manrope-latin-wght-normal.woff2 | @fontsource-variable/manrope@5.2.8/files/ |
 | jetbrains-mono-latin-wght-normal.woff2 | @fontsource-variable/jetbrains-mono@5.2.8/files/ |

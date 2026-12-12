@@ -48,6 +48,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   const [state, setState]         = useState('IDLE');
   const [question, setQuestion] = useState(null);
   const [questionError, setQuestionError] = useState('');
+  const [secretState, setSecretState] = useState(EMPTY_SECRET_STATE);
   const [codexMode, setCodexMode] = useState(() => session.codex_mode === 'questions' ? 'questions' : 'exec');
   const [codexModePending, setCodexModePending] = useState(false);
   const codexModeRequest = useRef(null);
@@ -164,6 +165,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     setPermTools([]);
     setQuestion(null);
     setQuestionError('');
+    setSecretState(EMPTY_SECRET_STATE);
     setCodexMode(session.codex_mode === 'questions' ? 'questions' : 'exec');
     clearCodexModeRequest();
     setPermRetryTools(false);
@@ -432,6 +434,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
       ws.onmessage = (evt) => {
         if (!isCurrent() || wsRef.current !== ws) return;
         const msg = JSON.parse(evt.data);
+        if (isSecretMsg(msg.type)) setSecretState((s) => secretReduce(s, msg));
         if (msg.type !== 'delta' && deltaTimer !== null) flushDelta();
         if (msg.type === 'sync' || msg.type === 'status') {
           // 用伺服器快照的已耗時換算本機起點，避免兩台裝置時鐘不同。
@@ -1199,7 +1202,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     state,
     codexMode, codexModePending, changeCodexMode,
     permTools, setPermTools, permRetryTools,
-    question, questionError,
+    question, questionError, secretState,
     mode, setMode,
     modelSel, setModelSel,
     effortSel, setEffortSel,

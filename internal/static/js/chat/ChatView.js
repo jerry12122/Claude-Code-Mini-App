@@ -1277,6 +1277,7 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
         </VirtualMessages>
 
         <SessionActionCards key={`actions:${session.id}`} socket={socket} canAct={canAct} isGuest={isGuest} />
+        <SecretCards key={`secrets:${session.id}`} socket={socket} />
 
         {handoffInfo && !isGuest && (
           <div className="rounded-xl border border-rose-700/70 bg-rose-950/30 px-4 py-3 text-sm mr-8">
