@@ -15,6 +15,7 @@ files = ["hooks/tabGroups.js", "ui/SplitLayout.js", "core/toast.js", "hooks/comp
 if (root / "js/chat/ComposerTools.js").exists():
     files.insert(-1, "chat/ComposerTools.js")
 files.insert(-1, "chat/SessionActionCards.js")
+files[-1:-1] = ["hooks/secretCrypto.js", "hooks/secretPrompts.js", "chat/SecretCards.js"]
 files.insert(-1, "hooks/quotaResumeBanner.js")
 files.insert(-1, "chat/QuotaResumeBanner.js")
 files[0:0] = ["hooks/useGitStatus.js", "chat/GitControls.js"]

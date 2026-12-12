@@ -114,6 +114,7 @@ const context = {
 };
 vm.createContext(context);
 vm.runInContext(helperSrc, context);
+vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'secretPrompts.js'), 'utf8'), context);
 vm.runInContext(hookSrc, context);
 assert.equal(typeof context.useChatSocket, 'function');
 assert.equal(typeof context.applyQuotaResumeFrame, 'undefined');

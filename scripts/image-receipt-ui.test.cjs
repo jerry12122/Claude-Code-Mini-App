@@ -16,7 +16,7 @@ const files = [
   'hooks/useGitStatus.js', 'chat/GitControls.js', 'hooks/tabGroups.js', 'ui/SplitLayout.js',
   'core/toast.js', 'hooks/composerDrafts.js', 'hooks/cliArgs.js', 'hooks/messageRows.js',
   'hooks/quotaMetrics.js', 'hooks/forwardPrompt.js', 'ui/uiAtoms.js', 'hooks/useChatComposer.js',
-  'chat/AttachmentCards.js', 'chat/ChatHeader.js', 'chat/ComposerTools.js', 'chat/SessionActionCards.js',
+  'chat/AttachmentCards.js', 'chat/ChatHeader.js', 'chat/ComposerTools.js', 'chat/SessionActionCards.js', 'hooks/secretCrypto.js', 'hooks/secretPrompts.js', 'chat/SecretCards.js',
   'hooks/quotaResumeBanner.js', 'chat/QuotaResumeBanner.js', 'chat/VirtualMessages.js',
   'hooks/useChatSocket.js', 'chat/ChatView.js', 'hooks/rooms.js', 'hooks/roomPoller.js',
   'hooks/useRoomTimeline.js', 'hooks/useRoomApproval.js', 'session/RoomMessageBubble.js', 'session/RoomControls.js', 'session/RoomApprovalCard.js', 'session/RoomView.js',
