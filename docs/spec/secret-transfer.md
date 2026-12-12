@@ -1,0 +1,46 @@
+# 臨時密文傳輸 (Secret Transfer)
+
+使用者要把密碼、token、提權密碼交給 agent 使用，又不想讓它進聊天紀錄時用。
+行為規格在 `docs/spectra/changes/temporary-secret-transfer/`（歸檔後在 `docs/spectra/specs/`）；本文記錄**威脅模型與已知限制**。
+
+## 資料流
+
+```
+使用者輸入 → 前端 NaCl box 加密（一次性金鑰） → WebSocket secret_submit
+  → ws 解密 → vault（僅記憶體、限時、可只用一次）
+  → run_with_secret：internal/shell 直接啟動指令（不經 shell），密文只經環境變數或 stdin
+  → 輸出先遮罩再回給 agent
+```
+
+* `request_secret` 非阻塞：回 `pending` 後由 agent 輪詢；`cancelled`／`expired` 只回報一次。
+* 每個提示一組新的 X25519 金鑰，私鑰只在記憶體，提交成功、取消或逾時就清零。
+* 提示、核准與提交使用專用的 WebSocket 訊息，`wsConn.send` 只送給擁有者連線（訪客、唯讀、`mcpAgent`、`roomWake` 一律收不到）。
+* 不寫 `messages`／`queued_messages`；日誌只記訊息類型與 prompt id。
+* python、node、bash、powershell 等直譯器與 shell（完整清單見 `internal/mcp/secret_tools.go` 的 `interpreters`；比對忽略大小寫、副檔名與結尾版本號，所以 `python3.12`、`pypy3` 也算；`env`、`sudo`、`xargs`、`nohup` 這類 launcher 的引數裡出現直譯器時同樣要核准，單純 `sudo ls` 不用）需要使用者在核准卡確認；核准綁定指令摘要且只能用一次。
+* 純 HTTP（`window.isSecureContext` 為 false）走降級模式：同樣加密，但卡片顯示警告，未勾選確認前不能送出。
+
+## 威脅模型：防什麼
+
+* 密文進入聊天歷史、資料庫、佇列、日誌，或被 agent 的對話紀錄與工具回傳記下來。
+* 同網路的被動偷看（降級模式也擋）。
+* 密文落盤：只存記憶體；盡力防換出（Windows `VirtualLock`／`CryptProtectMemory`，其他平台 `mlock`），保護失敗時退回可清零的位元組陣列。
+
+## 已知限制（不要高估這個功能）
+
+1. **與 agent 同一個作業系統帳號**：能讀 miniapp 行程記憶體或直接執行指令的惡意 agent 拿得到密文。這個功能防的是誤洩與落盤，不防刻意繞過。
+2. **不隔離 session**：`mcp_token` 是全部 agent 共用的一把，`from_session_id` 由 client 自報，所以任何持有者可用任何 `secret_id`；卡片上的請求者 session 只供辨識。
+3. **降級模式不防主動攻擊**：公鑰與頁面 JS 都沒經過驗證，能竄改 HTTP 頁面的人可以換掉公鑰或腳本。要完整模式請用 HTTPS 或 localhost。
+4. **環境變數注入會留字串副本**：`exec.Cmd` 需要字串，那份副本要等垃圾回收才消失。能用 stdin 時優先用 stdin。
+5. **編碼後的輸出只部分遮罩**：除了字面值，也遮 Base64（三種位元組對齊）、URL-safe Base64、hex 與百分比編碼（長度 8 以上的形式）。其他轉換（加密、反轉、切段、自訂編碼）不會被遮；直譯器的核准卡是這一項的主要防線。
+6. **非直譯器指令不需核准**：例如 `curl` 能把密文送到任意網址。請只對可信的指令使用，並看一眼核准以外的指令內容（是否改成全部都要核准是設計文件的待決定項目）。
+7. **記憶體鎖頁不是引用計數**：密文與提示私鑰用 `VirtualLock`／`mlock` 盡力防換出，但小緩衝區可能共用同一頁，釋放其中一個會連帶解開鄰居的鎖。只是少一層保護，不影響功能。
+8. **伺服器重啟即遺失**：提示與密文只在記憶體，重啟後 agent 需要重新請求。
+9. **沒有稽核紀錄**：這是刻意的「無紀錄保留」；也因此事後查不到誰用過哪份密文。
+
+## 設計取值（未經量測，可調整，需同步 spec）
+
+輸入卡預設勾選「只用一次」；同時待處理的提示與核准各最多 8 個；提示逾時 180 秒；核准逾時 60 秒、已核准未使用最長保留 10 分鐘；存活時間上限 24 小時；單一密文 16 KiB；`run_with_secret` 預設逾時 60 秒、上限 600 秒；每條輸出串流上限 64 KiB。
+
+## 驗證
+
+`go test ./internal/vault/ ./internal/shell/ ./internal/ws/ ./internal/mcp/ -run "Secret|Approval|RunDirect"`、`node scripts/secret-crypto.test.cjs`、`python scripts/secret-ui.test.py`（需要 Playwright 與 Edge）。
