@@ -35,6 +35,7 @@ func (h *wsConn) readLoop() {
 		if err := json.Unmarshal(raw, &msg); err != nil {
 			h.rejectMalformedQueueEdit(raw)
 			h.rejectMalformedQueueBatch(raw)
+			h.rejectMalformedSecretSubmit(raw)
 			var envelope struct {
 				Type      string `json:"type"`
 				RequestID string `json:"request_id"`
@@ -114,23 +115,12 @@ func (h *wsConn) handleMsg(msg clientMsg) {
 		h.onQueueEdit(msg)
 	case "queue_batch", "queue_batch_cancel":
 		h.onQueueBatch(msg)
+	case "secret_submit", "secret_cancel", "command_approval_decision":
+		h.onSecretMsg(msg)
 	case "queue_run_now":
 		h.dispatcher.RunNow(msg.ID)
 	case "queue_sync":
-		if h.isGuest || h.roomWake || h.mcpAgent {
-			h.send(serverMsg{Type: "error", Content: "只有擁有者可以同步完整佇列"})
-			return
-		}
-		dl := dispatchLock(h.sessionID)
-		dl.Lock()
-		update, err := queueUpdate(h.database, h.sessionID)
-		dl.Unlock()
-		if err != nil {
-			slog.Info(fmt.Sprintf("[ws] queue_sync: %v", err))
-			h.send(serverMsg{Type: "error", Content: "同步佇列失敗，請稍後再試"})
-			return
-		}
-		h.send(update)
+		h.onQueueSync()
 	case "set_input_mode":
 		h.onSetInputMode(msg)
 	case "set_codex_mode":

@@ -74,6 +74,9 @@ func (h *wsConn) canUseCodexQuestions() bool {
 }
 
 func (h *wsConn) send(msg serverMsg) bool {
+	if (msg.SecretPrompt != nil || msg.Approval != nil) && !h.canUseSecrets() {
+		return true // 密文提示只給擁有者連線
+	}
 	if msg.Question != nil && msg.Question.Native && !h.canUseCodexQuestions() {
 		return true
 	}

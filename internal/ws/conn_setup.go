@@ -107,6 +107,7 @@ func (h *wsConn) restoreState() {
 		h.send(serverMsg{Type: "question_request", Question: q})
 	}
 	pendingQuestions.Unlock()
+	h.restoreSecretPrompts()
 
 	if strings.TrimSpace(h.sess.ShellPending) != "" {
 		var p shellPendingPayload

@@ -113,6 +113,7 @@ func (r roomRuntime) listen(ctx context.Context, app *fiber.App, ln net.Listener
 		defer close(done)
 		r.watch(watchCtx)
 	}()
+	go ws.SecretVault().Run(watchCtx) // 到期的密文要清零，不能只靠下次存取時才發現過期
 	quotaDone := make(chan struct{})
 	go func() {
 		defer close(quotaDone)

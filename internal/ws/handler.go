@@ -117,6 +117,15 @@ type clientMsg struct {
 	// Previous、EditContent 只給 queue_edit。用 RawMessage 保留「缺欄／null／型別錯」的差異，不影響其他訊息的解析。
 	Previous    json.RawMessage `json:"previous,omitempty"`
 	EditContent json.RawMessage `json:"content,omitempty"`
+	// 臨時密文傳輸（secret_submit／secret_cancel）。Ciphertext 等只在記憶體解析，絕不寫入日誌。
+	PromptID        string `json:"prompt_id,omitempty"`
+	ClientPublicKey string `json:"client_public_key,omitempty"`
+	Nonce           string `json:"nonce,omitempty"`
+	Ciphertext      string `json:"ciphertext,omitempty"`
+	TTLSeconds      int    `json:"ttl_seconds,omitempty"`
+	SingleUse       bool   `json:"single_use,omitempty"`
+	ApprovalID      string `json:"approval_id,omitempty"`
+	Allow           bool   `json:"allow,omitempty"`
 }
 
 type serverMsg struct {
@@ -171,6 +180,10 @@ type serverMsg struct {
 	Error                   string          `json:"error,omitempty"`      // type=delivery 的送達錯誤
 	SyncState               string          `json:"sync_state,omitempty"` // type=sync（Telegram）：ready／offline
 	TelegramScope           *tgScope        `json:"telegram_scope,omitempty"`
+
+	// 臨時密文傳輸（secret_prompt／secret_prompt_done）。只送給擁有者連線，見 wsConn.send。
+	SecretPrompt *secretPromptMsg    `json:"secret_prompt,omitempty"`
+	Approval     *commandApprovalMsg `json:"approval,omitempty"` // command_approval／command_approval_done，同樣只給擁有者
 }
 
 type shellPendingPayload struct {
