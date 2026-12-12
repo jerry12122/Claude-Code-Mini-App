@@ -844,4 +844,5 @@ func registerTools(s *gomcp.Server, d *deps) {
 	gomcp.AddTool(s, &gomcp.Tool{Name: "resume_queue", Description: "解除 session 佇列的暫停並續跑（等同 UI 的繼續）。任務失敗（如額度用盡）會暫停佇列，暫停期間 send_message 只會排在尾端而不執行；get_queue 的 queue_paused 為 true 時用此工具。佇列為空或未暫停時無副作用"}, d.resumeQueue)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "shell_exec", Description: "非阻塞執行 shell 指令；立刻回傳，用 get_status 輪詢輸出"}, d.shellExec)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "get_quota", Description: "查詢 provider 用量配額"}, d.getQuota)
+	registerSecretTools(s, d)
 }
