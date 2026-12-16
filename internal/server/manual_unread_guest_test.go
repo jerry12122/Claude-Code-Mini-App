@@ -83,7 +83,7 @@ func TestGuestManualUnreadHidden(t *testing.T) {
 }
 
 func TestOwnerSessionPatchAuthIsSourceOnly(t *testing.T) {
-	b, err := os.ReadFile("server.go")
+	b, err := os.ReadFile("routes.go")
 	if err != nil {
 		t.Fatal(err)
 	}

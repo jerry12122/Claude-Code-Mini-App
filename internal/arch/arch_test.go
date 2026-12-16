@@ -84,10 +84,9 @@ var knownViolations = map[string][]string{
 	// 非測試碼 panic（logging 初始化失敗）
 	"R6_panic": {"internal/logging"},
 	// 超過單檔上限
-	"R7_file": {"internal/mcp/tools.go", "internal/server/server.go"},
+	"R7_file": {"internal/mcp/tools.go"},
 	// 超過單一函式上限
 	"R8_func": {
-		"internal/server/server.go:runNormal",       // 450 行，內嵌路由 handler 應移往 api
 		"internal/kiroacp/runner.go:Runner.runOnce", // 313 行
 		"cmd/desktop/main_windows.go:main",          // 視窗、托盤與輸入法診斷組裝
 	},

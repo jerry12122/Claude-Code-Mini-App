@@ -60,6 +60,8 @@ type SessionHandler struct {
 	TelegramHistory func(ctx context.Context, sessionID string, limit int, cursor string) (*tgclient.HistoryPageResult, error)
 	// TelegramMedia 串流一則 Telegram 檔案（server 接 Manager.OpenMedia）。不落地。
 	TelegramMedia func(ctx context.Context, sessionID string, msgID int) (name, mime string, body io.ReadCloser, err error)
+	// SyncModelOptions 重新抓各 CLI 的模型清單並回傳失敗的 agent_type（server 接 syncModelOptions）。
+	SyncModelOptions func() []string
 }
 
 func NewSessionHandler(database *db.DB) *SessionHandler {
@@ -132,6 +134,11 @@ func (h *SessionHandler) List(c *fiber.Ctx) error {
 }
 
 // ModelOptions GET /model-options/:agentType — 回傳該 agent 目前啟用的 model 選項。
+// RefreshModelOptions 不必重啟就重新抓各 CLI 的模型清單；會等到抓完才回（數秒），failed 為抓取失敗的 agent_type。
+func (h *SessionHandler) RefreshModelOptions(c *fiber.Ctx) error {
+	return c.JSON(fiber.Map{"failed": h.SyncModelOptions()})
+}
+
 func (h *SessionHandler) ModelOptions(c *fiber.Ctx) error {
 	agentType := strings.TrimSpace(c.Params("agentType"))
 	opts, err := h.db.ListModelOptions(agentType)
