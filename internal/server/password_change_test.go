@@ -317,6 +317,8 @@ func TestPasswordChangeSetupRestart(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	// 先關掉客戶端的閒置 keep-alive 連線：伺服器若在連線轉為閒置前就開始關機，會等到逾時才放掉它。
+	http.DefaultClient.CloseIdleConnections()
 	if srv.Shutdown(ctx) != nil {
 		t.Fatal("shutdown")
 	}
