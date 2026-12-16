@@ -1,6 +1,6 @@
 ## 1. 後端回合入口
 
-- [ ] 1.1 通過閘門的 `agent.Event` 改由 `internal/ws` 的 `applyRunEvent` 套用，且不新增攔截清單或第二種送訊函式：非 `delta` 仍先沖洗內容緩衝，`ctx` 已取消時只放行 `delta`、`done`、`error`、`permission_denied`、`session_init`，權限、佇列、shell、交接與寫庫仍在這個套用路徑裡，`runner.Run` 返回後的錯誤、交接與逗留通知仍走既有 `broadcast`。不碰 `NewHandler` 的 `switch msg.Type`（屬 `ws-message-dispatch-split` 範圍）。驗證：`go test ./internal/ws/` 通過，且 `go test ./internal/arch/` 通過而 `internal/arch/arch_test.go` 的 `knownViolations` 沒有新增條目。
+- [x] 1.1 通過閘門的 `agent.Event` 改由 `internal/ws` 的 `applyRunEvent` 套用，且不新增攔截清單或第二種送訊函式：非 `delta` 仍先沖洗內容緩衝，`ctx` 已取消時只放行 `delta`、`done`、`error`、`permission_denied`、`session_init`，權限、佇列、shell、交接與寫庫仍在這個套用路徑裡，`runner.Run` 返回後的錯誤、交接與逗留通知仍走既有 `broadcast`。不碰 `NewHandler` 的 `switch msg.Type`（屬 `ws-message-dispatch-split` 範圍）。驗證：`go test ./internal/ws/` 通過，且 `go test ./internal/arch/` 通過而 `internal/arch/arch_test.go` 的 `knownViolations` 沒有新增條目。
 
 ## 2. 前端訊息分派
 
