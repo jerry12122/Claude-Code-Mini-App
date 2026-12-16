@@ -20,8 +20,11 @@ func TestFolderCommand(t *testing.T) {
 }
 
 func TestVscodeURI(t *testing.T) {
-	if got := vscodeURI(`C:\Users\a b\proj`); got != "vscode://file/C:/Users/a b/proj" {
-		t.Fatalf("got=%q", got)
+	// filepath.ToSlash 只在 Windows 把反斜線轉成斜線，Windows 路徑的情境只能在 Windows 驗。
+	if runtime.GOOS == "windows" {
+		if got := vscodeURI(`C:\Users\a b\proj`); got != "vscode://file/C:/Users/a b/proj" {
+			t.Fatalf("got=%q", got)
+		}
 	}
 	if got := vscodeURI("/home/a b/proj"); got != "vscode://file/home/a b/proj" {
 		t.Fatalf("got=%q", got)
@@ -29,6 +32,9 @@ func TestVscodeURI(t *testing.T) {
 }
 
 func TestVscodeNoAdminCommand(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("explorer.exe 與 Windows 路徑只在 Windows 適用")
+	}
 	cmd := vscodeNoAdminCommand(`C:\Users\a b\proj`)
 	if cmd.Args[0] != "explorer.exe" {
 		t.Fatalf("args=%v", cmd.Args)

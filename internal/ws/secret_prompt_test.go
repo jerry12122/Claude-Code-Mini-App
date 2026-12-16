@@ -235,7 +235,10 @@ func TestSecretPromptExpires(t *testing.T) {
 	t.Cleanup(func() { secretPromptTimeout = old })
 
 	pid, pub := startPrompt(t, notes)
+	// 逾時計時器會在另一條 goroutine 改 prompts，讀取要持鎖。
+	secrets.mu.Lock()
 	p := secrets.prompts[pid]
+	secrets.mu.Unlock()
 	time.Sleep(150 * time.Millisecond)
 
 	if err := SubmitSecret("S1", pid, encryptFor(t, pub, "hunter2")); err == nil {

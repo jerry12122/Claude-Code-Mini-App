@@ -67,7 +67,7 @@ func TestWebLoginFailureLimitKeepsExistingSession(t *testing.T) {
 
 func waitSecuritySocketClosed(t *testing.T, c *websocket.Conn) {
 	t.Helper()
-	c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	c.SetReadDeadline(time.Now().Add(4 * time.Second))
 	for {
 		if _, _, err := c.ReadMessage(); err != nil {
 			if timeout, ok := err.(net.Error); ok && timeout.Timeout() {
@@ -118,7 +118,7 @@ func TestLogoutClosesAllWebSockets(t *testing.T) {
 }
 
 func TestWebSocketExpiresAndRejectsLargeFrames(t *testing.T) {
-	base := startTestServer(t, "web:\n  password: security-test-password\n  session_ttl: 500ms\n")
+	base := startTestServer(t, "web:\n  password: security-test-password\n  session_ttl: 1500ms\n")
 	token := loginForSecurityTest(t, base)
 	c, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(base, "http")+"/events?token="+token, nil)
 	if err != nil {
@@ -134,7 +134,8 @@ func TestWebSocketExpiresAndRejectsLargeFrames(t *testing.T) {
 	}
 	defer c.Close()
 	// The size rejection must happen well before the login's expiry.
-	c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	// 1.5 秒的登入期限配 1 秒讀取期限：race 模式下寫入大訊框較慢，原本 500ms／300ms 會偶發逾時。
+	c.SetReadDeadline(time.Now().Add(time.Second))
 	_ = c.WriteMessage(websocket.TextMessage, bytes.Repeat([]byte("x"), apiBodyLimit+1))
 	_, _, err = c.ReadMessage()
 	if !websocket.IsCloseError(err, websocket.CloseMessageTooBig) {

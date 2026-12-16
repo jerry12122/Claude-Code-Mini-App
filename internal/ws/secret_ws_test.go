@@ -62,9 +62,10 @@ func rowCounts(t *testing.T, database *db.DB, sessionID string) (int, int) {
 }
 
 func TestSecretWS_OwnerSubmitKeepsDBAndLogsClean(t *testing.T) {
-	database, dial, s := newSecretWSSession(t)
+	// 先換密文狀態再起伺服器：Cleanup 後進先出，伺服器連線收掉之後才還原全域。
 	freshSecrets(t)
 	secrets.notify = func(sid string, m serverMsg) { hub.Broadcast(sid, m) }
+	database, dial, s := newSecretWSSession(t)
 
 	logs := &syncBuf{}
 	old := slog.Default()
@@ -109,9 +110,10 @@ func TestSecretWS_OwnerSubmitKeepsDBAndLogsClean(t *testing.T) {
 }
 
 func TestSecretWS_GuestsNeverSeePromptOrSubmit(t *testing.T) {
-	database, dial, s := newSecretWSSession(t)
+	// 先換密文狀態再起伺服器：Cleanup 後進先出，伺服器連線收掉之後才還原全域。
 	freshSecrets(t)
 	secrets.notify = func(sid string, m serverMsg) { hub.Broadcast(sid, m) }
+	database, dial, s := newSecretWSSession(t)
 
 	owner := dialClient(t, dial(s.ID, ""))
 	owner.await(t, "owner sync", isType("sync"))
@@ -143,9 +145,10 @@ func TestSecretWS_GuestsNeverSeePromptOrSubmit(t *testing.T) {
 }
 
 func TestSecretWS_ReconnectShowsPendingPrompt(t *testing.T) {
-	_, dial, s := newSecretWSSession(t)
+	// 先換密文狀態再起伺服器：Cleanup 後進先出，伺服器連線收掉之後才還原全域。
 	freshSecrets(t)
 	secrets.notify = func(sid string, m serverMsg) { hub.Broadcast(sid, m) }
+	_, dial, s := newSecretWSSession(t)
 
 	res, _ := RequestSecret(s.ID, s.ID, "tok", "desc", 300)
 	for i := 0; i < 2; i++ { // 第二次模擬斷線重連
@@ -160,9 +163,10 @@ func TestSecretWS_ReconnectShowsPendingPrompt(t *testing.T) {
 }
 
 func TestSecretWS_OwnerCancelAndBadSubmitReportError(t *testing.T) {
-	_, dial, s := newSecretWSSession(t)
+	// 先換密文狀態再起伺服器：Cleanup 後進先出，伺服器連線收掉之後才還原全域。
 	freshSecrets(t)
 	secrets.notify = func(sid string, m serverMsg) { hub.Broadcast(sid, m) }
+	_, dial, s := newSecretWSSession(t)
 
 	owner := dialClient(t, dial(s.ID, ""))
 	owner.await(t, "sync", isType("sync"))
@@ -190,9 +194,10 @@ func TestSecretWS_OwnerCancelAndBadSubmitReportError(t *testing.T) {
 }
 
 func TestSecretWS_ApprovalOwnerOnly(t *testing.T) {
-	database, dial, s := newSecretWSSession(t)
+	// 先換密文狀態再起伺服器：Cleanup 後進先出，伺服器連線收掉之後才還原全域。
 	freshSecrets(t)
 	secrets.notify = func(sid string, m serverMsg) { hub.Broadcast(sid, m) }
+	database, dial, s := newSecretWSSession(t)
 
 	owner := dialClient(t, dial(s.ID, ""))
 	owner.await(t, "owner sync", isType("sync"))
@@ -221,11 +226,13 @@ func TestSecretWS_ApprovalOwnerOnly(t *testing.T) {
 
 // 使用者在卡片上操作完，要自動喚醒 agent：訊息帶 secret_id／approval_id，但不含密文。
 func TestSecretWS_ActionsWakeAgent(t *testing.T) {
-	_, dial, s := newSecretWSSession(t)
+	// 先換密文狀態再起伺服器：Cleanup 後進先出，伺服器連線收掉之後才還原全域。
 	freshSecrets(t)
 	secrets.notify = func(sid string, m serverMsg) { hub.Broadcast(sid, m) }
+	var wokeMu sync.Mutex
 	var woke []string
-	secretWake = func(_ *wsConn, text string) { woke = append(woke, text) }
+	secretWake = func(_ *wsConn, text string) { wokeMu.Lock(); woke = append(woke, text); wokeMu.Unlock() }
+	_, dial, s := newSecretWSSession(t)
 
 	owner := dialClient(t, dial(s.ID, ""))
 	owner.await(t, "sync", isType("sync"))
@@ -244,6 +251,8 @@ func TestSecretWS_ActionsWakeAgent(t *testing.T) {
 	owner.await(t, "approval done", isType("command_approval_done"))
 	owner.barrier(t)
 
+	wokeMu.Lock()
+	defer wokeMu.Unlock()
 	if len(woke) != 2 || !strings.Contains(woke[0], `"tok"`) || !strings.Contains(woke[1], ap.ApprovalID) {
 		t.Fatalf("喚醒訊息不符: %q", woke)
 	}

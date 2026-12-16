@@ -169,6 +169,8 @@ func startQuotaE2E(t *testing.T, refresh func(context.Context, string) (quota.Sn
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
+		// 先關掉客戶端的閒置 keep-alive 連線：伺服器若在連線轉為閒置前就開始關機，會等到逾時才放掉它。
+		http.DefaultClient.CloseIdleConnections()
 		if err := srv.Shutdown(ctx); err != nil {
 			t.Errorf("Shutdown: %v", err)
 		}
