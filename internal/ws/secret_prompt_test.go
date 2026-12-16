@@ -47,7 +47,9 @@ func freshSecrets(t *testing.T) *secretNotes {
 	notes := &secretNotes{}
 	secrets = newSecretState()
 	secrets.notify = notes.add
-	t.Cleanup(func() { secrets = old })
+	oldWake := secretWake
+	secretWake = func(*wsConn, string) {}
+	t.Cleanup(func() { secrets, secretWake = old, oldWake })
 	return notes
 }
 

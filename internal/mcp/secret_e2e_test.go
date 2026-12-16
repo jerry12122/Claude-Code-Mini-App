@@ -44,6 +44,10 @@ func TestSecretE2E(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(old) })
 
+	var woke []string
+	var wokeMu sync.Mutex
+	t.Cleanup(ws.SetSecretWake(func(_, text string) { wokeMu.Lock(); woke = append(woke, text); wokeMu.Unlock() }))
+
 	app := fiber.New(fiber.Config{DisableStartupMessage: true})
 	app.Get("/sessions/:id/ws", fiberws.New(ws.NewHandler(e.d.db, "", ws.ShellOpts{}, nil, tg.NotifyConfig{})))
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -151,6 +155,11 @@ func TestSecretE2E(t *testing.T) {
 		t.Fatalf("資料表筆數改變: messages %d->%d queued %d->%d", len(msgsBefore), len(msgsAfter), queueBefore, queueAfter)
 	}
 	time.Sleep(100 * time.Millisecond)
+	wokeMu.Lock()
+	if len(woke) != 1 || !strings.Contains(woke[0], `"sudo-main"`) {
+		t.Fatalf("提交後應喚醒 agent 一次: %q", woke)
+	}
+	wokeMu.Unlock()
 	rawMu.Lock()
 	all := append(append([]string{logs.String()}, toolResults...), raw...)
 	rawMu.Unlock()

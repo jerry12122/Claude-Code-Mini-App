@@ -42,6 +42,7 @@ func (h *wsConn) onSecretSubmit(msg clientMsg) {
 		h.send(serverMsg{Type: "error", Content: "只有擁有者可以提供密文"})
 		return
 	}
+	secretID := promptSecretID(h.sessionID, msg.PromptID)
 	err := SubmitSecret(h.sessionID, msg.PromptID, secretSubmission{
 		ClientPublicKey: msg.ClientPublicKey, Nonce: msg.Nonce, Ciphertext: msg.Ciphertext,
 		TTLSeconds: msg.TTLSeconds, SingleUse: msg.SingleUse,
@@ -52,6 +53,28 @@ func (h *wsConn) onSecretSubmit(msg clientMsg) {
 		return
 	}
 	slog.Info(fmt.Sprintf("[ws] secret_submit 已接受 prompt=%s", msg.PromptID))
+	h.wakeAgent(fmt.Sprintf("[系統通知] 使用者已在輸入卡提供密文 %q。請接續剛才的工作，用 run_with_secret 使用它。", secretID))
+}
+
+// wakeAgent 在使用者操作完密文卡後替他「說一聲」，省得他再打字叫 agent 繼續。
+// 只在 agent 這一輪已結束時送：還在跑的 agent 通常正在輪詢結果，再塞一則訊息只會多跑一輪。
+func (h *wsConn) wakeAgent(text string) {
+	if taskIsActive(h.sessionID) {
+		return
+	}
+	secretWake(h, text)
+}
+
+// SetSecretWake 讓跨套件的測試攔截喚醒訊息（避免真的啟動 agent 行程）；回傳還原函式。
+func SetSecretWake(f func(sessionID, text string)) (restore func()) {
+	old := secretWake
+	secretWake = func(h *wsConn, text string) { f(h.sessionID, text) }
+	return func() { secretWake = old }
+}
+
+// secretWake 把喚醒訊息當作使用者輸入送出；var：測試替換。
+var secretWake = func(h *wsConn, text string) {
+	h.dispatcher.Dispatch(clientMsg{Type: "input", Data: text})
 }
 
 func (h *wsConn) onSecretCancel(msg clientMsg) {
@@ -59,11 +82,13 @@ func (h *wsConn) onSecretCancel(msg clientMsg) {
 		h.send(serverMsg{Type: "error", Content: "只有擁有者可以取消密文提示"})
 		return
 	}
+	secretID := promptSecretID(h.sessionID, msg.PromptID)
 	if err := CancelSecretPrompt(h.sessionID, msg.PromptID); err != nil {
 		h.sendSecretError(msg.PromptID, err.Error())
 		return
 	}
 	slog.Info(fmt.Sprintf("[ws] secret_cancel prompt=%s", msg.PromptID))
+	h.wakeAgent(fmt.Sprintf("[系統通知] 使用者取消了密文 %q 的輸入卡。不要重複索取，先問使用者下一步。", secretID))
 }
 
 func (h *wsConn) onCommandApprovalDecision(msg clientMsg) {
@@ -76,6 +101,11 @@ func (h *wsConn) onCommandApprovalDecision(msg clientMsg) {
 		return
 	}
 	slog.Info(fmt.Sprintf("[ws] command_approval_decision approval=%s allow=%v", msg.ApprovalID, msg.Allow))
+	if msg.Allow {
+		h.wakeAgent(fmt.Sprintf("[系統通知] 使用者已核准指令（approval_id=%s）。請用完全相同的參數與這個 approval_id 再呼叫 run_with_secret。", msg.ApprovalID))
+		return
+	}
+	h.wakeAgent(fmt.Sprintf("[系統通知] 使用者拒絕了指令（approval_id=%s）。不要重試同一個指令，先問使用者下一步。", msg.ApprovalID))
 }
 
 func (h *wsConn) sendSecretError(promptID, reason string) {

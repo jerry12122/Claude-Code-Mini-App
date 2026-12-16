@@ -264,8 +264,8 @@ func runSecretCommand(ctx context.Context, in runWithSecretIn, workdir string) (
 }
 
 func registerSecretTools(s *gomcp.Server, d *deps) {
-	gomcp.AddTool(s, &gomcp.Tool{Name: "request_secret", Description: "向使用者要一份密碼或 token，不經聊天內容。非阻塞：status 為 pending 時使用者還沒輸入，請稍後用同一個工具輪詢；stored 才可用 run_with_secret；cancelled／expired 只回報一次，代表使用者拒絕或沒回應，不要連續重問。結果永遠不含密文值"}, d.requestSecret)
-	gomcp.AddTool(s, &gomcp.Tool{Name: "run_with_secret", Description: "用已儲存的密文在本機直接啟動指令（不經 shell），密文只經 env_var 或 stdin 注入，輸出會先遮罩再回傳。python、node、bash、powershell 等直譯器需要使用者核准：先回 approval_pending，核准後帶相同指令與 approval_id 再呼叫。其他指令不需核准，請只對可信的指令使用。預設逾時 60 秒、上限 600 秒"}, d.runWithSecret)
+	gomcp.AddTool(s, &gomcp.Tool{Name: "request_secret", Description: "向使用者要一份密碼或 token，不經聊天內容。非阻塞：status 為 pending 時使用者還沒輸入，請稍後用同一個工具輪詢；stored 才可用 run_with_secret；cancelled／expired 只回報一次，代表使用者拒絕或沒回應，不要連續重問。結果永遠不含密文值。送出卡片後可以結束這一輪、不必空等：使用者操作完，伺服器會自動以「[系統通知]」訊息喚醒你"}, d.requestSecret)
+	gomcp.AddTool(s, &gomcp.Tool{Name: "run_with_secret", Description: "用已儲存的密文在本機直接啟動指令（不經 shell），密文只經 env_var 或 stdin 注入，輸出會先遮罩再回傳。python、node、bash、powershell 等直譯器需要使用者核准：先回 approval_pending，核准後帶相同指令與 approval_id 再呼叫。其他指令不需核准，請只對可信的指令使用。預設逾時 60 秒、上限 600 秒。回 approval_pending 後可結束這一輪，使用者核准時會收到「[系統通知]」"}, d.runWithSecret)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "list_secrets", Description: "列出目前有效密文的 id、描述、剩餘秒數與使用次數；不含密文值"}, d.listSecrets)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "revoke_secret", Description: "立即清除一份密文；id 不存在時回錯誤"}, d.revokeSecret)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "revoke_all_secrets", Description: "立即清除全部密文，回傳清除筆數"}, d.revokeAllSecrets)

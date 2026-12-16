@@ -197,6 +197,17 @@ func (s *secretState) dropLocked(p *secretPrompt) {
 	delete(s.bySecret, p.secretID)
 }
 
+// promptSecretID 回傳待處理提示的 secret_id（找不到或不屬於該 session 回空字串），只用來組喚醒訊息。
+func promptSecretID(sessionID, promptID string) string {
+	s := secrets
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p := s.prompts[promptID]; p != nil && p.sessionID == sessionID {
+		return p.secretID
+	}
+	return ""
+}
+
 // SubmitSecret 解密並存入密文庫。解密或存放失敗時回錯誤且提示維持待處理；成功才丟棄私鑰。
 // sessionID 必須是提示所屬的 session（呼叫端另外確認這條連線是擁有者連線）。
 func SubmitSecret(sessionID, promptID string, sub secretSubmission) error {

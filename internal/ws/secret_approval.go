@@ -12,8 +12,8 @@ import (
 )
 
 var (
-	approvalTimeout = 60 * time.Second // 未回應視為拒絕；var：測試縮短用
-	approvalKeep    = 10 * time.Minute // 已核准但未使用的最長保留時間
+	approvalTimeout = 180 * time.Second // 未回應視為拒絕；var：測試縮短用
+	approvalKeep    = 10 * time.Minute  // 已核准但未使用的最長保留時間
 )
 
 var errUnknownApproval = errors.New("核准不存在、已逾時或已處理")

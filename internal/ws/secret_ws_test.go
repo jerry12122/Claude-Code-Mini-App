@@ -218,3 +218,38 @@ func TestSecretWS_ApprovalOwnerOnly(t *testing.T) {
 		t.Fatalf("擁有者核准應生效: %+v", got)
 	}
 }
+
+// 使用者在卡片上操作完，要自動喚醒 agent：訊息帶 secret_id／approval_id，但不含密文。
+func TestSecretWS_ActionsWakeAgent(t *testing.T) {
+	_, dial, s := newSecretWSSession(t)
+	freshSecrets(t)
+	secrets.notify = func(sid string, m serverMsg) { hub.Broadcast(sid, m) }
+	var woke []string
+	secretWake = func(_ *wsConn, text string) { woke = append(woke, text) }
+
+	owner := dialClient(t, dial(s.ID, ""))
+	owner.await(t, "sync", isType("sync"))
+
+	res, _ := RequestSecret(s.ID, s.ID, "tok", "d", 300)
+	prompt := owner.await(t, "secret_prompt", isType("secret_prompt"))
+	pub, _ := prompt["secret_prompt"].(map[string]any)["server_public_key"].(string)
+	const plain = "wake-plaintext-unique"
+	owner.send(t, submitMap(res.PromptID, encryptFor(t, pub, plain)))
+	owner.await(t, "done", isType("secret_prompt_done"))
+
+	spec := CommandSpec{SecretID: "tok", Executable: "python", Injection: "stdin"}
+	ap := RequestCommandApproval(s.ID, spec, "")
+	owner.await(t, "approval", isType("command_approval"))
+	owner.send(t, map[string]any{"type": "command_approval_decision", "approval_id": ap.ApprovalID, "allow": true})
+	owner.await(t, "approval done", isType("command_approval_done"))
+	owner.barrier(t)
+
+	if len(woke) != 2 || !strings.Contains(woke[0], `"tok"`) || !strings.Contains(woke[1], ap.ApprovalID) {
+		t.Fatalf("喚醒訊息不符: %q", woke)
+	}
+	for _, w := range woke {
+		if strings.Contains(w, plain) {
+			t.Fatalf("喚醒訊息含密文: %q", w)
+		}
+	}
+}
