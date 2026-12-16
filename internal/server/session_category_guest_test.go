@@ -87,7 +87,7 @@ func TestGuestCannotReadOrWriteSessionCategories(t *testing.T) {
 }
 
 func TestSessionCategoryRoutesUseOwnerMiddleware(t *testing.T) {
-	b, err := os.ReadFile("server.go")
+	b, err := os.ReadFile("routes.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestSessionCategoryRoutesUseOwnerMiddleware(t *testing.T) {
 		`app.Delete("/session-categories/:id", authMiddleware, ch.Delete)`,
 	} {
 		if !strings.Contains(src, line) {
-			t.Fatalf("server.go 缺少擁有者路由：%s", line)
+			t.Fatalf("routes.go 缺少擁有者路由：%s", line)
 		}
 	}
 	if strings.Contains(guestFile(t), "/session-categories") {

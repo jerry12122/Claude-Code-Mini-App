@@ -127,7 +127,8 @@ HTTP handler。職責是**解析請求、呼叫下層、組出回應**。
 組裝：讀設定、開 DB、建 handler、註冊路由、啟動與關閉。
 
 **路由的 handler 必須是 `api` 的具名方法，不得在 `server` 內寫匿名 handler。**
-目前 `runNormal` 內有約 10 個內嵌 handler 違反此條（見第 8 節）。
+登入、Telegram 換 token、登出與 `/config` 在 `api.AuthHandler`；驗證中介層在 `server/auth_middleware.go`，
+路由分組註冊在 `server/routes.go`，`runNormal` 只依序呼叫這些步驟。
 
 ### L8 `cmd/`
 
@@ -230,8 +231,7 @@ go test ./...                 # 全部測試（含上述分層檢查）
 
 | 編號 | 項目 | 處理方向 |
 |---|---|---|
-| R8 | `server/server.go:runNormal`（450 行） | 內嵌的約 10 個路由 handler（登入、Telegram 驗證、`/config`、`/model-options/refresh`）移往 `api`，比照既有的 `sh`／`shareH`／`sth` 寫法 |
-| R7 | `mcp/tools.go`、`server/server.go` | 隨上面一項一起縮小 |
+| R7 | `mcp/tools.go` | 待拆 |
 | R8 | `kiroacp/runner.go:Runner.runOnce`（313 行） | 拆出 ACP 握手與回合串流 |
 | R8 | `cmd/desktop/main_windows.go:main`（185 行） | 視窗與托盤組裝，低優先 |
 | R2 | `tgclient` 註冊 runner 卻 import `ws` | 把 `ws` 的廣播抽成 `tgclient` 自己定義的 callback 介面，由 `server` 注入 |
@@ -247,5 +247,7 @@ go test ./...                 # 全部測試（含上述分層檢查）
 | R8 | `cursor/runner.go:Runner.Run`（165 行） | 旗標組裝拆成 `cursorArgs`、子進程組裝拆成 `cursorCommand` |
 | R8 | `ws/conn_agent.go:wsConn.runAgent`（617 行） | 授權與提問閉包抽成 `wsConn` 方法（`conn_agent_perm.go`）；背景回合改由 `runTurn`（`conn_turn.go`）持有狀態，事件 `switch` 搬成 `(*runTurn).applyRunEvent` |
 | R7 | `ws/conn_agent.go` | 隨上一項縮到 276 行 |
+| R8 | `server/server.go:runNormal`（450 行） | 登入、Telegram、登出、`/config` 移到 `api.AuthHandler`，`/model-options/refresh` 改為 `SessionHandler.RefreshModelOptions`，驗證中介層與各組路由搬成具名函式；`runNormal` 剩 96 行 |
+| R7 | `server/server.go` | 隨上一項縮到 326 行 |
 
 處理掉一項，就從 `arch_test.go` 的 `knownViolations` 刪掉對應條目。R11 會確保白名單不殘留死條目。

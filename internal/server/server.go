@@ -4,20 +4,15 @@ package server
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/subtle"
 	"fmt"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
-	fiberws "github.com/gofiber/contrib/websocket"
 	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/fiber/v2/middleware/adaptor"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/antigravity"
@@ -29,14 +24,10 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/cursor"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/kiro"
-	mymcp "github.com/jerry12122/Claude-Code-Mini-App/internal/mcp"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/quota"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/static"
-	"github.com/jerry12122/Claude-Code-Mini-App/internal/sysmon"
-	"github.com/jerry12122/Claude-Code-Mini-App/internal/tg"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/tgclient"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/version"
-	"github.com/jerry12122/Claude-Code-Mini-App/internal/ws"
 )
 
 // Server 是已綁定 port 的 Fiber 服務。
@@ -171,379 +162,27 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	telegramSessions := auth.NewStore(sessionTTL)
 	password := &webPassword{hash: cfg.Web.PasswordHash, sessions: sessions, persist: cfg.SavePasswordHash}
 
-	database, err := db.Open(cfg.DB.Path)
+	database, err := openNormalDB(cfg, external)
 	if err != nil {
-		return nil, fmt.Errorf("DB 初始化失敗: %v", err)
-	}
-
-	if err := recoverSessionsAfterStartup(database, time.Now()); err != nil {
-		database.Close()
 		return nil, err
 	}
-	if err := database.ResetPendingMessages(); err != nil {
-		database.Close()
-		return nil, fmt.Errorf("重啟訊息狀態恢復失敗: %w", err)
-	}
-	if err := database.RecoverRoomJobs(); err != nil {
-		database.Close()
-		return nil, fmt.Errorf("工作室派工狀態恢復失敗: %w", err)
-	}
-	// 背景執行：各 CLI 抓清單各要 1 秒上下，而且失敗本來就不擋啟動。
-	// 隔離啟動不跑這段，避免臨時程序去叫真 CLI。
-	if external.refresh == nil {
-		go syncModelOptions(database)
-	}
 
-	for _, id := range cfg.WhitelistTgIDs {
-		if err := database.AddUser(id, ""); err != nil {
-			slog.Info(fmt.Sprintf("新增白名單使用者 %d 失敗: %v", id, err))
-		}
-	}
-	if len(cfg.WhitelistTgIDs) > 0 {
-		slog.Info(fmt.Sprintf("白名單已載入，共 %d 位使用者", len(cfg.WhitelistTgIDs)))
-	}
-
-	app := fiber.New(fiber.Config{
-		DisableStartupMessage:        false,
-		EnableTrustedProxyCheck:      true,
-		TrustedProxies:               cfg.Web.TrustedProxies,
-		BodyLimit:                    smallBodyLimit,
-		StreamRequestBody:            true,
-		ReadTimeout:                  2 * time.Minute,
-		DisablePreParseMultipartForm: true,
-	})
-
-	app.Server().HeaderReceived = requestLimits
-	app.Use(func(c *fiber.Ctx) error {
-		defer func() {
-			if c.Context().RequestBodyStream() != nil {
-				c.Context().SetConnectionClose()
-			}
-		}()
-		return c.Next()
-	})
-	app.Use(rejectCompressedBody)
-
-	// 沒帶 Cache-Control 時 Chromium 會依 Last-Modified 啟發式快取，改了前端檔案後 F5 仍吃舊的（桌面版又沒有強制重載）。
-	// no-cache = 每次向 server 驗證，沒變動回 304，不是不快取。
-	// 全域注入防爬蟲與安全標頭，防止公網被搜尋引擎或自動化工具收錄與探測。
-	app.Use(func(c *fiber.Ctx) error {
-		c.Set("Cache-Control", "no-cache")
-		c.Set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet")
-		c.Set("X-Content-Type-Options", "nosniff")
-		c.Set("Referrer-Policy", "no-referrer")
-		return c.Next()
-	})
-
-	// 爬蟲排除協議：全面禁止檢索
-	app.Get("/robots.txt", func(c *fiber.Ctx) error {
-		c.Set(fiber.HeaderContentType, "text/plain; charset=utf-8")
-		return c.SendString("User-agent: *\nDisallow: /\n")
-	})
+	app := newNormalApp(cfg)
 	// 首頁、JS、favicon 與分享頁都來自同一個前端資源來源（static.Assets）。
 	assets := static.Assets
-	app.Use(staticCompress())
-	app.Use(static.Handler(assets))
-	// 聊天截圖（media.SaveBase64Image 寫入 internal/static/uploads）仍由磁碟提供，與嵌入的前端資源分開。
-	app.Use("/uploads", static.UploadsHandler(static.Uploads))
+	registerFrontend(app, assets)
 
-	// 前端啟動時先問要不要進設定精靈。不需登入；cli-check 與 save 在正常模式不註冊，所以是 404。
-	app.Get("/setup/status", func(c *fiber.Ctx) error {
-		return c.JSON(fiber.Map{"needs_setup": false})
-	})
-
-	app.Post("/auth/login", smallJSONBody, api.LoginFailureLimiter(), func(c *fiber.Ctx) error {
-		if cfg.NoAuth {
-			return c.Status(400).JSON(fiber.Map{"error": "no_auth 模式下不需登入"})
-		}
-		if cfg.Web.PasswordHash == "" {
-			return c.Status(400).JSON(fiber.Map{"error": "伺服器未設定 web 密碼"})
-		}
-
-		ip := auth.RealIP(c)
-		if !auth.IsAllowed(ip, allowedNets) {
-			slog.Warn("[auth] 拒絕登入請求，非內網 IP", "ip", ip)
-			return c.Status(403).JSON(fiber.Map{"error": "僅允許內網存取"})
-		}
-
-		var body struct {
-			Password string `json:"password"`
-			TgUserID int64  `json:"tg_user_id"`
-		}
-		if err := c.BodyParser(&body); err != nil || body.Password == "" {
-			return c.Status(400).JSON(fiber.Map{"error": "請提供 password 欄位"})
-		}
-		if len(body.Password) > 72 {
-			return c.Status(400).JSON(fiber.Map{"error": "密碼不可超過 72 個 UTF-8 位元組"})
-		}
-		valid, loginErr := password.login(body.Password, func() error {
-			var bindTgID int64
-			if body.TgUserID != 0 {
-				allowed, err := database.IsUserAllowed(body.TgUserID)
-				if err != nil {
-					return c.Status(500).JSON(fiber.Map{"error": "DB 錯誤"})
-				}
-				if !allowed {
-					slog.Warn("[auth] Web 登入拒絕：不在白名單", "tg_user_id", body.TgUserID)
-					return c.Status(403).JSON(fiber.Map{"error": "tg_user_id 不在白名單內"})
-				}
-				bindTgID = body.TgUserID
-			} else {
-				if cfg.Web.DefaultNotifyTgID != 0 {
-					ok, err := database.IsUserAllowed(cfg.Web.DefaultNotifyTgID)
-					if err != nil {
-						return c.Status(500).JSON(fiber.Map{"error": "DB 錯誤"})
-					}
-					if ok {
-						bindTgID = cfg.Web.DefaultNotifyTgID
-					} else {
-						slog.Warn("[auth] default_notify_tg_id 不在白名單，略過", "tg_id", cfg.Web.DefaultNotifyTgID)
-					}
-				}
-				if bindTgID == 0 {
-					autoID, err := database.DefaultNotifyTgIDIfSingle()
-					if err != nil {
-						return c.Status(500).JSON(fiber.Map{"error": "DB 錯誤"})
-					}
-					bindTgID = autoID
-				}
-			}
-
-			token, err := sessions.Create(bindTgID)
-			if err != nil {
-				return c.Status(500).JSON(fiber.Map{"error": "無法建立 session"})
-			}
-			slog.Info("[auth] Web 登入成功", "ip", ip)
-			return c.JSON(fiber.Map{"ok": true, "token": token})
-		})
-		if !valid {
-			slog.Warn("[auth] Web 密碼錯誤", "ip", ip)
-			return c.Status(401).JSON(fiber.Map{"error": "密碼錯誤"})
-		}
-		return loginErr
-	})
+	authH := api.NewAuthHandler(cfg, database, sessions, telegramSessions, allowedNets, password.login)
+	app.Post("/auth/login", smallJSONBody, api.LoginFailureLimiter(), authH.Login)
 	password.register(app, cfg, allowedNets)
+	app.Post("/auth/telegram", api.JoinLimiter(), smallJSONBody, authH.Telegram)
+	app.Post("/auth/logout", authH.Logout)
 
-	app.Post("/auth/telegram", api.JoinLimiter(), smallJSONBody, func(c *fiber.Ctx) error {
-		if cfg.NoAuth {
-			return c.JSON(fiber.Map{"token": "tg_no_auth"})
-		}
-		user, err := tg.Verify(c.Get("X-Telegram-Init-Data"), cfg.BotToken)
-		if err != nil {
-			return c.Status(401).JSON(fiber.Map{"error": "登入已失效，請重新開啟 Mini App；草稿會保留", "code": "telegram_auth_expired"})
-		}
-		allowed, err := database.IsUserAllowed(user.ID)
-		if err != nil {
-			return fiber.ErrInternalServerError
-		}
-		if !allowed {
-			return fiber.ErrForbidden
-		}
-		token, err := telegramSessions.Create(user.ID)
-		if err != nil {
-			return fiber.ErrInternalServerError
-		}
-		c.Set("Cache-Control", "no-store")
-		return c.JSON(fiber.Map{"token": "tg_" + token})
-	})
-
-	app.Post("/auth/logout", func(c *fiber.Ctx) error {
-		token := webSessionToken(c)
-		if token != "" {
-			sessions.Delete(token)
-			telegramSessions.Delete(strings.TrimPrefix(token, "tg_"))
-		}
-		c.Cookie(&fiber.Cookie{
-			Name:     "session_token",
-			Value:    "",
-			MaxAge:   -1,
-			HTTPOnly: true,
-			SameSite: "Strict",
-		})
-		return c.JSON(fiber.Map{"ok": true})
-	})
-
-	authMiddleware := func(c *fiber.Ctx) error {
-		// 即使 no_auth 或非 loopback，也標記 agent 憑證；不可借 UI 路由代答／刪除。
-		if cfg.McpToken != "" && subtle.ConstantTimeCompare([]byte(c.Get("Authorization")), []byte("Bearer "+cfg.McpToken)) == 1 {
-			c.Locals("mcp_agent", true)
-		}
-		c.Locals("max_message_bytes", cfg.Server.MaxMessageBytes)
-		authorizedNext := func() error {
-			if err := readJSONBody(c, cfg.Server.MaxMessageBytes); err != nil {
-				return err
-			}
-			return c.Next()
-		}
-		if cfg.NoAuth {
-			// no_auth 下帶訪客 token 的請求仍須受角色／範圍限制，否則開發時無法驗證訪客模式。
-			if t := guestToken(c); t != "" {
-				return guestAuth(database, c, t)
-			}
-			return authorizedNext()
-		}
-
-		// Fresh initData is exchanged once; active sessions survive its 24-hour age.
-		rawTGToken := webSessionToken(c)
-		tgToken := strings.Clone(strings.TrimPrefix(rawTGToken, "tg_"))
-		if valid, userID := telegramSessions.Validate(tgToken); valid {
-			allowed, err := database.IsUserAllowed(userID)
-			if err != nil {
-				return fiber.ErrInternalServerError
-			}
-			if !allowed {
-				telegramSessions.Delete(tgToken)
-				return fiber.ErrForbidden
-			}
-			if !telegramSessions.Refresh(tgToken) {
-				return fiber.ErrUnauthorized
-			}
-			expiry, revoked, _ := telegramSessions.Lifetime(tgToken)
-			c.Locals("tg_id", userID)
-			c.Locals("auth_expires", expiry)
-			c.Locals("auth_revoked", revoked)
-			c.Locals("auth_refresh_interval", max(time.Millisecond, min(sessionTTL/3, 30*time.Second)))
-			c.Locals("auth_refresh", func() bool {
-				allowed, err := database.IsUserAllowed(userID)
-				return err == nil && allowed && telegramSessions.Refresh(tgToken)
-			})
-			return authorizedNext()
-		}
-
-		if strings.HasPrefix(rawTGToken, "tg_") {
-			return fiber.ErrUnauthorized
-		}
-
-		// bot_token 為空時簽章金鑰是公開可算的（HMAC-SHA256(WebAppData, "")），
-		// 偽造的 initData 會通過 tg.Verify。標頭與查詢參數都當沒有，改走後面的驗證。
-		var initData string
-		if cfg.BotToken != "" {
-			initData = c.Get("X-Telegram-Init-Data")
-			if initData == "" {
-				initData = c.Query("initData")
-			}
-		}
-		if initData != "" {
-			user, err := tg.Verify(initData, cfg.BotToken)
-			if err != nil {
-				slog.Warn("[auth] TG 驗證失敗", "err", err)
-				return c.Status(401).JSON(fiber.Map{"error": "Telegram 驗證失敗"})
-			}
-			allowed, err := database.IsUserAllowed(user.ID)
-			if err != nil {
-				return c.Status(500).JSON(fiber.Map{"error": "DB 錯誤"})
-			}
-			if !allowed {
-				slog.Warn("[auth] 拒絕使用者", "tg_id", user.ID, "username", user.Username)
-				return c.Status(403).JSON(fiber.Map{"error": "無存取權限"})
-			}
-			slog.Debug("[auth] TG 驗證通過", "tg_id", user.ID, "username", user.Username)
-			c.Locals("tg_id", user.ID)
-			c.Locals("auth_expires", user.AuthDate.Add(tg.MaxInitDataAge))
-			return authorizedNext()
-		}
-
-		// 臨時分享的訪客（guest token）：在 TG 驗證之後、內網 IP 檢查之前；訪客來自外網，不受內網限制，
-		// 改由 guestAuth 做 token 有效性（撤銷／到期）與路由範圍檢查。
-		if t := guestToken(c); t != "" {
-			return guestAuth(database, c, t)
-		}
-
-		if cfg.McpToken != "" {
-			if h := c.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-				token := strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
-				if subtle.ConstantTimeCompare([]byte(token), []byte(cfg.McpToken)) == 1 {
-					c.Locals("mcp_agent", true)
-					return authorizedNext()
-				}
-			}
-		}
-
-		ip := auth.RealIP(c)
-		if !auth.IsAllowed(ip, allowedNets) {
-			slog.Warn("[auth] 拒絕非內網 IP", "ip", ip)
-			return c.Status(403).JSON(fiber.Map{"error": "僅允許內網存取"})
-		}
-
-		token := webSessionToken(c)
-		ok, webTgID := sessions.Validate(token)
-		if !ok {
-			return c.Status(401).JSON(fiber.Map{"error": "請先登入"})
-		}
-		expiry, revoked, valid := sessions.Lifetime(token)
-		if !valid {
-			return c.SendStatus(fiber.StatusUnauthorized)
-		}
-		c.Locals("auth_expires", expiry)
-		c.Locals("auth_revoked", revoked)
-		if webTgID != 0 {
-			c.Locals("tg_id", webTgID)
-		}
-
-		return authorizedNext()
-	}
-
-	shareH := api.NewShareHandler(database, api.ShareHooks{Kick: ws.KickShare, Online: ws.ShareOnline}, assets)
-	sh := api.NewSessionHandler(database)
-	sh.OnSharesRevoked = shareH.KickAll
-	app.Get("/sessions", authMiddleware, sh.List)
-	app.Post("/sessions", authMiddleware, sh.Create)
-	app.Post("/sessions/read-all", authMiddleware, sh.ReadAll)
-	app.Patch("/sessions/:id", authMiddleware, sh.Patch)
-	app.Delete("/sessions/:id", authMiddleware, sh.Delete)
-	app.Get("/sessions/:id/messages", authMiddleware, sh.Messages)
-	app.Get("/sessions/:id/tg-media/:msgId", authMiddleware, sh.TelegramMediaHTTP)
-	app.Get("/model-options/:agentType", authMiddleware, sh.ModelOptions)
-	// 不必重啟就重新抓各 CLI 的模型清單；會等到抓完才回（數秒），failed 為抓取失敗的 agent_type。
-	app.Post("/model-options/refresh", authMiddleware, func(c *fiber.Ctx) error {
-		return c.JSON(fiber.Map{"failed": syncModelOptions(database)})
-	})
-	app.Get("/work-dirs", authMiddleware, sh.ListWorkDirs)
-	ch := api.NewSessionCategoryHandler(database)
-	app.Get("/session-categories", authMiddleware, ch.List)
-	app.Post("/session-categories", authMiddleware, ch.Create)
-	app.Patch("/session-categories/:id", authMiddleware, ch.Rename)
-	app.Delete("/session-categories/:id", authMiddleware, ch.Delete)
-
-	// 臨時共享聊天室：擁有者端走 authMiddleware；訪客加入頁與 join 不需驗證（join 靠 PIN＋限流＋鎖定）。
-	app.Post("/sessions/:id/shares", authMiddleware, shareH.Create)
-	app.Get("/sessions/:id/shares", authMiddleware, shareH.ListBySession)
-	app.Get("/shares", authMiddleware, shareH.ListAll)
-	app.Delete("/shares/ended", authMiddleware, shareH.ClearEnded)
-	app.Delete("/shares/ended/:id", authMiddleware, shareH.ClearEnded)
-	app.Delete("/shares/:id", authMiddleware, shareH.Revoke)
-	app.Delete("/shares", authMiddleware, shareH.RevokeAll)
-	app.Get("/guest/me", authMiddleware, shareH.Me)
-	app.Get("/share/:token", shareH.Page)
-	app.Post("/share/:token/join", api.JoinLimiter(), smallJSONBody, shareH.Join)
-
-	sth := api.NewSettingsHandler(database, cfg.QuotaGuardPercent)
-	app.Get("/settings/appearance", authMiddleware, sth.GetAppearance)
-	app.Put("/settings/appearance", authMiddleware, sth.PutAppearance)
-	app.Get("/settings/general", authMiddleware, sth.GetGeneral)
-	app.Put("/settings/general", authMiddleware, sth.PutGeneral)
-	app.Get("/settings/global-instruction", authMiddleware, sth.GetGlobalInstruction)
-	app.Put("/settings/global-instruction", authMiddleware, sth.PutGlobalInstruction)
-
-	app.Get("/config", authMiddleware, func(c *fiber.Ctx) error {
-		web, _ := sessions.Validate(strings.TrimPrefix(c.Get("Authorization"), "Bearer "))
-		return c.JSON(fiber.Map{"password_change": !cfg.NoAuth && strings.HasPrefix(c.Get("Authorization"), "Bearer ") && web, "shell_enabled": cfg.Shell.Enabled, "max_message_bytes": cfg.Server.MaxMessageBytes, "version": version.Version, "sha": version.Revision()})
-	})
-
-	oh := api.NewOpenHandler(database)
-	gh := api.NewGitHandler(database)
-	app.Get("/sessions/:id/git/status", authMiddleware, gh.Status)
-	app.Get("/sessions/:id/git/branches", authMiddleware, gh.Branches)
-	app.Post("/sessions/:id/git/checkout", authMiddleware, gh.Checkout)
-	app.Post("/sessions/:id/git/pull", authMiddleware, gh.Pull)
-	app.Post("/sessions/:id/git/push", authMiddleware, gh.Push)
-	app.Post("/sessions/:id/open-vscode", authMiddleware, oh.OpenVSCode)
-	app.Post("/sessions/:id/open-folder", authMiddleware, oh.OpenFolder)
-
-	uh := api.NewUploadHandler(database)
-	app.Post("/sessions/:id/uploads", authMiddleware, uh.Upload)
-	app.Get("/sessions/:id/uploads/:attachmentId/details", authMiddleware, uh.Details)
-	app.Get("/sessions/:id/uploads/:attachmentId", authMiddleware, uh.Content)
+	authMiddleware := newAuthMiddleware(cfg, database, sessions, telegramSessions, allowedNets, sessionTTL)
+	sh := registerSessionRoutes(app, authMiddleware, database, assets)
+	sh.SyncModelOptions = func() []string { return syncModelOptions(database) }
+	registerSettingsRoutes(app, authMiddleware, database, cfg, authH)
+	registerWorkspaceRoutes(app, authMiddleware, database)
 
 	quotaSvc := quota.NewService()
 	if external.refresh == nil {
@@ -554,14 +193,7 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 			quotaSvc.Store(external.seedProvider, external.seed)
 		}
 	}
-	qh := api.NewQuotaHandler(quotaSvc)
-	app.Get("/quota", authMiddleware, qh.GetAll)
-	app.Get("/quota/:provider", authMiddleware, qh.Get)
-	app.Post("/quota/:provider/refresh", authMiddleware, qh.Refresh)
-	app.Get("/system/stats", authMiddleware, api.NewSystemHandler(sysmon.NewSampler()).Stats)
-	filesH := api.NewFilesHandler(database)
-	app.Get("/sessions/:id/files", authMiddleware, filesH.List)
-	app.Get("/sessions/:id/files/content", authMiddleware, filesH.Content)
+	registerQuotaRoutes(app, authMiddleware, database, quotaSvc)
 	roomRuntime := newRoomRuntime(database, cfg.Server.Port)
 	if external.refresh != nil {
 		roomRuntime.quotaRefresh = external.refresh
@@ -575,76 +207,8 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	sh.TelegramHistory = tgMgr.HistoryPage
 	sh.TelegramMedia = tgMgr.OpenMedia
 
-	app.Use("/sessions/:id/ws", func(c *fiber.Ctx) error {
-		if fiberws.IsWebSocketUpgrade(c) {
-			return c.Next()
-		}
-		return fiber.ErrUpgradeRequired
-	})
-	shellOpts := ws.ShellOpts{
-		Enabled:         cfg.Shell.Enabled,
-		Timeout:         cfg.Shell.Timeout,
-		MaxOutputBytes:  cfg.Shell.MaxOutputBytes,
-		AllowedCommands: cfg.Shell.AllowedCommands,
-	}
-	notifyCfg := tg.NotifyConfig{
-		OnError:          cfg.Notify.OnError,
-		OnCancel:         cfg.Notify.OnCancel,
-		OnShellError:     cfg.Notify.OnShellError,
-		ErrorPreviewLen:  cfg.Notify.ErrorPreviewLen,
-		IncludePrompt:    cfg.Notify.IncludePrompt,
-		PromptPreviewLen: cfg.Notify.PromptPreviewLen,
-	}
-	database.OnSessionChange = ws.NotifySessionsChanged
-	app.Use("/events", func(c *fiber.Ctx) error {
-		if fiberws.IsWebSocketUpgrade(c) {
-			return c.Next()
-		}
-		return fiber.ErrUpgradeRequired
-	})
-	app.Get("/events", authMiddleware, fiberws.New(guardedSocket(ws.NewEventsHandler())))
-	app.Use("/logs/ws", func(c *fiber.Ctx) error {
-		if fiberws.IsWebSocketUpgrade(c) {
-			return c.Next()
-		}
-		return fiber.ErrUpgradeRequired
-	})
-	app.Get("/logs/ws", authMiddleware, fiberws.New(guardedSocket(ws.NewLogStreamHandler())))
-	app.Get("/logs/level", authMiddleware, api.GetLogLevel)
-	app.Put("/logs/level", authMiddleware, api.PutLogLevel)
-	handlerOpts := []ws.HandlerOption{
-		ws.WithQuotaGuardPercent(cfg.QuotaGuardPercent),
-		ws.WithQuotaGuardSettings(func() (bool, float64) {
-			gs, err := database.EffectiveGeneralSettings(cfg.QuotaGuardPercent)
-			if err != nil {
-				return false, 90
-			}
-			return gs.QuotaGuardEnabled, gs.QuotaGuardPercent
-		}),
-		ws.WithRoomBridge(roomRuntime.bridge),
-	}
-	if external.refresh != nil {
-		handlerOpts = append(handlerOpts, ws.WithQuotaResumeRefresh(external.refresh))
-	}
-	app.Get("/sessions/:id/ws", roomRuntime.wsAuth(authMiddleware), fiberws.New(guardedSocket(ws.NewHandler(database, cfg.BotToken, shellOpts, quotaSvc, notifyCfg, handlerOpts...))))
-
-	if cfg.McpToken != "" {
-		header := http.Header{"Authorization": {"Bearer " + cfg.McpToken}}
-		reg := mymcp.NewRegistry(func(sessionID string) string {
-			return fmt.Sprintf("ws://127.0.0.1:%d/sessions/%s/ws", cfg.Server.Port, sessionID)
-		}, header)
-		mcpHandler := mymcp.NewHTTPHandler(database, quotaSvc, reg, cfg.McpMaxHops, cfg.BotToken)
-		app.Post("/mcp", authMiddleware, adaptor.HTTPHandler(mcpHandler))
-		// agent session 失效時的自動交接要靠 MCP 讀舊會話，所以跟著 mcp_token 一起啟用。
-		ws.SetHandoffStarter(reg.SendMessage)
-	} else {
-		slog.Info("[mcp] mcp_token 未設定，/mcp 停用")
-	}
-
-	// Private CLI bridge: independent of public MCP and no_auth; only loopback + per-process secret.
-	permToken := rand.Text()
-	ws.SetClaudePermMCP(fmt.Sprintf("http://127.0.0.1:%d/mcp/perm", cfg.Server.Port), permToken)
-	app.Post("/mcp/perm", claudePermAuth(permToken), adaptor.HTTPHandler(mymcp.NewPermHTTPHandler(ws.AskClaudePermission, ws.AskClaudeQuestion)))
+	registerSockets(app, authMiddleware, database, cfg, quotaSvc, roomRuntime, external)
+	registerMCP(app, authMiddleware, database, cfg, quotaSvc)
 
 	if cfg.NoAuth {
 		slog.Info("⚠️  no_auth: true，已跳過 Telegram 驗證（僅限開發環境）")
@@ -741,16 +305,6 @@ func syncModelOptions(database *db.DB) (failed []string) {
 	}
 	apply(agent.TypeAntigravity, agyOpts, err)
 	return failed
-}
-
-func webSessionToken(c *fiber.Ctx) string {
-	if h := c.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-		return strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
-	}
-	if t := c.Query("token"); t != "" {
-		return t
-	}
-	return c.Cookies("session_token")
 }
 
 func serverListenAddress(port int, isolated bool) string {
