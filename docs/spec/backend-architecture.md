@@ -106,7 +106,7 @@ L0 套件不得 import 任何其他內部套件。
 回合編排：接收使用者輸入、呼叫 runner、套用事件、改狀態、寫庫、廣播、處理授權與佇列。
 這是系統的核心協調層，也是目前最需要拆解的地方。
 
-新增回合行為時：**先問能不能放在 `applyRunEvent` 既有的事件套用路徑裡**，
+新增回合行為時：**先問能不能放在 `(*runTurn).applyRunEvent`（`conn_turn.go`）既有的事件套用路徑裡**，
 而不是在 `wsConn.handleMsg` 再加一個 `case` 分支，更不要把新邏輯塞進 `runAgent`；新訊息型別加一個 `onXxx` 方法（`conn_loop.go`）。
 
 ### L5 `mcp`、`tgclient`
@@ -230,9 +230,8 @@ go test ./...                 # 全部測試（含上述分層檢查）
 
 | 編號 | 項目 | 處理方向 |
 |---|---|---|
-| R8 | `ws/conn_agent.go:wsConn.runAgent`（617 行） | 原 `NewHandler`（1524 行）已依職責拆成 `wsConn` 的欄位與方法：`handler.go`（連線建立）、`conn_setup.go`、`conn_loop.go`（`handleMsg` 與各 `onXxx`）、`conn_shell.go`、`conn_queue.go`。剩 `runAgent`：先把只用到 `wsConn` 欄位的 `askUser`／`askQuestion`／ACP 授權閉包抽成方法，再把背景 goroutine 的事件迴圈獨立成方法 |
 | R8 | `server/server.go:runNormal`（450 行） | 內嵌的約 10 個路由 handler（登入、Telegram 驗證、`/config`、`/model-options/refresh`）移往 `api`，比照既有的 `sh`／`shareH`／`sth` 寫法 |
-| R7 | `ws/conn_agent.go`、`mcp/tools.go`、`server/server.go` | 隨上面兩項一起縮小 |
+| R7 | `mcp/tools.go`、`server/server.go` | 隨上面一項一起縮小 |
 | R8 | `kiroacp/runner.go:Runner.runOnce`（313 行） | 拆出 ACP 握手與回合串流 |
 | R8 | `cmd/desktop/main_windows.go:main`（185 行） | 視窗與托盤組裝，低優先 |
 | R2 | `tgclient` 註冊 runner 卻 import `ws` | 把 `ws` 的廣播抽成 `tgclient` 自己定義的 callback 介面，由 `server` 注入 |
@@ -246,5 +245,7 @@ go test ./...                 # 全部測試（含上述分層檢查）
 | R4 | `api/open.go` spawn 子進程 | 命令組裝與啟動移到新的 L1 套件 `internal/opener`，`api` 不再 import `os/exec` |
 | R5 | `static` 用 stdlib `log` | bundle 編譯失敗改用 `slog.Error` |
 | R8 | `cursor/runner.go:Runner.Run`（165 行） | 旗標組裝拆成 `cursorArgs`、子進程組裝拆成 `cursorCommand` |
+| R8 | `ws/conn_agent.go:wsConn.runAgent`（617 行） | 授權與提問閉包抽成 `wsConn` 方法（`conn_agent_perm.go`）；背景回合改由 `runTurn`（`conn_turn.go`）持有狀態，事件 `switch` 搬成 `(*runTurn).applyRunEvent` |
+| R7 | `ws/conn_agent.go` | 隨上一項縮到 276 行 |
 
 處理掉一項，就從 `arch_test.go` 的 `knownViolations` 刪掉對應條目。R11 會確保白名單不殘留死條目。
