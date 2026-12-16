@@ -4,7 +4,7 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 )
 
-// telegramSyncStateFn 由 tgclient 設定；ws 不能 import tgclient（tgclient 已 import ws）。
+// telegramSyncStateFn 由 server 注入 tgclient 的實作；ws 不 import tgclient。
 var telegramSyncStateFn = func(string) string { return "offline" }
 
 // SetTelegramSyncState 設定 sync 時回報的同步狀態來源（ready／offline）。
@@ -14,7 +14,7 @@ func SetTelegramSyncState(fn func(sessionID string) string) {
 	}
 }
 
-// telegramScopeFn 由 tgclient 設定（ws 不能 import tgclient）：以 manager 目前帳號與 session 實際 target
+// telegramScopeFn 由 server 注入 tgclient 的實作（ws 不 import tgclient）：以 manager 目前帳號與 session 實際 target
 // 驗證出 account/peer；無法驗證時回傳 ok=false，sync 保守地不帶任何歷史。
 var telegramScopeFn func(sessionID string) (accountID, peerID string, ok bool)
 

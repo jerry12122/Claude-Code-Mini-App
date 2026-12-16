@@ -28,6 +28,7 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/static"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/tgclient"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/version"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/ws"
 )
 
 // Server 是已綁定 port 的 Fiber 服務。
@@ -203,6 +204,16 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	roomRuntime.registerRoutes(app, authMiddleware, quotaSvc)
 
 	tgMgr := tgclient.NewManager(cfg.TelegramClient, database)
+	// tgclient 不 import ws：同步狀態與推播出口都由這裡注入。
+	ws.SetTelegramSyncState(tgMgr.SessionSyncState)
+	ws.SetTelegramScopeResolver(tgMgr.SyncScope)
+	tgclient.SetPublisher(tgclient.Publisher{
+		Message:         ws.BroadcastTelegramMessage,
+		Delivery:        ws.BroadcastTelegramDelivery,
+		Sync:            ws.BroadcastTelegramSync,
+		SessionMessage:  ws.BroadcastSessionMessage,
+		SessionsChanged: ws.NotifySessionsChanged,
+	})
 	_ = tgMgr.Start(ctx)
 	sh.TelegramHistory = tgMgr.HistoryPage
 	sh.TelegramMedia = tgMgr.OpenMedia
