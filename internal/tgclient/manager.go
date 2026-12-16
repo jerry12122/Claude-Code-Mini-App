@@ -16,7 +16,6 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/config"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
-	"github.com/jerry12122/Claude-Code-Mini-App/internal/ws"
 )
 
 // AuthState 代表 MTProto 客戶端目前認證狀態。
@@ -106,8 +105,6 @@ func NewManager(cfg config.TelegramClient, database *db.DB) *Manager {
 	m.sendMediaFn = m.rpcSendMedia
 	m.fileFn = m.rpcSaveFile
 	m.pending = map[int64]memSend{}
-	ws.SetTelegramSyncState(m.sessionSyncState)
-	ws.SetTelegramScopeResolver(m.syncScope)
 	SetDefaultManager(m)
 	return m
 }
@@ -237,8 +234,8 @@ func (m *Manager) SendSystemMessage(sessionID string, content string) {
 		return
 	}
 	_ = m.db.TouchSessionLastActive(sessionID)
-	ws.BroadcastSessionMessage(sessionID, "message", content, "claude", "System", msgID, createdAt)
-	ws.NotifySessionsChanged()
+	publishSessionMessage(sessionID, "message", content, "claude", "System", msgID, createdAt)
+	notifySessionsChanged()
 }
 
 func (m *Manager) resolveTarget(ctx context.Context, target string) (*tg.InputPeerUser, error) {

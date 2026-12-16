@@ -75,8 +75,6 @@ var execAllowed = map[string]bool{
 
 // knownViolations 是既存違規白名單。新增程式碼不得寫進來；處理掉一項就刪一項。
 var knownViolations = map[string][]string{
-	// runner 套件反向依賴傳輸層（tgclient 同時是 runner 與 Telegram 同步器）
-	"R2_runner_ws": {"internal/tgclient"},
 	// 直接開 SQLite 連線（讀 Cursor 自己的 state.vscdb 取 token）
 	"R3_sql_open": {"internal/quota"},
 	// 用 stdlib log 而非 slog

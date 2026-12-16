@@ -93,7 +93,7 @@ L0 套件不得 import 任何其他內部套件。
 
 * **註冊是唯一的對外接線方式。** 不得讓 `agent` 反向 import 具體 runner。
 * **runner 不得 import `ws`**。runner 的輸出是 `agent.Event`，由上層決定怎麼廣播與寫庫。
-  目前 `tgclient` 違反此條（見第 8 節）。
+  `tgclient` 的推播出口與同步狀態改由 `server` 注入（`tgclient.SetPublisher`、`ws.SetTelegramSyncState`）。
 * 子進程啟動一律帶 `proc.SysProcAttr()`，並在 `RunOptions.OnStart` 回報 PID。
 * 單檔建議拆成 `runner.go`（旗標組裝與執行）、`events.go`（事件解析）、`models.go`（model 列表）。
 
@@ -112,7 +112,7 @@ L0 套件不得 import 任何其他內部套件。
 ### L5 `mcp`、`tgclient`
 
 建立在 `ws` 之上的其他對外介面。`mcp` 讓外部 agent 操作 session；
-`tgclient` 以使用者帳號同步 Telegram 聊天。兩者不得互相 import。
+`tgclient` 以使用者帳號同步 Telegram 聊天，推播經 `server` 注入的 `tgclient.Publisher`，不直接 import `ws`。兩者不得互相 import。
 
 ### L6 `api`
 
@@ -234,7 +234,6 @@ go test ./...                 # 全部測試（含上述分層檢查）
 | R7 | `mcp/tools.go` | 待拆 |
 | R8 | `kiroacp/runner.go:Runner.runOnce`（313 行） | 拆出 ACP 握手與回合串流 |
 | R8 | `cmd/desktop/main_windows.go:main`（185 行） | 視窗與托盤組裝，低優先 |
-| R2 | `tgclient` 註冊 runner 卻 import `ws` | 把 `ws` 的廣播抽成 `tgclient` 自己定義的 callback 介面，由 `server` 注入 |
 | R3 | `quota` 直接開 SQLite | 讀的是 Cursor 自己的 `state.vscdb` 取 token，不是本專案的 DB，長期保留。已在 `readCursorAccessToken` 註明唯讀 |
 | R6 | `logging` 的 `panic` | 日誌初始化失敗，可保留；若改為回傳 error 則一併清除 |
 
@@ -249,5 +248,6 @@ go test ./...                 # 全部測試（含上述分層檢查）
 | R7 | `ws/conn_agent.go` | 隨上一項縮到 276 行 |
 | R8 | `server/server.go:runNormal`（450 行） | 登入、Telegram、登出、`/config` 移到 `api.AuthHandler`，`/model-options/refresh` 改為 `SessionHandler.RefreshModelOptions`，驗證中介層與各組路由搬成具名函式；`runNormal` 剩 96 行 |
 | R7 | `server/server.go` | 隨上一項縮到 326 行 |
+| R2 | `tgclient` 註冊 runner 卻 import `ws` | 推播抽成 `tgclient.Publisher`，同步狀態與 scope 改匯出方法，兩者都由 `server` 在 `NewManager` 之後注入 |
 
 處理掉一項，就從 `arch_test.go` 的 `knownViolations` 刪掉對應條目。R11 會確保白名單不殘留死條目。
