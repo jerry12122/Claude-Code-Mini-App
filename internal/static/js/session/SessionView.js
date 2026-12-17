@@ -413,10 +413,10 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
   );
   const hasUnread = unreadCount > 0;
 
-  // 分頁標題顯示未讀數，切到別的分頁／視窗也看得到
+  const waitingCount = (Array.isArray(sessions) ? sessions : []).filter((s) => ['awaiting_confirm', 'awaiting_input', 'awaiting_shell_confirm'].includes(String(s.status || '').toLowerCase())).length; // 分頁標題的「⚠N」：等你處理的 session 數
   useEffect(() => {
-    document.title = (unreadCount > 0 ? `(${unreadCount}) ` : '') + 'MiniApp';
-  }, [unreadCount]);
+    document.title = (waitingCount > 0 ? `⚠${waitingCount} ` : '') + (unreadCount > 0 ? `(${unreadCount}) ` : '') + 'MiniApp';
+  }, [unreadCount, waitingCount]);
   useEffect(() => () => { document.title = 'MiniApp'; }, []);
 
   const handleReadAll = () => {
@@ -635,7 +635,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
               onClick={onToggleSidebar}
               aria-label="收合會話列表"
               title="收合會話列表"
-              className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] border border-ra-line text-gray-400 hover:text-gray-200 hover:bg-ra-card transition-colors focus:outline-none"
+              className="ra-touch-44 flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] border border-ra-line text-gray-400 hover:text-gray-200 hover:bg-ra-card transition-colors focus:outline-none"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-5 h-5 rotate-180" aria-hidden>
                 <path fillRule="evenodd" d="M7.21 14.77a.75.75 0 01-.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clipRule="evenodd" />
@@ -668,7 +668,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
           onClick={() => onCreateNew?.()}
           aria-label="建立新 Session"
           title="新 Session"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[oklch(0.62_0.19_275)] text-white text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
+          className="ra-touch-44 flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[oklch(0.62_0.19_275)] text-white text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
         >
           +
         </button>
@@ -693,7 +693,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
               onClick={handleReadAll}
               aria-label="全部標記已讀"
               title="全部標記已讀"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border border-ra-line bg-ra-card text-ra-t4 hover:text-violet-300 hover:border-violet-500/50 transition-colors focus:outline-none"
+              className="ra-touch-44 flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border border-ra-line bg-ra-card text-ra-t4 hover:text-violet-300 hover:border-violet-500/50 transition-colors focus:outline-none"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4" aria-hidden="true">
                 <path d="M2 12.5l4 4 9-10" />
