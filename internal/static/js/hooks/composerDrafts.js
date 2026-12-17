@@ -89,6 +89,18 @@ function beginPendingInput(sessionId, { data, text = data, attachments = [], men
   return record;
 }
 
+/** 記下這則待確認訊息是否根本沒送出（斷線時送出）；這種的會在重新連上後自動補送，重新整理後也記得。 */
+function markPendingNotSent(sessionId, record, notSent) {
+  if (!!record.notSent === notSent) return;
+  record.notSent = notSent;
+  if (composerDrafts.get(sessionId)?.pending?.requestId !== record.requestId) return;
+  try {
+    const key = pendingInputStorageKey(sessionId);
+    const stored = JSON.parse(localStorage.getItem(key));
+    if (stored?.requestId === record.requestId) localStorage.setItem(key, JSON.stringify({ ...stored, notSent }));
+  } catch (_) {}
+}
+
 async function sendPendingInput(sessionId, record, submit) {
   if (record.inFlight) throw new Error('訊息正在確認中');
   record.inFlight = true;
@@ -109,6 +121,8 @@ async function sendPendingInput(sessionId, record, submit) {
     if (err.rejected) {
       clear();
       restoreComposerDraft(sessionId, record.text, record.attachments, record.mentions);
+    } else {
+      markPendingNotSent(sessionId, record, !!err.notSent);
     }
     throw err;
   } finally {
