@@ -51,6 +51,7 @@ function loadContext() {
     setTimeout, clearTimeout,
   });
   vm.runInContext(read('hooks/telegramTimeline.js'), ctx);
+  vm.runInContext(read('hooks/replyOptions.js'), ctx);
   vm.runInContext(sliceFunction(read('hooks/messageRows.js'), 'mapMessageRow'), ctx);
   return ctx;
 }

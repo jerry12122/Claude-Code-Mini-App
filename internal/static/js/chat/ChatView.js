@@ -701,15 +701,17 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     } catch (err) { if (queueScopeRef.current === scope) showToast(err.message || '批次操作失敗', { error: true }); }
   };
   const handleQueueCancelBatch = batchId => handleQueueBatch([], batchId);
-  const handleSend = async (overrideText) => {
+  // quick：點回覆選項送出，只送那行文字，不帶也不清掉輸入框裡的草稿、附件與提及。
+  const handleSend = async (overrideText, { quick = false } = {}) => {
     if (pendingInput || pendingSendRef.current || isDisabled) return;
     const raw = overrideText !== undefined && overrideText !== null ? String(overrideText) : input;
     const trimmed = raw.trim();
-    const selected = inputMode === 'shell' ? [] : attachmentItemsRef.current;
+    const selected = inputMode === 'shell' || quick ? [] : attachmentItemsRef.current;
+    const chips = quick ? [] : mentionChips;
     if ((!trimmed && selected.length === 0) || selected.some(a => a.status !== 'ready')) return;
-    const sizeError = socketPayloadError({ type: inputMode === 'shell' ? 'shell_exec' : 'input', data: expandMentionPrompt(trimmed, session, mentionChips), attachment_ids:selected.map(a=>a.attachmentId), request_id:'00000000-0000-0000-0000-000000000000' });
+    const sizeError = socketPayloadError({ type: inputMode === 'shell' ? 'shell_exec' : 'input', data: expandMentionPrompt(trimmed, session, chips), attachment_ids:selected.map(a=>a.attachmentId), request_id:'00000000-0000-0000-0000-000000000000' });
     if (sizeError) { showToast(sizeError, {error:true,duration:5000}); return; }
-    if (trimmed === '/reset' || trimmed === '/clear') {
+    if (!quick && (trimmed === '/reset' || trimmed === '/clear')) {
       if (state !== 'IDLE' && state !== 'SHELL_IDLE') return;
       if (!flushOrToast()) return;
       if (!sendOrToast({ type: 'reset_context' })) return;
@@ -718,7 +720,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
       closeComposerMenus();
       return;
     }
-    if (trimmed === '/compact') {
+    if (!quick && (trimmed === '/compact')) {
       if (state !== 'IDLE' && state !== 'SHELL_IDLE') {
         showToast('請等目前工作結束再壓縮', { error: true });
         return;
@@ -749,18 +751,20 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     let record;
     try {
       record = beginPendingInput(session.id, {
-        data: expandMentionPrompt(trimmed, session, mentionChips), text: raw,
-        attachments: selected, mentions: mentionChips,
+        data: expandMentionPrompt(trimmed, session, chips), text: raw,
+        attachments: selected, mentions: chips,
       });
     } catch (err) {
       showToast(err.message, { error: true });
       return;
     }
-    setInput('');
-    clearDraftInputForSession(session.id);
-    updateAttachments(() => []);
-    setMentionChips([]);
-    closeComposerMenus();
+    if (!quick) {
+      setInput('');
+      clearDraftInputForSession(session.id);
+      updateAttachments(() => []);
+      setMentionChips([]);
+      closeComposerMenus();
+    }
     jumpToLatest();
     if (isTGChat) sendFollowUntilRef.current = Date.now() + 15000;
     await sendComposerInput(record);
@@ -771,6 +775,10 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     try { localStorage.setItem(draftInputStorageKey(session.id), text); } catch (_) {}
     focusChatInput();
   };
+
+  // 訊息列有 memo，按鈕經 ref 取最新的送出函式，避免拿到舊狀態。
+  const replyPickRef = useRef(null);
+  replyPickRef.current = (text) => handleSend(text, { quick: true });
 
   const removeAttachment = (id) => {
     if (pendingSendRef.current) return;
@@ -1166,16 +1174,21 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             日期字串讓「今天 → 昨天」的時間標籤在跨日後重算。 */}
         <VirtualMessages key={session.id} messages={timelineMessages} scrollRef={chatScrollRef} followRef={chatNearBottomRef}
           gestureRef={gestureRef} showAll={showAllMessages}
-          rowDeps={[session, isGuest, canAct, shareOver, state, timelineMessages.length, shellType, forwardHints, displayAgent, agentType, new Date().toDateString()]}>
+          rowDeps={[session, isGuest, canAct, shareOver, state, timelineMessages.length, shellType, forwardHints, displayAgent, agentType, connected, inputMode, new Date().toDateString()]}>
         {(m, i) => {
           const userParts = m.role === 'user' ? attachmentMessageParts(m, session.id) : null;
           // 收到的訊息（Telegram 朋友傳的圖片／檔案）也要顯示附件卡片；純附件時內容為空，不能當成「思考中」。
           const claudeAtts = (m.role === 'claude' || m.role === 'system') && Array.isArray(m.attachments) && m.attachments.length ? attachmentMessageParts(m, session.id).attachments : [];
           const msgKey = m.id != null ? String(m.id) : `idx-${i}`;
-          const forwardBody =
+          const forwardRaw =
             m.role === 'claude' && String(m.resultText || '').trim() !== ''
               ? m.resultText
               : m.role === 'user' ? attachmentMessageCopy(m, session.id) : (m.content || '').trim();
+          // 複製、轉發不帶結尾的選項區塊；選項只在最新一則、閒置且可以送出時顯示成按鈕。
+          const forwardBody = m.role === 'claude' ? stripReplyOptions(forwardRaw) : forwardRaw;
+          const replyOptions = m.role === 'claude' && i === timelineMessages.length - 1 && !m.streaming && state === 'IDLE'
+            && canAct && !shareOver && inputMode !== 'shell' && agentType !== 'telegram'
+            ? replyOptionsFromText(m.content || m.resultText) : [];
           const canForwardShellOrAgent =
             !isGuest && (m.role === 'claude' || m.role === 'shell') && !m.streaming && !!String(forwardBody || '').trim();
           // 署名：訪客訊息顯示暱稱；訪客視角下沒有署名的使用者訊息是擁有者送的。
@@ -1262,6 +1275,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                 ) : claudeAtts.length > 0 || m.status === 'interrupted' ? null : (
                   <div className="flex gap-1 py-1"><span className="dot"/><span className="dot"/><span className="dot"/></div>
                 )}
+                <ReplyOptionButtons options={replyOptions} disabled={!connected} onPick={(text) => replyPickRef.current(text)} />
                 {forwardHints[msgKey] ? (
                   <div className="pt-1 text-[11px] text-ra-t5">
                     已轉發到「{forwardHints[msgKey].label}」

@@ -20,6 +20,7 @@ const root = path.join(repo, 'internal/static/js');
 const chrome = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
 const files = [
+  'hooks/replyOptions.js',
   'hooks/messageRows.js',
   'hooks/rooms.js',
   'ui/uiAtoms.js',
