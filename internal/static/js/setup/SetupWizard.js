@@ -88,8 +88,9 @@ function SetupWizard({ status }) {
   };
 
   return (
-    <div className="flex items-center justify-center h-app p-4">
-      <div className="w-full max-w-md space-y-4">
+    // 內容比畫面高時要能捲動：外層負責捲動，內層用 my-auto 置中（不夠高時自然貼頂）。
+    <div className="flex flex-col items-center h-app overflow-y-auto p-4">
+      <div className="w-full max-w-md space-y-4 my-auto">
         <div className="text-center">
           <div className="ra-display text-2xl" style={{ color: 'oklch(var(--ra-t1))' }}>首次設定</div>
           <div className="text-gray-500 text-sm">{step + 1} / {steps.length}</div>
