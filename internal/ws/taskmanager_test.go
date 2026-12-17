@@ -232,7 +232,7 @@ func TestSupportsRunNow(t *testing.T) {
 		{"cursor", true},
 		{"kiro", false},
 		{"kiroacp", false},
-		{"antigravity", false},
+		{"antigravity", true},
 		{"gemini", false},
 		{"telegram", false},
 		{"unknown", false},

@@ -244,6 +244,35 @@ func TestRunNowBasic(t *testing.T) {
 	}
 }
 
+// Antigravity 與 spawn 型 runner 走同一套取消流程（KillTree；ACP 另送 session/cancel），可立刻執行。
+func TestRunNowAllowsAntigravity(t *testing.T) {
+	x := newRunNowRig(t, agent.TypeAntigravity)
+	a := x.plan("block")
+	x.send("A")
+	readyRunNow(t, a)
+	x.send("C")
+	q := x.queue(t)
+	if len(q) != 1 {
+		t.Fatalf("queue=%+v", q)
+	}
+	c := x.plan("block")
+	x.d.RunNow(q[0].ID)
+	readyRunNow(t, c)
+	select {
+	case <-a.cancelled:
+	default:
+		t.Fatal("立刻執行應打斷目前回合")
+	}
+	if !strings.Contains(c.opts.Prompt, runNowNotice) || c.opts.SessionID != "provider-session" {
+		t.Fatalf("新回合應帶中斷說明並續接原會話：%+v", c.opts)
+	}
+	c.release()
+	waitFor(t, "C 完成", func() bool { return !taskIsActive(x.s.ID) && queueLen(x.database, x.s.ID) == 0 })
+	if got := strings.Join(userMessages(x.database, x.s.ID), ","); got != "A,C" {
+		t.Fatalf("使用者順序=%s", got)
+	}
+}
+
 func TestRunNowTimeoutGuardsDispatchAndRetry(t *testing.T) {
 	x := newRunNowRig(t)
 	x.d.runNowWait = 20 * time.Millisecond
@@ -398,7 +427,7 @@ func TestRunNowNaturalFinishAndTwoConnections(t *testing.T) {
 }
 
 func TestRunNowRejectsWithoutSideEffects(t *testing.T) {
-	for _, name := range []string{"type:kiro", "type:kiroacp", "type:antigravity", "type:gemini", "type:telegram", "type:unknown", "permission", "question", "denials", "shell-running", "shell-confirm-db", "shell-confirm-memory", "maintenance", "missing-id", "foreign-id", "missing-file"} {
+	for _, name := range []string{"type:kiro", "type:kiroacp", "type:gemini", "type:telegram", "type:unknown", "permission", "question", "denials", "shell-running", "shell-confirm-db", "shell-confirm-memory", "maintenance", "missing-id", "foreign-id", "missing-file"} {
 		t.Run(name, func(t *testing.T) {
 			typeName := agent.TypeCodex
 			if strings.HasPrefix(name, "type:") {

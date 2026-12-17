@@ -1879,7 +1879,7 @@ tests:
 
 ---
 ### Requirement: Unsupported situations are rejected without side effects
-The system SHALL reject `queue_run_now` with an error message, leaving the running task and the queue unchanged, when any of the following holds: the session's agent type is not `claude`, `codex`, or `cursor`; the session has a pending permission request or a pending user question; a direct shell task is running or a shell command awaits confirmation; the server is in maintenance mode.
+The system SHALL reject `queue_run_now` with an error message, leaving the running task and the queue unchanged, when any of the following holds: the session's agent type is not `claude`, `codex`, `cursor`, or `antigravity`; the session has a pending permission request or a pending user question; a direct shell task is running or a shell command awaits confirmation; the server is in maintenance mode.
 
 #### Scenario: Unsupported agent type
 - **WHEN** the client sends `queue_run_now` in a session whose agent type is `kiroacp`
