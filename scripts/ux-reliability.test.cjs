@@ -35,7 +35,7 @@ async function main() {
     localStorage: { getItem: id => storage.get(id), setItem: (id, value) => storage.set(id, value), removeItem: id => storage.delete(id) },
     window: { dispatchEvent() {} }, CustomEvent: class {}, URL: { revokeObjectURL() {} },
   });
-  for (const name of ['newInputRequestID', 'notifyPendingInput', 'beginPendingInput', 'sendPendingInput']) {
+  for (const name of ['newInputRequestID', 'notifyPendingInput', 'beginPendingInput', 'markPendingNotSent', 'sendPendingInput']) {
     vm.runInContext(readFunction('hooks/composerDrafts.js', name), ctx);
   }
   vm.runInContext(readFunction('hooks/forwardPrompt.js', 'sendPromptViaEphemeralWS'), ctx);
@@ -165,6 +165,15 @@ async function main() {
   assert.equal(JSON.parse(storage.get('s:pending')).requestId, pending.requestId);
   assert.equal(ctx.beginPendingInput('s', { data: 'restore original', text: 'restore original', attachments: [file] }), pending);
   assert.throws(() => ctx.beginPendingInput('s', { data: 'different' }), /尚有訊息未確認/);
+  // 斷線時根本沒送出：記下 notSent（重新整理後也在），連上後會自動補送；送出過但沒確認的不算
+  await assert.rejects(ctx.sendPendingInput('s', pending, async () => {
+    throw Object.assign(new Error('尚未連線'), { notSent: true });
+  }), /尚未連線/);
+  assert.equal(pending.notSent, true);
+  assert.equal(JSON.parse(storage.get('s:pending')).notSent, true);
+  await assert.rejects(ctx.sendPendingInput('s', pending, async () => { throw new Error('timeout'); }), /timeout/);
+  assert.equal(pending.notSent, false);
+  assert.equal(JSON.parse(storage.get('s:pending')).notSent, false);
   await assert.rejects(ctx.sendPendingInput('s', pending, async (_data, _ids, id) => {
     assert.equal(id, pending.requestId);
     throw Object.assign(new Error('explicit rejection'), { rejected: true });

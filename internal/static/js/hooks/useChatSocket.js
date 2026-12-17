@@ -64,6 +64,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   const [effortSel, setEffortSel] = useState(() => session.effort || '');
   const [histLoaded, setHistLoaded] = useState(false);
   const [syncedSessionId, setSyncedSessionId] = useState('');
+  const [syncCount, setSyncCount] = useState(0); // 每收到一次 sync（含重連後）加一，給斷線補送用
   /** Telegram：{ nextCursor, hasMore, syncState }；null＝尚未載入（較舊頁的載入 UI 由後續任務處理） */
   const [tgPaging, setTgPaging] = useState(null);
   const [historyPaging, setHistoryPaging] = useState(null);
@@ -529,6 +530,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           receivedSync = true;
           clearTimeout(syncTimer);
           setSyncedSessionId(session.id);
+          setSyncCount((n) => n + 1);
           if (!isTG) {
             // 直接使用權威尾頁，無須從提示用預覽猜測重疊、刪除或舊游標。
             setPreview(null);
@@ -1128,7 +1130,8 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     if (!send({ type: 'input', data, attachment_ids: attachmentIds, request_id: requestId })) {
       clearTimeout(timer);
       inputRequestsRef.current.delete(requestId);
-      reject(new Error('尚未連線，訊息已保留'));
+      // notSent：訊息根本沒送到伺服器，重新連上後可以安全地自動補送。
+      reject(Object.assign(new Error('尚未連線，連上後會自動送出'), { notSent: true }));
     }
   }), [send]);
 
@@ -1247,7 +1250,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     modelSel, setModelSel,
     effortSel, setEffortSel,
     histLoaded: histLoaded || !!visiblePreview,
-    syncedSessionId,
+    syncedSessionId, syncCount,
     tgPaging, historyPaging, loadOlder,
     connected,
     inputMode, setInputMode,

@@ -103,6 +103,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     modelSel, setModelSel,
     effortSel, setEffortSel,
     histLoaded,
+    syncCount,
     tgPaging, historyPaging, loadOlder,
     connected,
     inputMode, setInputMode,
@@ -151,6 +152,11 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     composerSessionRef, pendingSendRef, pendingInput, sending, sendComposerInput,
     draftRestoring, draftSaving, draftSaveError, draftRestoreFailed, saveFiles, retryDraftFiles,
   } = useChatComposer(session.id, submitInput);
+  // 斷線時按送出、根本沒送到伺服器的訊息：重新連上並同步後自動補送一次（同一個 request_id，伺服器不會重複收）。
+  useEffect(() => {
+    if (!syncCount || !connected || !canAct || sending || !pendingInput?.notSent) return;
+    sendComposerInput(pendingInput);
+  }, [syncCount]);
   const [quoteSelection, setQuoteSelection] = useState(null);
   const [lightboxSrc, setLightboxSrc] = useState(null);
   const [forwardModal, setForwardModal] = useState(null);
@@ -1407,7 +1413,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
               {draftSaveError}<button type="button" onClick={draftRestoreFailed ? retryDraftFiles : saveFiles} disabled={draftSaving || draftRestoring} className="ml-2 underline disabled:opacity-40">{draftRestoreFailed ? '重試還原' : '重試保存'}</button>
             </div>}
             {pendingInput && <div role="status" className="mb-2 rounded-lg border border-amber-700/50 px-3 py-2 text-xs text-ra-t3">
-              <div>{sending ? '訊息確認中…可繼續輸入下一則' : '上一則訊息尚未確認，已保留原內容'}</div>
+              <div>{sending ? '訊息確認中…可繼續輸入下一則' : pendingInput.notSent ? '尚未連線，連上後會自動送出' : '上一則訊息尚未確認，已保留原內容'}</div>
               <div className="mt-1 line-clamp-2 whitespace-pre-wrap break-words">{pendingInput.text || '附件訊息'}</div>
               {!sending && <button type="button" disabled={!connected} onClick={() => sendComposerInput(pendingInput)}
                 className="mt-2 rounded px-2 py-1 border border-ra-line-strong disabled:opacity-40">重試確認</button>}
