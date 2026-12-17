@@ -40,7 +40,7 @@ function SecretPromptCard({ prompt, error, connected, send }) {
   };
   const cancel = () => { send({ type: 'secret_cancel', prompt_id: prompt.prompt_id }); };
   return (
-    <form onSubmit={submit} aria-labelledby={titleId} className="rounded-xl border border-amber-700 bg-amber-950/30 px-4 py-3 text-sm">
+    <form onSubmit={submit} aria-labelledby={titleId} className="ra-enter-up rounded-xl border border-amber-700 bg-amber-950/30 px-4 py-3 text-sm">
       <div id={titleId} className="text-amber-300 font-semibold mb-1">🔐 需要你提供密碼或 token</div>
       <div className="text-gray-100 whitespace-pre-wrap break-words">{prompt.description || prompt.secret_id}</div>
       <div className="text-xs text-gray-400 mb-2">
@@ -104,7 +104,7 @@ function CommandApprovalCard({ approval, error, connected, send }) {
   };
   const injection = approval.injection === 'stdin' ? '從標準輸入餵入' : `放進環境變數 ${String(approval.injection || '').replace(/^env:/, '')}`;
   return (
-    <div role="group" aria-labelledby={titleId} className="rounded-xl border border-amber-700 bg-amber-950/30 px-4 py-3 text-sm">
+    <div role="group" aria-labelledby={titleId} className="ra-enter-up rounded-xl border border-amber-700 bg-amber-950/30 px-4 py-3 text-sm">
       <div id={titleId} className="text-amber-300 font-semibold mb-2">⚠️ 要用密碼執行這個指令嗎？</div>
       <div className="text-xs text-gray-400">密文 <code>{approval.secret_id}</code>，{injection}</div>
       <pre className="mt-2 rounded bg-gray-900 p-2 text-xs whitespace-pre-wrap break-all text-gray-100">

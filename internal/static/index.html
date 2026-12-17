@@ -981,6 +981,54 @@
         padding-top: var(--ra-tg-chrome-clearance); scroll-padding-top: var(--ra-tg-chrome-clearance);
       }
     }
+    /* 過場動畫（打磨清單第 9 類）：全部只在系統沒要求減少動畫時才播；接線見 js/core/motion.js */
+    @media (prefers-reduced-motion: no-preference) {
+      /* 對話框：開啟淡入微放大，關閉由 motion.js 加 data-closing 後淡出 */
+      :is(.ra-dialog, .ra-quick-switcher)[open] {
+        transition: opacity .16s cubic-bezier(.22, 1, .36, 1), transform .16s cubic-bezier(.22, 1, .36, 1);
+      }
+      :is(.ra-dialog, .ra-quick-switcher)[open]::backdrop { transition: opacity .16s ease-out; }
+      @starting-style {
+        :is(.ra-dialog, .ra-quick-switcher)[open] { opacity: 0; transform: scale(.98); }
+        :is(.ra-dialog, .ra-quick-switcher)[open]::backdrop { opacity: 0; }
+      }
+      @supports not (transition-behavior: allow-discrete) {
+        :is(.ra-dialog, .ra-quick-switcher)[open]:not([data-closing]) { animation: ra-dialog-in .16s cubic-bezier(.22, 1, .36, 1); }
+      }
+      :is(.ra-dialog, .ra-quick-switcher)[open][data-closing] {
+        opacity: 0; transform: scale(.98); pointer-events: none;
+        transition: opacity .12s ease-in, transform .12s ease-in;
+      }
+      :is(.ra-dialog, .ra-quick-switcher)[open][data-closing]::backdrop { opacity: 0; transition: opacity .12s ease-in; }
+      @media (max-width: 639px) {
+        @starting-style { :is(.ra-dialog, .ra-quick-switcher)[open] { transform: translateY(16px); } }
+        :is(.ra-dialog, .ra-quick-switcher)[open][data-closing] { transform: translateY(16px); }
+      }
+      @keyframes ra-dialog-in { from { opacity: 0; transform: scale(.98); } }
+
+      /* 手機：清單與聊天互換時順著方向滑入（第一次互動後才播，避免開啟 App 就在動） */
+      html.ra-motion-ready main:is([data-view="chat"], [data-view="room"], [data-view="composer"]) > * { animation: ra-slide-from-right .2s cubic-bezier(.22, 1, .36, 1); }
+      html.ra-motion-ready main[data-view="list"] > * { animation: ra-slide-from-left .2s cubic-bezier(.22, 1, .36, 1); }
+      .ra-slide-from-right { animation: ra-slide-from-right .2s cubic-bezier(.22, 1, .36, 1); }
+      .ra-slide-from-left { animation: ra-slide-from-left .2s cubic-bezier(.22, 1, .36, 1); }
+      @keyframes ra-slide-from-right { from { opacity: .4; translate: 24px 0; } }
+      @keyframes ra-slide-from-left { from { opacity: .4; translate: -24px 0; } }
+
+      /* 卡片、佇列項目、跳到最新等按鈕：出現時淡入上移；用 translate 屬性不蓋掉原本的 transform 置中 */
+      .ra-enter-up, .room-queue-item { animation: ra-enter-up .16s cubic-bezier(.22, 1, .36, 1); }
+      .ra-enter-up-fast { animation: ra-enter-up .14s cubic-bezier(.22, 1, .36, 1); }
+      @keyframes ra-enter-up { from { opacity: 0; translate: 0 4px; } }
+
+      /* 彈出選單：從觸發點附近淡入微放大，關閉直接消失 */
+      .ra-pop-in, .ra-git-popover:popover-open { animation: ra-pop-in .11s cubic-bezier(.22, 1, .36, 1); transform-origin: top left; }
+      @keyframes ra-pop-in { from { opacity: 0; scale: .96; } }
+
+      /* 展開箭頭轉向、狀態徽章換色 */
+      .ra-chevron, .ra-mobile-header-chevron, .room-event-line.room-disclosure::before { transition: transform .15s ease-out; }
+      .ra-state-chip { transition: background-color .2s ease-out, color .2s ease-out, border-color .2s ease-out; }
+      /* 拖曳分割的落點預覽：換區塊時平順移過去 */
+      .session-drop-preview { transition: inset .12s ease-out, width .12s ease-out, height .12s ease-out; }
+    }
   </style>
   <style>
     @media (pointer: coarse) {
@@ -1019,6 +1067,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/core/telegramTheme.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/core.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/toast.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/core/motion.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/composerFiles.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/composerDrafts.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/cliArgs.js"></script>

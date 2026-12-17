@@ -19,7 +19,7 @@ assert.match(modal, /showAppearanceActions && \(\s*<button type="button" onClick
 assert.match(modal, /onClick=\{\(\) => dialogRef\.current\?\.close\(\)\}/);
 assert.match(modal, /data-settings-section=\{s\.id\}/);
 assert.match(modal, /onCancel=\{/);
-assert.match(modal, /if \(mobile && mobileDetail\) \{ e\.preventDefault\(\); setMobileDetail\(false\); \}/);
+assert.match(modal, /if \(mobile && mobileDetail\) \{ e\.preventDefault\(\); setMobileDetail\(false, true\); \}/);
 
 const general = sliceBetween(modal, 'function GeneralSection', 'const THEME_FIELD_OPTIONS');
 assert.doesNotMatch(general, /handleSave|還原預設/);

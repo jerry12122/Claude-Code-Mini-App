@@ -35,7 +35,7 @@ function LiveActivity({ activity, state, connected, runStartedAt }) {
           <summary aria-label="展開或收起目前活動詳情" className="flex cursor-pointer list-none items-center gap-2 rounded text-ra-t4 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0 flex-1 truncate group-open:hidden">{preview}</span>
             <span className="hidden flex-1 group-open:inline">收起詳細內容</span>
-            <span className="shrink-0 group-open:rotate-180" aria-hidden="true">⌄</span>
+            <span className="ra-chevron shrink-0 group-open:rotate-180" aria-hidden="true">⌄</span>
           </summary>
           <pre className="ra-mono mt-2 max-h-32 overflow-auto app-scroll whitespace-pre-wrap break-words text-xs leading-relaxed text-ra-t3">{text}</pre>
         </details>
@@ -1355,7 +1355,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
           type="button"
           onClick={jumpToLatest}
           data-new-message-hint
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-violet-400/60 bg-violet-600 px-3 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-violet-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+          className="ra-enter-up-fast absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-violet-400/60 bg-violet-600 px-3 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-violet-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
         >
           有新訊息 ↓
         </button>
@@ -1365,7 +1365,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
           type="button"
           onClick={jumpToLatest}
           data-pending-action-hint
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 min-h-9 rounded-full border border-orange-400/60 bg-orange-600 px-3 text-xs font-medium text-white shadow-lg hover:bg-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-300"
+          className="ra-enter-up-fast absolute bottom-3 left-1/2 -translate-x-1/2 min-h-9 rounded-full border border-orange-400/60 bg-orange-600 px-3 text-xs font-medium text-white shadow-lg hover:bg-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-300"
         >
           {pendingActionLabel} ↓
         </button>
@@ -1376,7 +1376,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
           onClick={jumpToLatest}
           aria-label="跳到最新訊息"
           title="跳到最新訊息"
-          className="ra-touch-44 absolute bottom-3 right-4 flex h-9 w-9 items-center justify-center rounded-full border border-ra-line-strong bg-ra-raised text-ra-t2 shadow-lg hover:bg-ra-raised transition-colors"
+          className="ra-touch-44 ra-enter-up-fast absolute bottom-3 right-4 flex h-9 w-9 items-center justify-center rounded-full border border-ra-line-strong bg-ra-raised text-ra-t2 shadow-lg hover:bg-ra-raised transition-colors"
         >
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4" aria-hidden="true">
             <path d="M12 5v14" />
@@ -1834,7 +1834,7 @@ function QueuedMessages({ items, paused, delivery = 'each', canResume, canRunNow
               );
             }
             return (
-              <li key={q.id} className="flex items-center gap-1.5 text-ra-t2 py-0.5">
+              <li key={q.id} className="ra-enter-up flex items-center gap-1.5 text-ra-t2 py-0.5">
                 <span className="shrink-0 font-mono text-[10px] text-ra-t5">{i + 1}.</span>
                 <span className="min-w-0 flex-1 truncate" title={[attachmentQueueSummary(q, sessionId), queueAttachmentCaption(q, i + 1)].filter(Boolean).join(' ')}>{[attachmentQueueSummary(q, sessionId), queueAttachmentCaption(q, i + 1)].filter(Boolean).join(' ')}</span>
                 {canRunNow && (

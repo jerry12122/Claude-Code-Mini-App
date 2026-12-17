@@ -240,7 +240,7 @@ function SessionDirectoryGroups({
             onClick={() => { if (!recentSessionDrag()) onToggleDir(dirKey); }}
             className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50"
           >
-            <span className="shrink-0 text-ra-t5 w-3 text-center text-[10px]" aria-hidden>{expanded ? '▾' : '▸'}</span>
+            <span className={`ra-chevron shrink-0 text-ra-t5 w-3 text-center text-[10px] ${expanded ? 'rotate-90' : ''}`} aria-hidden>▸</span>
             <RaIcon name={dirKey === CATEGORY_PIN_GROUP ? 'pin' : 'folder'} className="w-3.5 h-3.5 text-ra-t4" />
             <span className="min-w-0 flex-1 truncate text-[12.5px] text-ra-t3 font-bold" title={dirKey + (expanded ? '' : `（${dirSessions.length}）`)}>{shortLabel}</span>
           </button>

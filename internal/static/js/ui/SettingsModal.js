@@ -581,7 +581,10 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
   const [section, setSection] = useState('general');
   const mobile = useMediaQuery('(max-width: 639px), (max-width: 1023px) and (pointer: coarse)');
   // ponytail: two modal levels only; keep navigation local rather than adding routes.
-  const [mobileDetail, setMobileDetail] = useState(false);
+  const [mobileDetail, setMobileDetailState] = useState(false);
+  // 手機兩層切換的滑入動畫只在使用者點進／返回時播（開啟設定時直接到位）
+  const [mobileNavAnim, setMobileNavAnim] = useState(false);
+  const setMobileDetail = (value, animate = false) => { setMobileNavAnim(animate); setMobileDetailState(value); };
   const [systemView, setSystemView] = useState('stats');
   const backRef = useRef(null);
   const updateOpenNonce = desktopUpdate ? desktopUpdate.openNonce : 0;
@@ -656,7 +659,7 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
   };
   // 帳號頁只在伺服器允許改網頁密碼時出現（真正權限仍由伺服器驗證）。
   const sections = SETTINGS_SECTIONS.filter((s) => s.id !== 'account' || buildInfo?.password_change === true);
-  const enterSection = (id) => { setSection(id); setMobileDetail(true); };
+  const enterSection = (id) => { setSection(id); setMobileDetail(true, true); };
   const showAppearanceActions = section === 'appearance';
   const sectionLabel = sections.find((s) => s.id === section)?.label;
   const logsView = section === 'system' && systemView === 'logs';
@@ -685,7 +688,7 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
       onClose={onClose}
       onCancel={(e) => {
         // 手機第二層：Esc／返回手勢先回到分類清單，不關閉整個設定
-        if (mobile && mobileDetail) { e.preventDefault(); setMobileDetail(false); }
+        if (mobile && mobileDetail) { e.preventDefault(); setMobileDetail(false, true); }
       }}
       onClick={(e) => {
         // 點 backdrop 時 target 也是 <dialog>（它的 padding 與子元素間隙同理），所以測指標位置而不是 target
@@ -698,7 +701,7 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
           style={{ paddingTop: 'calc(max(8px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + var(--tg-content-safe-top, 0px))' }}>
           {mobileDetail && <button type="button" ref={backRef} aria-label="返回設定分類"
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-ra-t2 hover:bg-ra-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text"
-            onClick={() => setMobileDetail(false)}>
+            onClick={() => setMobileDetail(false, true)}>
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
           </button>}
           <h2 id="settings-modal-title" className="flex-1 px-2 text-lg font-medium text-ra-t1">{mobileDetail ? sectionLabel : '設定'}</h2>
@@ -708,7 +711,7 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
           </button>
         </header>}
         {/* 手機第一層：分組卡片 */}
-        {mobile && !mobileDetail && <nav aria-label="設定分類" className="app-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain bg-ra-sunken p-3">
+        {mobile && !mobileDetail && <nav aria-label="設定分類" className={`${mobileNavAnim ? 'ra-slide-from-left ' : ''}app-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain bg-ra-sunken p-3`}>
           {settingsNavGroups(sections).map((g) => (
             <div key={g.title} className="ra-set-m-group">
               <div className="ra-set-m-title">{g.title}</div>
@@ -730,7 +733,7 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
         </div>}
 
         {/* 右側內容 */}
-        {(!mobile || mobileDetail) && <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {(!mobile || mobileDetail) && <div className={`${mobile && mobileNavAnim ? 'ra-slide-from-right ' : ''}flex min-h-0 min-w-0 flex-1 flex-col`}>
           {!mobile && <div className="shrink-0 border-b border-ra-line-soft px-6 py-3">
             <h3 className="text-lg font-medium leading-7 text-ra-t1">{sectionLabel}</h3>
           </div>}

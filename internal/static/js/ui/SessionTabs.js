@@ -541,7 +541,7 @@ function SessionGroupFrame({
         {/* 拖放區域預覽覆蓋層 */}
         {dropPreviewRegion && (
           <div
-            className="session-drop-preview absolute pointer-events-none z-50 bg-violet-500/20 border-2 border-violet-500 border-dashed rounded-lg transition-all duration-75"
+            className="session-drop-preview absolute pointer-events-none z-50 bg-violet-500/20 border-2 border-violet-500 border-dashed rounded-lg"
             data-drop-region={dropPreviewRegion}
             style={getPreviewOverlayStyle(dropPreviewRegion)}
           />

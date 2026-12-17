@@ -167,7 +167,7 @@ function App() {
   const closeComposer = useCallback(() => setCreating(false), []);
   const openRoom = useCallback((id) => { setCreating(false); setMobileSessionList(false); setOpenRoomId(id); }, []);
   const closeRoom = useCallback(() => { setOpenRoomId(null); setMobileSessionList(true); }, []);
-  useMobileBackNav(creating ? 'composer' : openRoomId ? 'room' : (session && !mobileSessionList) ? 'chat' : 'list', { composer: closeComposer, room: closeRoom, chat: () => selectSession(null) }, authed && !isWideScreen); // 手機返回鍵回上一層；畫面判斷同 renderAuthedLayout 窄螢幕分支
+  const mobileView = creating ? 'composer' : openRoomId ? 'room' : (session && !mobileSessionList) ? 'chat' : 'list'; useMobileBackNav(mobileView, { composer: closeComposer, room: closeRoom, chat: () => selectSession(null) }, authed && !isWideScreen); // 手機返回鍵回上一層；畫面判斷同 renderAuthedLayout 窄螢幕分支
   const handleCreated = useCallback((s) => {
     setCreating(false);
     setOpenRoomId(null);
@@ -818,7 +818,7 @@ function App() {
             <p>{telegramAuthEnded ? '登入已失效，請關閉後重新開啟 Mini App；草稿會保留。' : '暫時無法連線，請稍後重試。'}</p>
             <button className="mt-4 rounded-lg px-4 py-2 bg-ra-raised" onClick={() => telegramAuthEnded ? tgApp.close() : location.reload()}>{telegramAuthEnded ? '關閉 Mini App' : '重試'}</button>
           </div> : <PasswordView onSuccess={acceptAuth} />)
-        : (isWideScreen ? renderAuthedLayout() : <main className="h-app">{renderAuthedLayout()}</main>)
+        : (isWideScreen ? renderAuthedLayout() : <main className="h-app" data-view={mobileView}>{renderAuthedLayout()}</main>)
       }
       <SettingsModal
         open={settingsOpen}

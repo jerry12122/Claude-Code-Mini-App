@@ -24,7 +24,7 @@ function QuestionCard({ question, error, canAct, connected, send }) {
     else { lock.current = false; setLocalError('連線中斷，請重連後再送出'); }
   };
   return (
-    <form onSubmit={submit} aria-labelledby={titleId} className="rounded-xl border border-blue-700 bg-blue-950/30 px-4 py-3 text-sm">
+    <form onSubmit={submit} aria-labelledby={titleId} className="ra-enter-up rounded-xl border border-blue-700 bg-blue-950/30 px-4 py-3 text-sm">
       <div id={titleId} className="text-blue-300 font-semibold mb-3">需要你的回答</div>
       {question.questions.map((q, i) => (
         <fieldset key={q.question_id || i} disabled={disabled} className="mb-4 min-w-0">
@@ -149,7 +149,7 @@ function SessionActionCards({ socket, canAct = true, isGuest = false }) {
   return (<>
         {/* Shell 指令批准對話框 */}
         {state === 'SHELL_AWAITING_APPROVAL' && shellPendingCmd && canAct && (
-          <div className="rounded-xl border border-amber-700/60 bg-amber-950/30 px-4 py-3 text-sm">
+          <div className="ra-enter-up rounded-xl border border-amber-700/60 bg-amber-950/30 px-4 py-3 text-sm">
             <div className="text-amber-400 font-semibold mb-2">⚠️ 即將執行 Shell 指令</div>
             <div className="text-gray-400 text-xs mb-1">Shell：{shellPendingCmd.shell_type || shellType}</div>
             {shellPendingCmd.work_dir && (
@@ -176,7 +176,7 @@ function SessionActionCards({ socket, canAct = true, isGuest = false }) {
 
         {/* AI 授權確認 */}
         {state === 'AWAITING_CONFIRM' && permTools.length > 0 && (
-          <div className="rounded-xl border border-yellow-700 bg-yellow-950/40 px-4 py-3 text-sm">
+          <div className="ra-enter-up rounded-xl border border-yellow-700 bg-yellow-950/40 px-4 py-3 text-sm">
             <div className="text-yellow-400 font-semibold mb-2">需要授權</div>
             {permTools.map((t, i) => <PermToolDetail key={i} tool={t} />)}
             {permRetryTools && (
@@ -206,7 +206,7 @@ function SessionActionCards({ socket, canAct = true, isGuest = false }) {
         )}
 
         {state === 'AWAITING_SHELL_CONFIRM' && shellRequest && canAct && (
-          <div className="rounded-xl border border-orange-700/90 bg-orange-950/35 px-4 py-3 text-sm">
+          <div className="ra-enter-up rounded-xl border border-orange-700/90 bg-orange-950/35 px-4 py-3 text-sm">
             <div className="text-orange-300 font-semibold mb-2">允許執行 Shell 指令？</div>
             <div className="text-gray-200 text-xs font-mono break-words mb-1 whitespace-pre-wrap">{shellRequest.line}</div>
             <div className="text-gray-500 text-[10px] font-mono mb-2">
