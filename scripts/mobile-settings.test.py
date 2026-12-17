@@ -12,7 +12,7 @@ index = (root / 'index.html').read_text(encoding='utf-8')
 styles = '\n'.join(re.findall(r'<style[^>]*>(.*?)</style>', index, re.S))
 config = re.search(r'<script>\s*(tailwind.config = .*?)</script>', index, re.S)[1]
 core = (root / 'js/core/core.js').read_text(encoding='utf-8')
-source = (root / 'js/ui/SettingsModal.js').read_text(encoding='utf-8')
+source = '\n'.join((root / 'js/ui' / name).read_text(encoding='utf-8') for name in ['SettingsParts.js', 'SettingsModal.js'])
 compiled = subprocess.run(
     ['go', 'run', 'github.com/evanw/esbuild/cmd/esbuild', '--loader=jsx', '--target=es2020'],
     input=source, encoding='utf-8', capture_output=True, cwd=repo, check=True,
@@ -34,6 +34,7 @@ const apiFetch=async (path,opts)=>{
 const readThemePref=()=> 'dark',setThemePref=()=>{},readChatFontSize=()=>14,setChatFontSize=n=>n;
 const SharesSection=()=>React.createElement('p',null,'分享內容');
 const LogsSection=()=>React.createElement('p',null,'日誌內容');
+const SystemStatsSection=()=>React.createElement('p',null,'資源內容');
 const WebUpdateSection=()=>React.createElement('p',null,'更新內容');
 window.update={bridge:false,openNonce:0,hasUpdate:true};
 function Fixture(){
@@ -72,10 +73,10 @@ with tempfile.TemporaryDirectory(prefix='settings-check-') as tmp, sync_playwrig
             mobile = touch
             expect(nav).to_be_visible()
             expect(back).to_have_count(0)
-            expect(page.get_by_text('開啟 VSCode', exact=True)).to_have_count(0 if mobile else 1)
+            expect(page.get_by_text('工具', exact=True)).to_have_count(0 if mobile else 1)
             if width == 390:
                 page.screenshot(path=str(screens / 'categories.png'))
-            for label, content in [('一般', '開啟 VSCode'), ('分享', '分享內容'), ('日誌', '日誌內容'), ('更新', '更新內容')]:
+            for label, content in [('一般', '工具'), ('分享', '分享內容'), ('系統資源與日誌', '資源內容'), ('關於與更新', '更新內容')]:
                 nav.get_by_role('button', name=re.compile('^' + label)).click()
                 expect(page.get_by_text(content, exact=True)).to_be_visible()
                 if mobile:

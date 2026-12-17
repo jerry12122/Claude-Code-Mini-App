@@ -486,10 +486,11 @@
     .ra-btn:hover:not(:disabled) { background: oklch(var(--ra-raised)); }
     .ra-btn:focus-visible { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: 2px; }
     .ra-btn:disabled { opacity: .4; cursor: not-allowed; }
-    .ra-btn-primary { border-color: transparent; background: var(--ra-accent); color: #fff; }
-    .ra-btn-primary:hover:not(:disabled) { background: var(--ra-accent); filter: brightness(1.1); }
+    /* 白字對底色至少 4.5:1（--ra-accent 本身只有約 3.8:1），hover 變深而不是變亮 */
+    .ra-btn-primary { border-color: transparent; background: oklch(0.54 0.19 275); color: #fff; }
+    .ra-btn-primary:hover:not(:disabled) { background: oklch(0.49 0.19 275); }
     .ra-btn-danger { border-color: transparent; background: oklch(0.55 0.19 25); color: #fff; }
-    .ra-btn-danger:hover:not(:disabled) { background: oklch(0.6 0.2 25); }
+    .ra-btn-danger:hover:not(:disabled) { background: oklch(0.5 0.19 25); }
     .ra-btn-quiet { border-color: transparent; background: transparent; color: oklch(var(--ra-t3)); }
     .ra-btn-quiet:hover:not(:disabled) { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); }
     @media (pointer: coarse) { .ra-btn { min-height: 44px; } }
@@ -514,7 +515,7 @@
     .ra-set-body { max-width: 680px; }
     .ra-set-group + .ra-set-group { margin-top: 28px; }
     .ra-set-group-title { margin: 0 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: oklch(var(--ra-t4)); }
-    .ra-set-row { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid oklch(var(--ra-line-soft)); }
+    .ra-set-row { display: flex; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid oklch(var(--ra-line-soft)); }
     .ra-set-group > .ra-set-row:last-child { border-bottom: 0; }
     .ra-set-row.stack { flex-direction: column; align-items: stretch; gap: 10px; }
     .ra-set-row.sub { padding-top: 0; }

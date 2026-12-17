@@ -651,12 +651,6 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
   const showAppearanceActions = section === 'appearance';
   const sectionLabel = sections.find((s) => s.id === section)?.label;
   const logsView = section === 'system' && systemView === 'logs';
-  const closeBtnCls = `flex ${mobile ? 'h-12 w-12' : 'h-9 w-9'} shrink-0 items-center justify-center rounded-lg text-ra-t2 hover:bg-ra-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text`;
-  const closeButton = (
-    <button type="button" aria-label="關閉設定" onClick={() => dialogRef.current?.close()} className={closeBtnCls}>
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
-    </button>
-  );
   const navButton = (s) => (
     <button
       key={s.id}
@@ -699,7 +693,10 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
           </button>}
           <h2 id="settings-modal-title" className="flex-1 px-2 text-lg font-medium text-ra-t1">{mobileDetail ? sectionLabel : '設定'}</h2>
-          {closeButton}
+          <button type="button" aria-label="關閉設定" onClick={() => dialogRef.current?.close()}
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-ra-t2 hover:bg-ra-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text">
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+          </button>
         </header>}
         {/* 手機第一層：分組卡片 */}
         {mobile && !mobileDetail && <nav aria-label="設定分類" className="app-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain bg-ra-sunken p-3">
@@ -725,9 +722,8 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
 
         {/* 右側內容 */}
         {(!mobile || mobileDetail) && <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {!mobile && <div className="flex shrink-0 items-center gap-3 border-b border-ra-line-soft" style={{ padding: '12px 12px 12px 24px' }}>
-            <h3 className="flex-1 text-lg font-medium leading-7 text-ra-t1">{sectionLabel}</h3>
-            {closeButton}
+          {!mobile && <div className="shrink-0 border-b border-ra-line-soft px-6 py-3">
+            <h3 className="text-lg font-medium leading-7 text-ra-t1">{sectionLabel}</h3>
           </div>}
           {/* 日誌自己管捲動（清單內捲、頂部工具列固定），所以外層不捲 */}
           <div className={`app-scroll min-h-0 min-w-0 flex-1 overscroll-contain px-6 ${logsView ? 'overflow-hidden py-4' : 'overflow-y-auto py-6'} ${mobile ? '[&_button]:min-h-12 [&_input[type=text]]:min-h-12 [&_input[type=number]]:min-h-12 [&_select]:min-h-12' : ''}`}>
@@ -739,22 +735,31 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
             {section === 'system' && <SystemLogsSection view={systemView} setView={setSystemView} />}
             {section === 'about' && <AboutSection buildInfo={buildInfo} desktopUpdate={desktopUpdate} />}
           </div>
-          {showAppearanceActions && <div className={`flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ra-line px-6 py-3 ${mobile ? '[&_button]:min-h-12' : ''}`}>
+          {/* 底部列：每頁都有「關閉」；外觀頁多了還原預設與儲存（外觀要按儲存才存） */}
+          <div className={`flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ra-line px-6 py-3 ${mobile ? '[&_button]:min-h-12' : ''}`}>
             {showAppearanceActions && (
               <button type="button" onClick={handleReset} className={settingsGhostCls}>
                 還原預設
               </button>
             )}
             <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
-              {saveError && <span role="alert" className="min-w-0 text-[13px] leading-5 text-red-400">{saveError}</span>}
-              {!saveError && savedFlash && <span role="status" className="ra-set-saved">已儲存</span>}
+              {showAppearanceActions && saveError && <span role="alert" className="min-w-0 text-[13px] leading-5 text-red-400">{saveError}</span>}
+              {showAppearanceActions && !saveError && savedFlash && <span role="status" className="ra-set-saved">已儲存</span>}
+              <button
+                type="button"
+                // 走原生 close()，onClose 由 close 事件觸發，瀏覽器才會把焦點還給開啟者
+                onClick={() => dialogRef.current?.close()}
+                className={settingsBtnCls}
+              >
+                關閉
+              </button>
               {showAppearanceActions && (
                 <button type="button" onClick={handleSave} disabled={saving} className={settingsPrimaryCls}>
                   {saving ? '儲存中…' : '儲存'}
                 </button>
               )}
             </div>
-          </div>}
+          </div>
         </div>}
     </dialog>
   );

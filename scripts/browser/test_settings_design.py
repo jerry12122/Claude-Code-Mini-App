@@ -15,12 +15,12 @@ from playwright.sync_api import expect
 OUT = Path("test-results/settings-design")
 
 SECTIONS = [
-    ("一般", "開啟 VSCode", "general"),
+    ("一般", "工具", "general"),
     ("外觀", "對話文字大小", "appearance"),
+    ("權限與自動化", "無人看管時", "automation"),
     ("分享", "沒有進行中的分享。在聊天室頂欄按「分享」建立。", "shares"),
-    ("系統資源", "伺服器資源", "system"),
-    ("日誌", "暫停", "logs"),
-    ("更新", "版本資訊", "update"),
+    ("系統資源與日誌", "伺服器資源", "system"),
+    ("關於與更新", "版本資訊", "about"),
 ]
 
 
@@ -96,26 +96,23 @@ def paint_contrast(page, button_name):
     )
 
 
-def group_gaps(page):
+def group_gaps(page, name):
+    """name 所在設定列：文字離列上緣、所在分組離上一組、列底分隔線。"""
     return page.evaluate(
-        """() => {
+        """(name) => {
           const dialog = document.querySelector('dialog.ra-dialog-settings');
-          const legend = [...dialog.querySelectorAll('legend')].find((n) => n.textContent.includes('Markdown'));
-          const field = legend && legend.closest('fieldset').parentElement;
-          const prev = field && field.previousElementSibling;
-          const title = [...dialog.querySelectorAll('div')].find((n) => (n.textContent || '').trim() === '開啟 VSCode');
-          const block = title && title.parentElement;
-          const before = block && block.previousElementSibling;
+          const title = [...dialog.querySelectorAll('.ra-set-name')].find((n) => (n.textContent || '').trim().startsWith(name));
+          const row = title && title.closest('.ra-set-row');
+          const group = row && row.closest('.ra-set-group');
+          const before = group && group.previousElementSibling;
           const box = (el) => el.getBoundingClientRect();
-          const edged = field || block;
           return {
-            legendGap: legend ? legend.getBoundingClientRect().top - box(field).top : null,
-            lineGap: field && prev ? box(field).top - box(prev).bottom : null,
-            titleGap: title ? title.getBoundingClientRect().top - box(block).top : null,
-            blockGap: block && before ? box(block).top - box(before).bottom : null,
-            border: edged ? parseFloat(getComputedStyle(edged).borderTopWidth) || 0 : null,
+            titleGap: title ? box(title).top - box(row).top : null,
+            groupGap: group && before ? box(group).top - box(before).bottom : null,
+            border: row ? parseFloat(getComputedStyle(row).borderBottomWidth) || 0 : null,
           };
-        }"""
+        }""",
+        name,
     )
 
 
@@ -161,7 +158,7 @@ def test_settings_sections_fit(page, login, width, height, theme):
             expect(dialog.get_by_text(marker, exact=True).first).to_be_visible()
         back = dialog.get_by_role("button", name="返回設定分類")
         assert dialog_name(dialog) == (label if back.count() else "設定")
-        if label == "一般" and width <= 639:
+        if label == "權限與自動化" and width <= 639:
             size = page.locator("#quota-guard-percent").evaluate(
                 "el => parseFloat(getComputedStyle(el).fontSize)"
             )
@@ -283,15 +280,15 @@ def test_secondary_sections(page, login):
     empty = dialog.get_by_text("沒有進行中的分享。在聊天室頂欄按「分享」建立。")
     expect(empty.or_(dialog.locator("[data-share-id]").first)).to_be_visible()
     shot(page, "states/shares-empty" if empty.count() else "states/shares")
-    enter(dialog, "系統資源")
+    enter(dialog, "系統資源與日誌")
     expect(dialog.get_by_text("CPU", exact=True)).to_be_visible()
     expect(dialog.get_by_text("記憶體", exact=True)).to_be_visible()
     shot(page, "states/system")
-    enter(dialog, "日誌")
+    dialog.get_by_role("tab", name="日誌", exact=True).click()
     expect(dialog.get_by_role("button", name="暫停", exact=True)).to_be_visible()
     expect(dialog.get_by_text(re.compile("連線中…|已連線|沒有符合的日誌")).first).to_be_visible()
     shot(page, "states/logs")
-    enter(dialog, "更新")
+    enter(dialog, "關於與更新")
     expect(dialog.get_by_text(re.compile("不會安裝或重新啟動|請由主機管理者更新|請自行重新整理"))).to_be_visible()
     expect(dialog.get_by_role("button", name=re.compile("下載|重新啟動|確定重新啟動"))).to_have_count(0)
     shot(page, "states/update-web")
@@ -306,12 +303,12 @@ def test_settings_contrast_spacing_and_focus(page, login):
     login()
     _, dialog = open_settings(page)
     enter(dialog, "一般")
-    general = group_gaps(page)
-    assert general["titleGap"] >= 16 and general["blockGap"] >= 16 and general["border"] >= 1, general
+    general = group_gaps(page, "以一般使用者權限開啟 VSCode")
+    assert general["titleGap"] >= 16 and general["groupGap"] >= 16 and general["border"] >= 1, general
     shot(page, "desktop/general")
     enter(dialog, "外觀")
-    appearance = group_gaps(page)
-    assert appearance["legendGap"] >= 16 and appearance["lineGap"] >= 16, appearance
+    appearance = group_gaps(page, "Markdown 顏色")
+    assert appearance["titleGap"] >= 16 and appearance["groupGap"] >= 16, appearance
     assert appearance["border"] >= 1, appearance
     shot(page, "desktop/appearance")
     save = dialog.get_by_role("button", name="儲存", exact=True)
