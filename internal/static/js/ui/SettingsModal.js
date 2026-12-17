@@ -396,6 +396,13 @@ function GeneralSection({ part = 'general' } = {}) {
       </SettingsGroup>
       <SettingsGroup title="Agent">
         <GlobalInstructionSettings />
+        <SettingRow htmlFor="reply-options" name="回答附上可點的選項" hintId="reply-options-hint"
+          hint="agent 需要你從幾個做法裡挑一個時，會在回答最後附上選項，聊天畫面顯示成按鈕，點了直接送出。只在真的要你選時才附；Room 與 Shell 不適用。關閉後下一輪起不再要求 agent 附選項。"
+          control={<SettingSwitch id="reply-options" describedBy="reply-options-hint" checked={!general.replyOptionsDisabled} disabled={busy}
+            onChange={(e) => {
+              const decision = generalPatch(general, { replyOptionsDisabled: !e.target.checked }, () => true);
+              if (decision.put) saveGeneral(decision.next);
+            }} />} />
       </SettingsGroup>
       <SettingsGroup title="工具">
         <SettingRow htmlFor="vscode-no-admin" name="以一般使用者權限開啟 VSCode" badge={<SettingBadge>僅 Windows</SettingBadge>} hintId="vscode-no-admin-hint"

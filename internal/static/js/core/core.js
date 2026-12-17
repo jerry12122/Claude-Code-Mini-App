@@ -267,11 +267,8 @@ async function putAppearance(appearance) {
   return appearanceFromPayload(await res.json());
 }
 
-/**
- * 一般設定（Settings 彈窗 → 一般頁）。
- * 不做 localStorage 快取（跟 appearance 不同，這是影響伺服器端行為的設定，
- * 每次開設定頁直接打 GET /settings/general 即可，資料量小、不需離線快取）。
- */
+// 一般設定（設定彈窗 → 一般頁）：影響伺服器端行為，每次開設定頁直接 GET /settings/general；
+// 不做 localStorage 快取（跟 appearance 不同，資料量小、不需離線快取）。
 const GENERAL_DEFAULTS = {
   vscodeNoAdmin: false,
   claudeAutoAllowAsk: false,
@@ -279,6 +276,7 @@ const GENERAL_DEFAULTS = {
   quotaGuardEnabled: true,
   quotaGuardPercent: 90,
   queueDelivery: 'batch',
+  replyOptionsDisabled: false,
 };
 
 async function getGeneralSettings() {
@@ -304,6 +302,7 @@ async function putGeneralSettings(general) {
       quotaGuardEnabled: !!general.quotaGuardEnabled,
       quotaGuardPercent: Number(general.quotaGuardPercent),
       queueDelivery: general.queueDelivery === 'each' ? 'each' : 'batch',
+      replyOptionsDisabled: !!general.replyOptionsDisabled,
     }),
   });
   if (!res.ok) {

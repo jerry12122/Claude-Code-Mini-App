@@ -744,7 +744,7 @@ function MessageCopyButton({ text, className }) {
   );
 }
 
-const QUEUE_RUN_NOW_AGENTS = new Set(['claude', 'codex', 'cursor']);
+const QUEUE_RUN_NOW_AGENTS = new Set(['claude', 'codex', 'cursor', 'antigravity']);
 
 function queueCanRunNow({ canAct = true, shareOver = false, inputMode = 'agent', agentType = 'claude', state = 'IDLE', lingering = false, nativeQuestion = false } = {}) {
   const running = state === 'THINKING' || state === 'STREAMING' || (agentType === 'codex' && state === 'AWAITING_INPUT' && nativeQuestion);

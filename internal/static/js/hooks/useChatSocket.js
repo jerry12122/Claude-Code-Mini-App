@@ -321,7 +321,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
       deltaTimer = null;
       if (!isCurrent()) return;
       const content = streamBuf.current;
-      const html = parseMarkdown(content, { streaming: true });
+      const html = agentMarkdown(content, { streaming: true });
       setMessages(prev => prev.map((m, i) => i === prev.length - 1 && m.role === 'claude'
         ? { ...m, content, html, streaming: true, status: 'pending' } : m));
     };
@@ -673,7 +673,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
             setMessages((prev) => {
               const updated = prev.map((m, i) => {
                 if (i === prev.length - 1 && m.streaming) {
-                  const html = m.content ? parseMarkdown(m.content, { streaming: false }) : m.html;
+                  const html = m.content ? agentMarkdown(m.content, { streaming: false }) : m.html;
                   return { ...m, html, streaming: false, status: m.status === 'pending' ? 'done' : m.status };
                 }
                 return m;
@@ -775,7 +775,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
               id: copy[idx].id != null ? copy[idx].id : rid,
               ...(prevContent ? {} : {
                 content: rt,
-                html: rt ? parseMarkdown(rt) : null,
+                html: rt ? agentMarkdown(rt) : null,
                 streaming: false,
               }),
             };

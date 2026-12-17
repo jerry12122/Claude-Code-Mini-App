@@ -40,6 +40,7 @@ const full = {
   autoResumeOnQuota: true,
   quotaGuardEnabled: true,
   quotaGuardPercent: 0.5,
+  replyOptionsDisabled: true,
 };
 const saved = await context.putGeneralSettings(full);
 const sent = JSON.parse(calls[0].body);

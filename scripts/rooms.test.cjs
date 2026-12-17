@@ -690,6 +690,19 @@ function queueUiChecks() {
   // 額度自動繼續（id <= 0）與工作室批次不吸收
   assert.equal(qlbl.queueStatusLabel([{ ...qPriv, id: -2, batch_id: 'q' }, { ...qPriv, id: -1, batch_id: 'q' }, qPriv], false, 'batch'), '佇列（3）· 前 2 則已安排一起送');
   assert.equal(qlbl.queueStatusLabel([{ ...qRu1, batch_id: 'r' }, { ...qRu1, batch_id: 'r' }, qPriv], false, 'batch'), '佇列（3）· 前 2 則已安排一起送');
+  // 立刻執行白名單（對齊 internal/ws/dispatch.go supportsRunNow）
+  const rnStart = atoms.indexOf('const QUEUE_RUN_NOW_AGENTS');
+  const rnEnd = atoms.indexOf('function queueCanResume');
+  assert.ok(rnStart >= 0 && rnEnd > rnStart, 'uiAtoms 應提供 queueCanRunNow');
+  vm.runInContext(atoms.slice(rnStart, rnEnd).replace('const QUEUE_RUN_NOW_AGENTS', 'var QUEUE_RUN_NOW_AGENTS'), ctx);
+  const canRunNow = vm.runInContext('queueCanRunNow', ctx);
+  for (const agentType of ['claude', 'codex', 'cursor', 'antigravity']) {
+    assert.equal(canRunNow({ agentType, state: 'STREAMING' }), true, agentType + ' 執行中應可立刻執行');
+  }
+  for (const agentType of ['kiro', 'kiroacp', 'telegram']) {
+    assert.equal(canRunNow({ agentType, state: 'STREAMING' }), false, agentType + ' 不支援立刻執行');
+  }
+  assert.equal(canRunNow({ agentType: 'antigravity', state: 'IDLE' }), false, '閒置且非 lingering 不顯示');
 }
 
 (async () => {
