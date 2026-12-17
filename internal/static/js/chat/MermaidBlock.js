@@ -41,6 +41,9 @@
   }
 
   let mermaidLoadPromise = null;
+  // CDN 連不上但也沒回錯誤（離線、代理吃掉連線）時，script 的 onload／onerror 可能永遠不來。
+  // 逾時就當載入失敗：圖表改顯示原始碼與錯誤列，下次 render 再重試。
+  const MERMAID_LOAD_TIMEOUT_MS = 20000;
 
   function ensureMermaid() {
     if (typeof window === 'undefined') return Promise.reject(new Error('no window'));
@@ -48,10 +51,15 @@
     if (mermaidLoadPromise) return mermaidLoadPromise;
 
     mermaidLoadPromise = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        mermaidLoadPromise = null;
+        reject(new Error('Mermaid 載入逾時'));
+      }, MERMAID_LOAD_TIMEOUT_MS);
       const script = document.createElement('script');
       script.src = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
       script.async = true;
       script.onload = () => {
+        clearTimeout(timer);
         if (window.mermaid) {
           try {
             window.mermaid.initialize(getMermaidConfig());
@@ -62,6 +70,7 @@
         }
       };
       script.onerror = (err) => {
+        clearTimeout(timer);
         mermaidLoadPromise = null;
         reject(err || new Error('Failed to load Mermaid from CDN'));
       };
