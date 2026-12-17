@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -140,7 +141,42 @@ func (b *bundler) signature(html []byte, files []string) string {
 func (b *bundler) build(html []byte, files []string) *bundleResult {
 	res := &bundleResult{files: files, index: rewriteIndex(html, b.production)}
 	res.bundle, res.err = b.compile(files)
+	if b.production {
+		res.index = versionAssets(res.index, b.fsys, res.bundle, res.err == nil)
+	}
 	return res
+}
+
+// assetRefRe 找出首頁裡指向本地 js/ 資源、還沒帶查詢字串的 src／href。
+var assetRefRe = regexp.MustCompile(`\b(src|href)="\./(js/[^"?#]+)"`)
+
+// assetVersion 是資源內容的短雜湊；內容一變，網址就變，瀏覽器才敢長時間快取。
+func assetVersion(body []byte) string {
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:8])
+}
+
+// versionAssets 在 production 首頁的本地資源網址後加上 ?v=<內容雜湊>，搭配 Handler 回長效快取。
+// 開發建置不加，改檔後重新整理就看得到；讀不到的檔案（或編譯失敗的 bundle）維持原網址。
+func versionAssets(html []byte, fsys fs.FS, bundle []byte, bundleOK bool) []byte {
+	return assetRefRe.ReplaceAllFunc(html, func(m []byte) []byte {
+		sub := assetRefRe.FindSubmatch(m)
+		attr, name := string(sub[1]), string(sub[2])
+		var body []byte
+		if name == bundleName {
+			if !bundleOK {
+				return m
+			}
+			body = bundle
+		} else {
+			b, err := fs.ReadFile(fsys, name)
+			if err != nil {
+				return m
+			}
+			body = b
+		}
+		return []byte(attr + `="./` + name + "?v=" + assetVersion(body) + `"`)
+	})
 }
 
 // rewriteIndex 把 body 內的本地腳本標籤合併成一個 defer 的 bundle 標籤（維持 Babel 時代「頁面解析完才執行」的時序）並移除 Babel；production 另把 React 換成壓縮版。

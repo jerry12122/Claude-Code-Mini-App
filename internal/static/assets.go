@@ -41,12 +41,17 @@ func Handler(assets fs.FS) fiber.Handler {
 		if name == "" {
 			return c.Next()
 		}
+		// production 首頁替資源網址加了 ?v=<內容雜湊>；網址帶的版本與內容相符時才回長效快取。
+		v := ""
+		if Production && name != "index.html" {
+			v = c.Query("v")
+		}
 		if name == "index.html" || name == bundleName {
 			if res := bundle.result(); len(res.files) > 0 {
-				return serveBundled(c, res, name)
+				return serveBundled(c, res, name, v)
 			}
 		}
-		found, err := serveFile(c, assets, name, contentType)
+		found, err := serveFile(c, assets, name, contentType, v)
 		if !found {
 			return c.Next()
 		}
@@ -55,16 +60,16 @@ func Handler(assets fs.FS) fiber.Handler {
 }
 
 // serveBundled 服務改寫後的 index.html 與虛擬 bundle；編譯失敗時 bundle 請求回 500 並帶錯誤訊息。
-func serveBundled(c *fiber.Ctx, res *bundleResult, name string) error {
+func serveBundled(c *fiber.Ctx, res *bundleResult, name, version string) error {
 	if name == "index.html" {
-		return sendBody(c, res.index, name, contentType)
+		return sendBody(c, res.index, name, contentType, "")
 	}
 	if res.err != nil {
 		slog.Error("前端 bundle 編譯失敗", "err", res.err)
 		c.Set(fiber.HeaderContentType, "text/plain; charset=utf-8")
 		return c.Status(fiber.StatusInternalServerError).SendString("前端 bundle 編譯失敗：" + res.err.Error())
 	}
-	return sendBody(c, res.bundle, name, contentType)
+	return sendBody(c, res.bundle, name, contentType, version)
 }
 
 // Uploads 是聊天截圖的磁碟目錄（media.SaveBase64Image 寫入處），相對於執行時的工作目錄。
@@ -82,7 +87,7 @@ func UploadsHandler(uploads fs.FS) fiber.Handler {
 		if !ok || !fs.ValidPath(rel) || rel == "." {
 			return fiber.ErrNotFound
 		}
-		found, err := serveFile(c, uploads, rel, uploadContentType)
+		found, err := serveFile(c, uploads, rel, uploadContentType, "")
 		if !found {
 			return fiber.ErrNotFound
 		}
@@ -93,19 +98,26 @@ func UploadsHandler(uploads fs.FS) fiber.Handler {
 // serveFile 以內容雜湊產生強 ETag；If-None-Match 命中時回 304 不帶內容。
 // found 為 false 表示檔案不存在（或是目錄），由呼叫端決定 404 或交給後續路由。
 // 每次請求都依當下內容計算，因此開發模式改檔後 ETag 立即變動，不會回舊的 304。
-func serveFile(c *fiber.Ctx, fsys fs.FS, name string, ctype func(string) string) (bool, error) {
+func serveFile(c *fiber.Ctx, fsys fs.FS, name string, ctype func(string) string, version string) (bool, error) {
 	body, err := fs.ReadFile(fsys, name)
 	if err != nil {
 		return false, nil
 	}
-	return true, sendBody(c, body, name, ctype)
+	return true, sendBody(c, body, name, ctype, version)
 }
 
-// sendBody 以內容雜湊產生強 ETag 並送出 body。
-func sendBody(c *fiber.Ctx, body []byte, name string, ctype func(string) string) error {
+// immutableCache 用在網址帶有正確內容版本的資源：內容變了網址就跟著變，所以可以放心快取一年。
+const immutableCache = "public, max-age=31536000, immutable"
+
+// sendBody 以內容雜湊產生強 ETag 並送出 body。version 非空且等於內容雜湊時回長效快取，否則每次向 server 驗證。
+func sendBody(c *fiber.Ctx, body []byte, name string, ctype func(string) string, version string) error {
 	sum := sha256.Sum256(body)
 	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
-	c.Set(fiber.HeaderCacheControl, "no-cache")
+	if version != "" && version == hex.EncodeToString(sum[:8]) {
+		c.Set(fiber.HeaderCacheControl, immutableCache)
+	} else {
+		c.Set(fiber.HeaderCacheControl, "no-cache")
+	}
 	c.Set(fiber.HeaderETag, etag)
 	c.Set("X-Content-Type-Options", "nosniff")
 	if etagMatches(c.Get(fiber.HeaderIfNoneMatch), etag) {

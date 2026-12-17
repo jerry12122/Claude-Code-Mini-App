@@ -66,6 +66,11 @@ func TestStaticAssetModes(t *testing.T) {
 			got := get(t, app, "/")
 			// 首頁會被改寫（本地腳本合併為 bundle），因此與嵌入版 index.html 的改寫結果比對。
 			want = rewriteIndex(want, true)
+			// production 首頁的本地資源網址帶 ?v=<內容雜湊>（見 versionAssets），比對前先拿掉。
+			if !strings.Contains(got.body, "app.bundle.js?v=") {
+				t.Fatal("production 首頁的 bundle 網址應帶 ?v= 版本")
+			}
+			got.body = assetVersionQueryRe.ReplaceAllString(got.body, "")
 			if got.body != string(want) {
 				t.Fatalf("production 首頁應為嵌入版本，卻被磁碟副本取代（body 長度 %d，嵌入版 %d）", len(got.body), len(want))
 			}
