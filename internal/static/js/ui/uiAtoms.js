@@ -779,6 +779,14 @@ function queueStatusLabel(queueOrCount, paused, delivery = 'each') {
   const headBatchId = items?.[0]?.batch_id || '';
   if (headBatchId) {
     const batchCount = items.filter((q) => q && q.batch_id === headBatchId).length;
+    // 對齊 internal/db/queue_delivery.go absorbIntoHeadBatch：一起送模式下，會話範圍的既有批次在取出時會帶走後面可併批的新訊息。
+    const headRows = items.slice(0, batchCount);
+    const absorbs = delivery === 'batch' && headRows.every((q) => q && q.id > 0) && !queueRoomOnly(headRows);
+    const extra = absorbs ? queueIdleBatchPrefixCount(items.slice(batchCount)) : 0;
+    const total = batchCount + extra <= 100 ? batchCount + extra : batchCount;
+    if (extra > 0 && total > batchCount) {
+      return total < count ? `佇列（${count}）· 完成後前 ${total} 則一起送` : `佇列（${count}）· 完成後一起送`;
+    }
     return batchCount < count ? `佇列（${count}）· 前 ${batchCount} 則已安排一起送` : `佇列（${count}）· 已安排一起送`;
   }
   const hasExplicitBatch = !!items?.some((q) => q && q.batch_id);

@@ -14,6 +14,8 @@ import (
 func TestQueueBatchRealWSWaitsAndRunsOnce(t *testing.T) {
 	t.Setenv("MINIAPP_TEST_LOOPBACK", "1")
 	x, dial := newRunNowWSRig(t)
+	// 手動批次的固定快照語意只在逐筆模式保留；一起送模式見 TestQueueBatchAbsorbsLaterInputInBatchMode。
+	useEachDelivery(t, x.database)
 	attachmentPath := x.file(t)
 	owner := dialClient(t, dial(x.s.ID, ""))
 	owner.barrier(t)
@@ -87,6 +89,53 @@ func TestQueueBatchRealWSWaitsAndRunsOnce(t *testing.T) {
 	if taskIsActive(x.s.ID) || len(x.queue(t)) != 1 {
 		t.Fatal("完成的操作重試不得喚醒新輸入")
 	}
+}
+
+// 一起送模式：執行中先安排的批次，回到閒置真正取出時會帶走後面新進的訊息，不必取消再重排。
+func TestQueueBatchAbsorbsLaterInputInBatchMode(t *testing.T) {
+	t.Setenv("MINIAPP_TEST_LOOPBACK", "1")
+	x, dial := newRunNowWSRig(t)
+	if _, err := x.database.PutGeneralSettings([]byte(`{"queueDelivery":"batch"}`)); err != nil {
+		t.Fatal(err)
+	}
+	owner := dialClient(t, dial(x.s.ID, ""))
+	owner.barrier(t)
+	a := x.plan("block")
+	owner.send(t, map[string]any{"type": "input", "data": "A", "request_id": "A"})
+	readyRunNow(t, a)
+	for _, text := range []string{"B", "C"} {
+		owner.send(t, map[string]any{"type": "input", "data": text, "request_id": text})
+	}
+	owner.barrier(t)
+	q := x.queue(t)
+	if len(q) != 2 {
+		t.Fatalf("q=%+v", q)
+	}
+	items := []map[string]any{{"id": q[0].ID, "previous": q[0].Content}, {"id": q[1].ID, "previous": q[1].Content}}
+	owner.send(t, map[string]any{"type": "queue_batch", "request_id": "manual", "items": items})
+	owner.barrier(t)
+	if owner.count(isType("queue_batch_success")) != 1 {
+		t.Fatalf("未確認一起送：queue=%+v", x.queue(t))
+	}
+	owner.send(t, map[string]any{"type": "input", "data": "later", "request_id": "later"})
+	owner.barrier(t)
+	batch := x.plan("block")
+	a.release()
+	readyRunNow(t, batch)
+	for _, want := range []string{"B", "C", "later"} {
+		if !strings.Contains(batch.opts.Prompt, want) {
+			t.Fatalf("批次應含 %q：%q", want, batch.opts.Prompt)
+		}
+	}
+	if got := strings.Join(userMessages(x.database, x.s.ID), "|"); got != "A|B|C|later" {
+		t.Fatalf("原歷史應逐筆保留：%q", got)
+	}
+	if q := x.queue(t); len(q) != 0 {
+		t.Fatalf("新進訊息應併入同一輪：%+v", q)
+	}
+	batch.release()
+	waitFor(t, "batch 完成", func() bool { return !taskIsActive(x.s.ID) && queueLen(x.database, x.s.ID) == 0 })
+	waitFor(t, "batch defer 完整完成", func() bool { gate.mu.Lock(); defer gate.mu.Unlock(); return gate.inflight == 0 })
 }
 
 func TestQueueBatchPrivateSourcesStayPrivate(t *testing.T) {

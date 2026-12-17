@@ -162,14 +162,23 @@ func (db *DB) ScheduleQueueBatch(ctx context.Context, roomID, sessionID, request
 			return "", ErrQueueBatchInvalid
 		}
 	}
-	b, _ := json.Marshal(items)
-	sum := sha256.Sum256(b)
-	digest := hex.EncodeToString(sum[:])
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback()
+	id, err := scheduleQueueBatchTx(ctx, tx, roomID, sessionID, requestID, items)
+	if err != nil {
+		return "", err
+	}
+	return id, tx.Commit()
+}
+
+// scheduleQueueBatchTx 是 ScheduleQueueBatch 在交易內的本體；呼叫端負責驗證 items 形狀與 Commit。
+func scheduleQueueBatchTx(ctx context.Context, tx *sql.Tx, roomID, sessionID, requestID string, items []QueueBatchItem) (string, error) {
+	b, _ := json.Marshal(items)
+	sum := sha256.Sum256(b)
+	digest := hex.EncodeToString(sum[:])
 	author, err := queueBatchScope(ctx, tx, roomID, sessionID)
 	if err != nil {
 		return "", err
@@ -236,7 +245,7 @@ func (db *DB) ScheduleQueueBatch(ctx context.Context, roomID, sessionID, request
 			return "", err
 		}
 	}
-	return id, tx.Commit()
+	return id, nil
 }
 
 func (db *DB) CancelQueueBatch(ctx context.Context, roomID, sessionID, id string) error {
