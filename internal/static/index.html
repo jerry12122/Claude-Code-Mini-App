@@ -172,6 +172,10 @@
     .room-timeline .table-wrap:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
     .room-job-status[data-tone="done"] { color: oklch(var(--ra-ok)); background: oklch(var(--ra-ok) / 0.12); }
     .room-job-status[data-tone="warn"] { color: oklch(var(--ra-warn)); background: oklch(var(--ra-warn) / 0.12); }
+    /* 執行中和等待啟動原本長得一樣：執行中加紫色底與前置圓點。 */
+    .room-job-status[data-tone="running"] { color: oklch(0.8 0.12 285); background: oklch(0.62 0.19 285 / 0.15); }
+    .room-job-status[data-running="true"] { display: inline-flex; align-items: center; gap: 4px; }
+    .room-job-status[data-running="true"]::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
     @container (min-width: 640px) {
       .room-header { padding-inline: 1.5rem; }
       .room-timeline { padding-inline: 2rem; }
