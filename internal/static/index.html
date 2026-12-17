@@ -396,8 +396,6 @@
         -webkit-touch-callout: default; -webkit-user-select: text; user-select: text;
       }
     }
-    @keyframes msg-pop-in { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-    @media (prefers-reduced-motion: no-preference) { .msg-pop { animation: msg-pop-in 0.14s ease-out; } }
     .prose code:not(pre code) {
       font-family: 'JetBrains Mono', ui-monospace, monospace;
       background: transparent; padding: 0; border-radius: 0; font-size: 0.92em;
@@ -914,11 +912,6 @@
     .app-scroll::-webkit-scrollbar-thumb:hover {
       background: oklch(0.5 0.08 275);
     }
-    @keyframes ra-fade-in {
-      from { opacity: 0; transform: translateY(6px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    @media (prefers-reduced-motion: no-preference) { .ra-card-enter { animation: ra-fade-in 0.35s ease-out both; } }
     /* 淺色：內建 CSS 中未走 token 的寫死色（深色規則不變） */
     html[data-theme="light"] .ra-notes-h4 { color: oklch(0.42 0.12 280); }
     html[data-theme="light"] .ra-notes-code { color: oklch(0.48 0.14 275); }
@@ -941,6 +934,9 @@
     html[data-theme="light"] .ra-agent-glyph {
       filter: brightness(0.55) saturate(1.6);
     }
+    /* 手機分割：最上方的分頁切換列已讓出上方安全區域，下面的聊天標題不再重複讓。 */
+    .ra-split-narrow .ra-chat-header { padding-top: 0 !important; }
+    .ra-split-narrow [data-chat-pane]:has(> .ra-tg-floating-header) { --ra-tg-chrome-top: 0px; }
     /* TG 行動端只在安全內容區浮動；不占用原生 Close/More，也不要求 fullscreen。 */
     @media (max-width: 639px), (max-width: 1023px) and (max-height: 500px) and (pointer: coarse) {
       [data-chat-pane]:has(> .ra-tg-floating-header) {

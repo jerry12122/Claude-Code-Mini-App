@@ -438,8 +438,9 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
 
   // 已讀由前景 ChatView 確認已載入的完成結果後回報。
   const handleEnter = (s, targetPane = null) => {
+    const isNew = isWideScreen && !sessionTabElement(s.id);
     onEnter(s, targetPane);
-    if (isWideScreen) revealSessionTab(s.id);
+    if (isWideScreen) revealSessionTab(s.id, { focus: 'composer', isNew });
   };
 
   const listStatus = (
@@ -524,13 +525,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
               <button type="button" data-context-surface aria-label={`更多操作：${s.name || '未命名'}`} aria-haspopup="menu"
                 className="shrink-0 min-w-[32px] min-h-[32px] max-sm:min-h-11 max-sm:min-w-11 rounded-lg text-ra-t4 hover:bg-ra-raised hover:text-ra-t1 focus-visible:ring-2 focus-visible:ring-violet-400"
                 onClick={event => { event.stopPropagation(); setSessionMenu(openContextPayload(event, { sessionId: s.id }, !isWideScreen)); }}>⋯</button>
-              {statusClass ? (
-                <span
-                  className={statusClass + ' sm:group-hover/card:opacity-0 transition-opacity'}
-                  title={sessionStatusLabel(s)}
-                  aria-label={sessionStatusLabel(s)}
-                />
-              ) : null}
+              {statusClass ? <span className={statusClass} title={sessionStatusLabel(s)} aria-label={sessionStatusLabel(s)} /> : null}
               <ManualUnreadBadge session={s} />
             </div>
         )}
@@ -552,15 +547,15 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
       else showToast('複製失敗', { error: true });
     } }] : []),
     ...(menuSession.work_dir ? [{ label: '瀏覽檔案', onSelect: () => setBrowseSession(menuSession) }] : []),
-    { separator: true },
-    { label: '刪除會話…', danger: true, disabled: !!menuBusy, reason: '請先停止任務，再刪除會話',
-      onSelect: () => del(menuSession.id) },
     ...sessionCategoryMenuItems(menuSession, categories, (session, categoryId) => {
       assignSessionCategory(session.id, categoryId).then(() => load()).catch((err) => showToast(err.message || '歸類失敗', { error: true, duration: 5000 }));
     }),
+    { separator: true }, // 已讀／未讀只放適用的那一個；會刪東西的放最後。
+    manualUnreadLabel(menuSession) ? { label: '標示已讀', onSelect: () => markManual(menuSession, false) }
+      : { label: '標示未讀', onSelect: () => markManual(menuSession, true) },
     { separator: true },
-    { label: '標示未讀', onSelect: () => markManual(menuSession, true) },
-    { label: '標示已讀', onSelect: () => markManual(menuSession, false) },
+    { label: '刪除會話…', danger: true, disabled: !!menuBusy, reason: '請先停止任務，再刪除會話',
+      onSelect: () => del(menuSession.id) },
   ] : [];
   const menuElement = (
     <>
@@ -733,8 +728,8 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
         )}
       </div>
 
-      {/* 底部設定入口（仿 Claude Desktop 左下角） */}
-      <div className="shrink-0 px-3.5 py-2.5 border-t border-ra-line-soft">
+      {/* 底部設定入口（仿 Claude Desktop 左下角）；手機讓出 iPhone 底部橫條的高度。 */}
+      <div className="shrink-0 px-3.5 py-2.5 border-t border-ra-line-soft" style={{ paddingBottom: 'calc(10px + env(safe-area-inset-bottom, 0px))' }}>
         {settingsEntry}
       </div>
     </div>
