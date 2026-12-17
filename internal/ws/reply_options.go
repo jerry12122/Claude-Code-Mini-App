@@ -9,7 +9,7 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 )
 
-// ReplyOptionsLang 是選項區塊的 code fence 語言標記，與前端 core.js 的 REPLY_OPTIONS_LANG 一致。
+// ReplyOptionsLang 是選項區塊的 code fence 語言標記，與前端 hooks/replyOptions.js 的 REPLY_OPTIONS_LANG 一致。
 const ReplyOptionsLang = "miniapp-options"
 
 // replyOptionsRule 是每輪附給 agent 的規則。判斷「要不要附」寫在這裡，前端只負責解析與顯示。
