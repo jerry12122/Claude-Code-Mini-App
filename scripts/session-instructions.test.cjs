@@ -85,7 +85,8 @@ async function main() {
   const composer = read('session/NewSessionComposer.js');
   for (const [source, name] of [[composer, 'handleMessageKeyDown'], [read('app.js'), 'handleKey']]) {
     let submits = 0;
-    const onKey = handler(source, `  const ${name} =`, '\n  return (', { submit: () => submits++ }, name);
+    const media = { matches: false };
+    const onKey = handler(source, `  const ${name} =`, '\n  return (', { submit: () => submits++, window: { matchMedia: () => media } }, name);
     const event = { key: 'Enter', nativeEvent: { isComposing: false }, preventDefault() {} };
     onKey({ ...event, nativeEvent: { isComposing: true } });
     onKey({ ...event, keyCode: 229 });
@@ -96,6 +97,13 @@ async function main() {
     if (name === 'handleMessageKeyDown') {
       onKey({ ...event, shiftKey: true });
       assert.equal(submits, 1, 'Shift+Enter keeps a newline');
+      // 手機、平板：Enter 換行、不送出，也不攔下預設行為
+      media.matches = true;
+      let prevented = false;
+      onKey({ ...event, preventDefault() { prevented = true; } });
+      assert.equal(submits, 1, 'touch Enter keeps a newline');
+      assert.equal(prevented, false, 'touch Enter must not be prevented');
+      media.matches = false;
     }
   }
   const forwarded = read('chat/ForwardModal.js');

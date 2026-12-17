@@ -53,12 +53,13 @@ function NewSessionComposer({ prefill, onCreated, onCancel }) {
   };
 
   const handleMessageKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      // 中文輸入法選字時的 Enter 是確認候選字，不能當成送出（keyCode 229 為 Safari 的 IME 標記）
-      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-      submit();
-    }
+    if (e.key !== 'Enter' || e.shiftKey) return;
+    // 中文輸入法選字時的 Enter 是確認候選字，不能攔下也不能送出（keyCode 229 為 Safari 的 IME 標記）
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    // 手機、平板上 Enter 是換行，按下方「建立並送出」才送出，跟對話輸入框一致。
+    if (window.matchMedia?.('(hover: none) and (pointer: coarse)').matches) return;
+    e.preventDefault();
+    submit();
   };
 
   return (

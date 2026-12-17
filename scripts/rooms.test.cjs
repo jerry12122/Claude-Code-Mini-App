@@ -466,6 +466,10 @@ async function pollerScenarios() {
   assert.equal(g.roomComposerEnterAction({ key: 'Enter' }, { open: true, count: 0 }), 'hold');
   assert.equal(g.roomComposerEnterAction({ key: 'Escape' }, { open: true, count: 2 }), 'close');
   assert.equal(g.roomComposerEnterAction({ key: 'Enter' }, { open: false, count: 0 }), 'send');
+  // 手機、平板：Enter 換行，@ 選單開著時仍是選取
+  assert.equal(g.roomComposerEnterAction({ key: 'Enter' }, { open: false, count: 0 }, true), 'type');
+  assert.equal(g.roomComposerEnterAction({ key: 'Enter' }, { open: true, count: 2 }, true), 'select');
+  assert.equal(g.roomComposerEnterAction({ key: 'Enter', isComposing: true }, { open: false, count: 0 }, true), 'ime');
 }
 
 // ── 成員篩選：只改閱讀範圍，競態世代靠 scope ──────────────────────────
