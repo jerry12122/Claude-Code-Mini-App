@@ -68,3 +68,40 @@ test('最多 6 個，太長的行略過', () => {
   assert.deepEqual([...context.replyOptionsFromText(text)], ['選項 1', '選項 2', '選項 3', '選項 4', '選項 5', '選項 6']);
 });
 
+
+test('保底：只看最後一段的最後一句是不是是非問句', () => {
+  const yes = [
+    '做完了。\n\n要不要我把 `prod` 分支也換掉並 commit？',
+    '要不要我把 prod 分支也換掉並 commit?',
+    '**要我繼續嗎？**',
+    '已完成。真的要刪嗎？）',
+    '上一步問：要不要合併？還有，要我直接合嗎？',
+    'Should I push it?',
+  ];
+  const no = [
+    '',
+    '做完了。',
+    '這樣可以嗎？\n\n我先去改。',          // 問句不在最後一段
+    `${fence}sh\nrm -rf x?\n${fence}`,      // 程式碼區塊裡的問號
+    '要不要先跑 `make?`',                   // 行內程式碼裡的問號
+    '- 要不要刪？',                         // 最後是清單
+    '錯誤訊息是什麼？',                     // 要你描述
+    '要用 SQLite 還是 Postgres？',          // 要你挑做法
+    '檔案放在哪裡？',
+    'Should I merge or rebase?',
+  ];
+  for (const text of yes) assert.equal(context.endsWithYesNoQuestion(text), true, text);
+  for (const text of no) assert.equal(context.endsWithYesNoQuestion(text), false, text);
+});
+
+test('保底按鈕：agent 有附選項就用它的；有區塊或沒開保底都不補', () => {
+  const question = '已上傳。\n\n要不要我把 prod 分支也換掉？';
+  assert.deepEqual([...context.replyButtonsFor(question, { fallback: true })], ['好', '先不要']);
+  assert.deepEqual([...context.replyButtonsFor(question)], []);
+  assert.deepEqual([...context.replyButtonsFor(question, { fallback: false })], []);
+  const withBlock = `${question}\n\n${fence}miniapp-options\n換掉\n維持原樣\n${fence}`;
+  assert.deepEqual([...context.replyButtonsFor(withBlock, { fallback: true })], ['換掉', '維持原樣']);
+  const streaming = `${question}\n\n${fence}miniapp-options\n換掉`;
+  assert.deepEqual([...context.replyButtonsFor(streaming, { fallback: true })], []);
+  assert.deepEqual([...context.replyButtonsFor('做完了。', { fallback: true })], []);
+});

@@ -3,6 +3,7 @@ package ws
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
@@ -67,15 +68,27 @@ func TestReplyOptionsEnabled(t *testing.T) {
 		h := &wsConn{database: database, sessionID: s.ID}
 		return h.replyOptionsEnabled(s)
 	}
+	// sync 的 reply_options：nil＝不適用（前端不補保底按鈕），否則帶設定是否開著。
+	syncState := func(s *db.Session) string {
+		h := &wsConn{database: database, sessionID: s.ID}
+		switch v := h.replyOptionsSync(s); {
+		case v == nil:
+			return "n/a"
+		case *v:
+			return "on"
+		default:
+			return "off"
+		}
+	}
 
 	claude := newSession(agent.TypeClaude, "agent")
-	if !enabled(claude) {
+	if !enabled(claude) || syncState(claude) != "on" {
 		t.Error("沒有設定時應預設開啟")
 	}
-	if enabled(newSession(agent.TypeClaude, "shell")) {
+	if shell := newSession(agent.TypeClaude, "shell"); enabled(shell) || syncState(shell) != "n/a" {
 		t.Error("shell 模式不應加規則")
 	}
-	if enabled(newSession(agent.TypeTelegram, "agent")) {
+	if tg := newSession(agent.TypeTelegram, "agent"); enabled(tg) || syncState(tg) != "n/a" {
 		t.Error("Telegram 會話不應加規則")
 	}
 
@@ -83,15 +96,15 @@ func TestReplyOptionsEnabled(t *testing.T) {
 	if _, err := database.CreateRoom("room", []db.RoomMember{{SessionID: pm.ID, Role: db.RoomRolePM}, {SessionID: worker.ID, Role: db.RoomRoleWorker}}); err != nil {
 		t.Fatal(err)
 	}
-	if enabled(pm) || enabled(worker) {
+	if enabled(pm) || enabled(worker) || syncState(pm) != "n/a" || syncState(worker) != "n/a" {
 		t.Error("Room 內的會話不應加規則")
 	}
 
 	if _, err := database.PutGeneralSettings([]byte(`{"replyOptionsDisabled":true}`)); err != nil {
 		t.Fatal(err)
 	}
-	if enabled(claude) {
-		t.Error("關閉設定後不應加規則")
+	if enabled(claude) || syncState(claude) != "off" {
+		t.Error("關閉設定後不應加規則，sync 要帶 false 讓前端不補保底按鈕")
 	}
 }
 
@@ -104,5 +117,23 @@ func TestReplyOptionsRuleCoversYesNoQuestion(t *testing.T) {
 	}
 	if strings.Contains(replyOptionsRule, "工作已完成或只是回報結果") {
 		t.Fatal("「只是回報結果」不能再蓋過最後的是非題")
+	}
+}
+
+// 擁有者的 sync 帶 reply_options，分享給訪客時不帶（擁有者的全域設定不給訪客）。
+func TestReplyOptionsSyncOwnerOnly(t *testing.T) {
+	database, dial := startShareServer(t)
+	s, err := database.CreateSessionWithInstruction("reply-options", "", t.TempDir(), "default", agent.TypeClaude, nil, "agent", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ga := newShare(t, database, s.ID, db.ShareRoleEditor, db.ShareModeLive, "編輯訪客", time.Hour)
+	owner := dialClient(t, dial(s.ID, ""))
+	editor := dialClient(t, dial(s.ID, ga.Guest.Token))
+	if got := owner.await(t, "owner sync", isType("sync"))["reply_options"]; got != true {
+		t.Fatalf("owner sync reply_options=%v want true", got)
+	}
+	if got, ok := editor.await(t, "editor sync", isType("sync"))["reply_options"]; ok {
+		t.Fatalf("guest sync should not carry reply_options, got %v", got)
 	}
 }
