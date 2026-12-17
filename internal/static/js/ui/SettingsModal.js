@@ -533,9 +533,9 @@ function AppearanceSection({ draft, setDraft }) {
   );
 }
 
-/** 關於與更新：版本資訊；桌面版可安裝更新，瀏覽器／Telegram 只顯示更新說明。 */
+/** 關於與更新：版本資訊；桌面視窗，或主機是桌面版時的瀏覽器／Telegram 擁有者可安裝更新，其餘只顯示更新說明。 */
 function AboutSection({ buildInfo, desktopUpdate }) {
-  const bridge = !!(desktopUpdate && desktopUpdate.bridge);
+  const controls = !!(desktopUpdate && desktopUpdate.controls);
   return (
     <div className="ra-set-body">
       <SettingsGroup title="版本">
@@ -545,13 +545,15 @@ function AboutSection({ buildInfo, desktopUpdate }) {
       {desktopUpdate ? (
         <SettingsGroup title="更新">
           <div className="ra-set-row stack">
-            {bridge ? (
+            {controls ? (
               <DesktopUpdateSection
                 status={desktopUpdate.status}
                 laterVersion={desktopUpdate.laterVersion}
                 request={desktopUpdate.request}
                 later={desktopUpdate.later}
                 showOffer={desktopUpdate.showOffer}
+                remote={desktopUpdate.remote}
+                hostUpdated={desktopUpdate.hostUpdated}
               />
             ) : <WebUpdateSection status={desktopUpdate.webStatus} />}
           </div>

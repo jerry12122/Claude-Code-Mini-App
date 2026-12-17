@@ -91,6 +91,8 @@ func main() {
 	} else {
 		updates = m
 		bridge = desktopupdate.NewBridge(m, started.URL()+"/")
+		// 瀏覽器與 Telegram 的擁有者經 /desktop-update/* 操作同一個協調器（見 server.registerDesktopUpdateRoutes）。
+		server.SetDesktopUpdater(m)
 	}
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 

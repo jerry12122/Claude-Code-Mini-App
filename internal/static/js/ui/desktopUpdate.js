@@ -70,6 +70,20 @@ function desktopUpdateIsBusy(state) {
 }
 
 /**
+ * 網頁遠端更新（GET /desktop-update/status）的輪詢間隔：進行中的狀態要跟上進度，其餘久久看一次即可。
+ * 重新啟動中主機會斷線，仍以短間隔輪詢，等它回來。
+ */
+function desktopUpdatePollDelay(state) {
+  return state === 'checking' || state === 'downloading' || state === 'verifying' || state === 'restarting' ? 1500 : 60000;
+}
+
+/** 主機是否已換成另一個版本（版本或 SHA 不同）；任一方缺資料時回 false。 */
+function desktopUpdateHostChanged(before, now) {
+  if (!before || !now || !before.currentVersion || !now.currentVersion) return false;
+  return before.currentVersion !== now.currentVersion || (before.currentSha || '') !== (now.currentSha || '');
+}
+
+/**
  * 依快照與「已延後的版本」決定顯示內容與可用動作。
  * 回傳 { stateLabel, busy, deferred, offerVisible, showNotes, actions }；
  * actions 每項為 { id, label, disabled }。

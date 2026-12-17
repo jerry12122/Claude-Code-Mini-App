@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Provides Windows desktop users with checks for stable GitHub Releases, explicit download and restart actions, and verified executable replacement through the existing Wails updater. It preserves running work and user data and exposes no remote installation or restart API.
+Provides Windows desktop users with checks for stable GitHub Releases, explicit download and restart actions, and verified executable replacement through the existing Wails updater. It preserves running work and user data. When the host is the desktop app, authenticated owners in a browser or Telegram drive the same updater through an owner-only HTTP API.
 
 ## Requirements
 
 ### Requirement: Desktop update entry points
 
-The desktop SHALL provide Check for Updates in the system tray and beside the existing version and SHA display in settings. Both SHALL open the same update section showing current identity, available version, release notes (the changelog part, rendered through a minimal built-in Markdown subset), progress, and applicable download, later, retry, and restart actions. Browser, Telegram, guest, and standalone server contexts SHALL NOT expose desktop update controls.
+The desktop SHALL provide Check for Updates in the system tray and beside the existing version and SHA display in settings. Both SHALL open the same update section showing current identity, available version, release notes (the changelog part, rendered through a minimal built-in Markdown subset), progress, and applicable download, later, retry, and restart actions. When the host is the desktop app, an authenticated owner in a browser or Telegram SHALL get the same update section through the owner-only `/desktop-update/*` API. Guest contexts, MCP agents, and standalone server hosts SHALL NOT expose desktop update controls.
 
 #### Scenario: Open updates from either entry point
 
@@ -20,9 +20,17 @@ The desktop SHALL provide Check for Updates in the system tray and beside the ex
 - **WHEN** the desktop has an available update
 - **THEN** the bottom-left settings entry shows a purple dot, including in the collapsed sidebar, and opens the update section when clicked without a popup or automatic download
 
+#### Scenario: Update the desktop host from a browser or Telegram
+
+- **WHEN** an authenticated owner uses a browser or Telegram and the host is the desktop app
+- **THEN** settings show the same update section, backed by `GET /desktop-update/status` and `POST /desktop-update/{check,download,restart}`, which start the existing coordinator operations in the background and return the current snapshot
+- **AND** restart keeps the same work gate, busy refusal and confirmation as the desktop window
+- **AND** after the host comes back with another version or revision, the page offers a manual refresh without reloading automatically
+- **AND** guests and MCP agents are refused, and write requests must be same-origin JSON
+
 #### Scenario: Notify browser owners without installation controls
 
-- **WHEN** an authenticated owner uses a browser or Telegram
+- **WHEN** an authenticated owner uses a browser or Telegram and the host is not the desktop app
 - **THEN** the page checks public stable release metadata at startup and hourly while visible, catches up when returning to the foreground, and notifies at most once per version per day
 - **AND** a host version or revision change prompts a manual refresh without reloading the page automatically
 - **AND** version information is available without any download, install, or host restart controls; guests perform no release checks
@@ -40,7 +48,7 @@ The desktop SHALL provide Check for Updates in the system tray and beside the ex
 
 #### Scenario: Open settings outside desktop
 
-- **WHEN** settings are opened in a browser, Telegram, or guest context
+- **WHEN** settings are opened in a guest context, or in a browser or Telegram on a host that is not the desktop app
 - **THEN** desktop update controls are absent while permitted existing settings retain their behavior
 
 

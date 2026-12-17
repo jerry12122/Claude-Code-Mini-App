@@ -66,3 +66,15 @@ test('web reminds after a day and notifies immediately for a different version',
   s.advance(3600000);s.setRelease({tag_name:'v0.18.7'});s.timers[0]();await s.settle();
   assert.equal(s.notices.length,3);assert.equal(s.notices.at(-1).availableVersion,'0.18.7');
 });
+
+test('remote status: desktop host returns snapshot, standalone server returns null, errors throw',async()=>{
+  const replies=[{status:200,ok:true,json:async()=>({state:'ready',currentVersion:'0.27.1'})},{status:404,ok:false},{status:500,ok:false}];
+  const urls=[];
+  const ctx=vm.createContext({document:{},window:{},apiFetch:async(url,opts)=>{urls.push({url,opts});return replies.shift();}});
+  vm.runInContext(source,ctx);
+  assert.deepEqual({...await ctx.fetchRemoteDesktopUpdate()},{state:'ready',currentVersion:'0.27.1'});
+  assert.equal(await ctx.fetchRemoteDesktopUpdate(),null);
+  await assert.rejects(ctx.fetchRemoteDesktopUpdate());
+  assert.equal(urls[0].url,'/desktop-update/status');
+  assert.equal(urls[0].opts.cache,'no-store');
+});

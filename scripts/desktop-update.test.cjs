@@ -21,6 +21,8 @@ const {
   desktopUpdateShortSha,
   desktopUpdateNotesBody,
   desktopUpdateRenderNotes,
+  desktopUpdatePollDelay,
+  desktopUpdateHostChanged,
 } = context;
 
 // vm 上下文的陣列與主 realm 的陣列原型不同，這裡用 Array.from 轉成主 realm 陣列再比較。
@@ -256,6 +258,27 @@ function findAction(view, id) {
     assert.ok(!/[<>]/.test(rest), `殘留未跳脫的 < 或 >：${rest}（輸入：${input}）`);
   }
   assert.ok(desktopUpdateRenderNotes('<script>alert(1)</script>').includes('&lt;script&gt;'));
+}
+
+// 網頁遠端更新：進行中與重新啟動中短間隔輪詢，其餘每分鐘。
+{
+  for (const st of ['checking', 'downloading', 'verifying', 'restarting']) {
+    assert.strictEqual(desktopUpdatePollDelay(st), 1500, st);
+  }
+  for (const st of ['idle', 'up-to-date', 'available', 'ready', 'error', undefined]) {
+    assert.strictEqual(desktopUpdatePollDelay(st), 60000, String(st));
+  }
+}
+
+// 主機重新啟動後換了版本或 SHA 才算已更新；缺資料（例如還沒拿到快照）不算。
+{
+  const before = { currentVersion: '0.27.1', currentSha: 'aaa' };
+  assert.strictEqual(desktopUpdateHostChanged(before, { currentVersion: '0.28.0', currentSha: 'bbb' }), true);
+  assert.strictEqual(desktopUpdateHostChanged(before, { currentVersion: '0.27.1', currentSha: 'ccc' }), true);
+  assert.strictEqual(desktopUpdateHostChanged(before, { currentVersion: '0.27.1', currentSha: 'aaa' }), false);
+  assert.strictEqual(desktopUpdateHostChanged(null, { currentVersion: '0.28.0' }), false);
+  assert.strictEqual(desktopUpdateHostChanged(before, null), false);
+  assert.strictEqual(desktopUpdateHostChanged({ currentVersion: '' }, { currentVersion: '0.28.0' }), false);
 }
 
 console.log('desktop-update tests passed');
