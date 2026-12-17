@@ -136,7 +136,7 @@ def test_ui_review(page, app, viewport):
     capture(page, folder, "01-login-dark", issues, page.get_by_role("button", name="進入", exact=True))
     password.fill(app["password"])
     page.get_by_role("button", name="進入", exact=True).click()
-    page.get_by_role("button", name="建立新 Session", exact=True).wait_for(state="visible")
+    page.get_by_role("button", name="建立新會話", exact=True).wait_for(state="visible")
     page.get_by_text("載入會話中…", exact=True).wait_for(state="hidden", timeout=30000)
     capture(page, folder, "02-sessions-dark", issues)
 
@@ -157,9 +157,9 @@ def test_ui_review(page, app, viewport):
     dialog.get_by_role("radio", name="深色", exact=True).click()
     dialog.get_by_role("button", name="關閉", exact=True).click()
 
-    page.get_by_role("button", name="建立新 Session", exact=True).click()
+    page.get_by_role("button", name="建立新會話", exact=True).click()
     name = "UI 檢查｜很長的會話名稱與中文排版檢查 " + PROFILE + " " + size
-    page.get_by_placeholder("Session 名稱（選填，留空自動產生）").fill(name)
+    page.get_by_placeholder("會話名稱（選填，留空自動產生）").fill(name)
     capture(page, folder, "07-new-session-dark", issues)
     page.get_by_role("button", name="建立", exact=True).click()
     draft = page.locator("textarea[data-chat-input]")
@@ -195,8 +195,8 @@ def test_ui_review(page, app, viewport):
     details = page.locator("details.ra-mobile-session-details")
     if details.is_visible():
         details.locator("summary").click()
-    page.get_by_role("button", name="分享這個聊天室", exact=True).click()
-    share = page.get_by_role("dialog", name="分享聊天室", exact=True)
+    page.get_by_role("button", name="分享這個會話", exact=True).click()
+    share = page.get_by_role("dialog", name="分享會話", exact=True)
     share.wait_for(state="visible")
     capture(page, folder, "14-share-dark", issues, share.get_by_role("button", name="關閉", exact=True))
     # A visible close button alone does not prove the scrollable form is usable.
@@ -214,6 +214,6 @@ def test_ui_review(page, app, viewport):
     back = page.get_by_role("button", name="回到會話列表", exact=True)
     if page.evaluate("innerWidth < 1024") and back.is_visible():
         back.click()
-        page.get_by_role("button", name="建立新 Session", exact=True).wait_for(state="visible")
+        page.get_by_role("button", name="建立新會話", exact=True).wait_for(state="visible")
     (folder / "issues.json").write_text(json.dumps(issues, ensure_ascii=False, indent=2), encoding="utf-8")
     assert not issues, issues

@@ -176,7 +176,7 @@ def test_filter_overview_worker_pm_on_real_server(page, login, made_rooms):
         toggle.click()
     board = screen.locator("#room-work-board")
     board.get_by_role("button", name="成員", exact=True).click()
-    expect(board.get_by_role("button", name=re.compile("進入此 session")).first).to_be_visible()
+    expect(board.get_by_role("button", name=re.compile("進入此會話")).first).to_be_visible()
 
     # 鍵盤操作：聚焦晶片、Enter／Space 切換，焦點留在原晶片
     a.focus()

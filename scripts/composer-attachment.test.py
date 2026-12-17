@@ -564,7 +564,7 @@ with tempfile.TemporaryDirectory(prefix="composer-check-") as tmp, sync_playwrig
         expect(one).to_have_value('LEYFT')
         expect(two).to_have_value('RXIGHT')
         # Repeated shortcut to the same pane also returns from its header to input.
-        page.locator('.ra-chat-header').first.get_by_role('button', name='分享這個聊天室', exact=True).last.focus()
+        page.locator('.ra-chat-header').first.get_by_role('button', name='分享這個會話', exact=True).last.focus()
         page.keyboard.press('Control+Alt+ArrowLeft')
         expect(one).to_be_focused()
         # A read-only target must not leave typing in the previous conversation.

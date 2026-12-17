@@ -172,6 +172,10 @@
     .room-timeline .table-wrap:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
     .room-job-status[data-tone="done"] { color: oklch(var(--ra-ok)); background: oklch(var(--ra-ok) / 0.12); }
     .room-job-status[data-tone="warn"] { color: oklch(var(--ra-warn)); background: oklch(var(--ra-warn) / 0.12); }
+    /* 執行中和等待啟動原本長得一樣：執行中加紫色底與前置圓點。 */
+    .room-job-status[data-tone="running"] { color: oklch(0.8 0.12 285); background: oklch(0.62 0.19 285 / 0.15); }
+    .room-job-status[data-running="true"] { display: inline-flex; align-items: center; gap: 4px; }
+    .room-job-status[data-running="true"]::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
     @container (min-width: 640px) {
       .room-header { padding-inline: 1.5rem; }
       .room-timeline { padding-inline: 2rem; }
@@ -834,8 +838,9 @@
       .session-category-row { min-block-size: 44px; min-height: 44px; }
       .session-dir-row > .session-org-hit,
       .session-category-row > .session-org-hit { min-block-size: 44px; min-inline-size: 44px; min-height: 44px; min-width: 44px; }
-      .ra-session-card button[aria-haspopup="menu"] { height: auto; min-height: 44px; min-width: 44px; }
-      .ra-session-card button[aria-haspopup="menu"]::after { inset: 0; }
+      /* 觸控：按鈕本身只有 28px 高，讓會話列不被撐到 58px；::after 往上下各延伸 8px，點擊區仍有 44px。 */
+      .ra-session-card button[aria-haspopup="menu"] { height: 28px; min-height: 28px; min-width: 44px; }
+      .ra-session-card button[aria-haspopup="menu"]::after { inset: -8px 0; }
     }
     .ra-status-dot {
       width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
@@ -935,6 +940,23 @@
       filter: brightness(0.55) saturate(1.6);
     }
     /* 手機分割：最上方的分頁切換列已讓出上方安全區域，下面的聊天標題不再重複讓。 */
+    /* 分頁列隱藏捲軸：還能往哪邊捲，那一端就漸隱，看得出還有更多分頁。 */
+    .session-tab-bar [data-tab-zone][data-fade-start] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
+    .session-tab-bar [data-tab-zone][data-fade-end] { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
+    .session-tab-bar [data-tab-zone][data-fade-start][data-fade-end] {
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+      mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+    }
+    /* 分割時非焦點那格的分頁列變暗；滑過或鍵盤進來時恢復。 */
+    .session-tab-bar.ra-tabbar-dim .session-tab { opacity: 0.6; }
+    .session-tab-bar.ra-tabbar-dim:hover .session-tab,
+    .session-tab-bar.ra-tabbar-dim:focus-within .session-tab { opacity: 1; }
+    /* 窄的分割格（容器不到 640px）改用手機版的精簡標題列，桌面版標題列會擠成三四行。 */
+    .ra-chat-header { container: ra-chat-header / inline-size; }
+    @container ra-chat-header (max-width: 639px) {
+      .ra-chat-header-mobile { display: flex !important; }
+      .ra-chat-header-desktop { display: none !important; }
+    }
     .ra-split-narrow .ra-chat-header { padding-top: 0 !important; }
     .ra-split-narrow [data-chat-pane]:has(> .ra-tg-floating-header) { --ra-tg-chrome-top: 0px; }
     /* TG 行動端只在安全內容區浮動；不占用原生 Close/More，也不要求 fullscreen。 */
@@ -1035,6 +1057,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/ui/icons.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/uiAtoms.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/ErrorBoundary.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/ui/ConfirmDialog.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/ContextMenu.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/SplitLayout.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/SessionTabs.js"></script>
@@ -1061,6 +1084,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/useNewSessionForm.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/useDesktopUpdate.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/useGitStatus.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/hooks/useSidebarResize.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/chat/GitControls.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/chat/ForwardModal.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/FileBrowserModal.js"></script>

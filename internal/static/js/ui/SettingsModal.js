@@ -253,6 +253,8 @@ function GeneralSection({ part = 'general' } = {}) {
     const settled = await settleGeneralSave(previous, next, putGeneralSettings);
     setGeneral(settled.general);
     setError(settled.error);
+    // 已開著的聊天頁跟著更新回覆選項保底按鈕。
+    if (!settled.error) window.dispatchEvent(new CustomEvent('miniapp:general-settings', { detail: settled.general }));
     setSaving(false);
   };
 
@@ -387,7 +389,7 @@ function GeneralSection({ part = 'general' } = {}) {
         <form onSubmit={saveDelivery} className="ra-set-row stack">
           <fieldset className="min-w-0" style={{ border: 0, padding: 0 }}>
             <legend className="ra-set-name">佇列送出方式</legend>
-            <p className="ra-set-hint">聊天室與 Room 共用。只在回到閒置、即將取出下一輪時生效，不中斷執行中的回合，也不拆開已快照的批次。</p>
+            <p className="ra-set-hint">會話與工作室共用。只在回到閒置、即將取出下一輪時生效，不中斷執行中的回合，也不拆開已快照的批次。</p>
             <label htmlFor="queue-delivery-each" className="flex items-center gap-2 py-1 text-[15px]" style={{ minHeight: 44, minWidth: 44 }}><input id="queue-delivery-each" type="radio" name="queueDelivery" value="each" checked={deliveryDraft === 'each'} disabled={busy} onChange={() => setDeliveryDraft('each')} />逐筆送出</label>
             <label htmlFor="queue-delivery-batch" className="flex items-center gap-2 py-1 text-[15px]" style={{ minHeight: 44, minWidth: 44 }}><input id="queue-delivery-batch" type="radio" name="queueDelivery" value="batch" checked={deliveryDraft === 'batch'} disabled={busy} onChange={() => setDeliveryDraft('batch')} />一起送</label>
           </fieldset>

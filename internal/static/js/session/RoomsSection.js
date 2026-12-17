@@ -4,53 +4,25 @@
  *  刪除工作室只移除分組與工作室資料，不會刪除成員 session。 */
 
 function RoomDeleteDialog({ room, onClose, onDeleted }) {
-  const dialogRef = useRef(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  useLayoutEffect(() => {
-    dialogRef.current.showModal();
-  }, []);
-
   const confirmDelete = async () => {
-    setBusy(true); setError('');
     try {
       const res = await apiFetch(roomUrl(room.id), { method: 'DELETE' });
-      if (!res.ok && res.status !== 404) { setError(await readApiError(res, '刪除工作室失敗')); setBusy(false); return; }
-      onDeleted(room);
-      dialogRef.current?.close();
+      if (!res.ok && res.status !== 404) return await readApiError(res, '刪除工作室失敗');
     } catch (_) {
-      setError('網路錯誤，請稍後再試');
-      setBusy(false);
+      return '網路錯誤，請稍後再試';
     }
+    onDeleted(room);
+    return '';
   };
-
   return (
-    <dialog
-      ref={dialogRef}
-      tabIndex={-1}
-      className="ra-dialog ra-dialog-confirm overflow-hidden rounded-2xl border border-ra-line bg-ra-bg shadow-2xl shadow-black/50 focus:outline-none"
-      aria-labelledby="room-delete-title"
-      aria-describedby="room-delete-desc"
+    <ConfirmDialog
+      title={`刪除工作室「${room.name}」？`}
+      description={<>只會移除這個工作室與成員分組，<strong className="text-ra-t1">不會刪除</strong>其中任何會話或對話紀錄。此動作無法復原。</>}
+      confirmLabel="確認刪除"
+      busyLabel="刪除中…"
+      onConfirm={confirmDelete}
       onClose={onClose}
-    >
-      <div className="px-5 py-4">
-        <h2 id="room-delete-title" className="text-sm font-semibold text-ra-t1">刪除工作室「{room.name}」？</h2>
-        <p id="room-delete-desc" className="mt-2 text-xs leading-relaxed text-ra-t3">
-          只會移除這個工作室與成員分組，<strong className="text-ra-t1">不會刪除</strong>其中任何 session 或對話紀錄。此動作無法復原。
-        </p>
-        {error ? <div role="alert" className="mt-2 text-xs text-red-300">{error}</div> : null}
-        <div className="mt-4 flex justify-end gap-2">
-          {/* 破壞性確認：預設焦點放在安全的「取消」 */}
-          <button type="button" autoFocus onClick={() => dialogRef.current?.close()}
-            className="ra-btn ra-btn-quiet">取消</button>
-          <button type="button" onClick={confirmDelete} disabled={busy}
-            className="ra-btn ra-btn-danger">
-            {busy ? '刪除中…' : '確認刪除'}
-          </button>
-        </div>
-      </div>
-    </dialog>
+    />
   );
 }
 
@@ -139,7 +111,7 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
                 <button type="button" onClick={() => onOpenRoom(r.id)} aria-current={active ? 'true' : undefined}
                   title={`${r.name}（${r.member_count} 位成員${statusLabel ? ' · ' + statusLabel : ''}）`}
                   className="room-list-open flex min-w-0 flex-1 items-center gap-2 px-2.5 py-[7px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400 rounded-lg">
-                  <span className="inline-flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-[6px] bg-ra-raised px-1 text-[11px] font-semibold tabular-nums text-ra-t3">{r.member_count}</span>
+                  <span className="inline-flex h-[22px] shrink-0 items-center justify-center gap-0.5 px-1 text-[11px] tabular-nums text-ra-t4" aria-label={`${r.member_count} 位成員`}><RaIcon name="users" className="w-3 h-3" />{r.member_count}</span>
                   <span className="room-list-name min-w-0 flex-1 truncate text-[13.5px] font-medium leading-snug text-ra-t3">{r.name}</span>
                   {statusClass ? (
                     <span
@@ -163,7 +135,7 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
       ) : null}
       {deleting ? (
         <RoomDeleteDialog room={deleting} onClose={() => setDeleting(null)}
-          onDeleted={(r) => { notify(); onRoomDeleted(r.id); showToast('已刪除工作室，session 未受影響'); }} />
+          onDeleted={(r) => { notify(); onRoomDeleted(r.id); showToast('已刪除工作室，會話未受影響'); }} />
       ) : null}
     </section>
   );

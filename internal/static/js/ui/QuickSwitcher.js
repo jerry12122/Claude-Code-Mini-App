@@ -59,8 +59,8 @@ function QuickSwitcher({ sessions, onSelect }) {
   return (
     <dialog
       ref={dialogRef}
-      className="ra-quick-switcher rounded-xl border border-slate-700 bg-slate-950/95 shadow-2xl shadow-black/50 overflow-hidden"
-      aria-label="快速跳轉 Session"
+      className="ra-quick-switcher rounded-xl border border-ra-line-strong bg-ra-bg text-ra-t1 shadow-2xl shadow-black/50 overflow-hidden"
+      aria-label="快速跳轉會話"
       onClose={() => setOpen(false)}
       onClick={(e) => {
         // 點 backdrop 時 target 也是 <dialog>（它的 padding 與子元素間隙同理），所以測指標位置而不是 target
@@ -74,20 +74,23 @@ function QuickSwitcher({ sessions, onSelect }) {
         value={query}
         onChange={(e) => { setQuery(e.target.value); setIdx(0); }}
         onKeyDown={onInputKey}
-        placeholder="搜尋 session（名稱 / 目錄 / 分支）"
-        className="w-full bg-transparent border-b border-slate-700 px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none"
+        placeholder="搜尋會話（名稱 / 目錄 / 分支）"
+        className="w-full bg-transparent border-b border-ra-line px-4 py-3 text-sm text-ra-t1 placeholder:text-ra-t5 focus:outline-none"
       />
       <div ref={listRef} className="max-h-[50vh] overflow-y-auto app-scroll py-1">
-        {matches.length === 0 && <div className="px-4 py-3 text-xs text-slate-500">沒有符合的 session</div>}
+        {matches.length === 0 && <div className="px-4 py-3 text-xs text-ra-t4">沒有符合的會話</div>}
         {matches.map((s, i) => {
           const displayAgent = sessionDisplayAgent(s);
+          const dotClass = sessionStatusDotClass(s);
+          const statusLabel = sessionStatusLabel(s);
           return (
             <button
               key={s.id}
               type="button"
               onClick={() => pick(s)}
               onMouseMove={() => setIdx(i)}
-              className={`w-full flex items-center gap-2 px-4 py-2 text-left ${i === idx ? 'bg-cyan-500/15' : ''}`}
+              aria-current={i === idx ? 'true' : undefined}
+              className={`w-full flex items-center gap-2 border-l-2 px-4 py-2 text-left ${i === idx ? 'border-violet-400 bg-violet-500/15' : 'border-transparent'}`}
             >
               <span
                 className={`inline-flex shrink-0 items-center justify-center w-[22px] h-[22px] rounded-[6px] ${getAgentBadgeClass(displayAgent, s)}`}
@@ -95,13 +98,19 @@ function QuickSwitcher({ sessions, onSelect }) {
               >
                 <AgentBadgeIcon agentType={displayAgent} session={s} />
               </span>
-              <span className="min-w-0 truncate text-sm text-slate-100">{s.name || '未命名'}</span>
-              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-500" title={s.work_dir || ''}>
+              <span className="min-w-0 truncate text-sm text-ra-t1">{s.name || '未命名'}</span>
+              {dotClass ? <span className={`${dotClass} shrink-0`} title={statusLabel} aria-label={statusLabel} /> : null}
+              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ra-t4" title={s.work_dir || ''}>
                 {workDirGroupShortLabel(s.work_dir)}
               </span>
             </button>
           );
         })}
+      </div>
+      <div className="flex items-center gap-3 border-t border-ra-line px-4 py-2 text-[11px] text-ra-t4" aria-hidden="true">
+        <span><kbd className="font-sans">↑↓</kbd> 選擇</span>
+        <span><kbd className="font-sans">↵</kbd> 開啟</span>
+        <span><kbd className="font-sans">Esc</kbd> 關閉</span>
       </div>
     </dialog>
   );
