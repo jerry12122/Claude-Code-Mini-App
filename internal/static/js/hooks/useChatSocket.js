@@ -315,6 +315,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     let wsStarted = false;
     const initCtl = new AbortController();
     let deltaTimer = null;
+    let liveness = null; // 進行中的存活檢查：{ ws, timer }
     const flushDelta = () => {
       clearTimeout(deltaTimer);
       deltaTimer = null;
@@ -433,7 +434,10 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
 
       ws.onmessage = (evt) => {
         if (!isCurrent() || wsRef.current !== ws) return;
+        // 任何訊息都證明連線還活著，取消進行中的存活檢查。
+        if (liveness && liveness.ws === ws) { clearTimeout(liveness.timer); liveness = null; }
         const msg = JSON.parse(evt.data);
+        if (msg.type === 'pong') return;
         if (isSecretMsg(msg.type)) setSecretState((s) => secretReduce(s, msg));
         if (msg.type !== 'delta' && deltaTimer !== null) flushDelta();
         if (msg.type === 'sync' || msg.type === 'status') {
@@ -912,13 +916,48 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
 
     init();
 
+    // 手機休眠或切換網路後，socket 可能仍回報 OPEN 但其實已斷，送出要等 15 秒才失敗。
+    // 在背景超過 30 秒後回到前景、或網路恢復時，送一個 ping；5 秒內沒收到任何訊息就關掉連線，走既有的重連與 sync。
+    const LIVENESS_AFTER_HIDDEN_MS = 30000;
+    const LIVENESS_TIMEOUT_MS = 5000;
+    let hiddenAt = document.hidden ? Date.now() : 0;
+    const checkLiveness = (w) => {
+      if (liveness) return;
+      try {
+        w.send(JSON.stringify({ type: 'ping' }));
+      } catch (_) {
+        try { w.close(); } catch (_) {}
+        return;
+      }
+      liveness = {
+        ws: w,
+        timer: setTimeout(() => {
+          liveness = null;
+          if (wsRef.current === w && w.readyState === WebSocket.OPEN) {
+            console.warn('[ws] 存活檢查逾時，重新連線');
+            try { w.close(); } catch (_) {}
+          }
+        }, LIVENESS_TIMEOUT_MS),
+      };
+    };
+
     // 回到前景／網路恢復時，若沒有活著的連線就立即重連，不等重試計時器。
-    const wake = () => {
-      if (document.hidden || !wsStarted || !isCurrent() || guestSnapshot || shareEndedRef.current) return;
+    const wake = (evt) => {
+      if (document.hidden) {
+        if (!hiddenAt) hiddenAt = Date.now();
+        return;
+      }
+      const hiddenFor = hiddenAt ? Date.now() - hiddenAt : 0;
+      hiddenAt = 0;
+      if (!wsStarted || !isCurrent() || guestSnapshot || shareEndedRef.current) return;
       const w = wsRef.current;
       if (!w || w.readyState === WebSocket.CLOSED || w.readyState === WebSocket.CLOSING) {
         attempt = 0;
         connectWS();
+        return;
+      }
+      if (w.readyState === WebSocket.OPEN && (evt?.type === 'online' || hiddenFor >= LIVENESS_AFTER_HIDDEN_MS)) {
+        checkLiveness(w);
       }
     };
     document.addEventListener('visibilitychange', wake);
@@ -928,6 +967,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
       clearQueueRunNow();
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
+      if (liveness) { clearTimeout(liveness.timer); liveness = null; }
       cancelled = true;
       clearTimeout(deltaTimer);
       if (codexModeRequest.current?.ws?._gen === effectGen) clearCodexModeRequest();

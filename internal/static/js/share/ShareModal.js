@@ -182,7 +182,8 @@ function ShareModal({ session, onClose }) {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 5000); // 順便更新線上名單
+    // 順便更新線上名單；背景中不抓，回到前景時下一輪就會更新。
+    const t = setInterval(() => { if (!document.hidden) load(); }, 5000);
     return () => clearInterval(t);
   }, [load]);
 

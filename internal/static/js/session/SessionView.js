@@ -108,10 +108,14 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
     let retry = null;
     let debounce = null;
     let closed = false;
+    // 重連間隔 1s 起跳、每次加倍；前景上限 5s、背景上限 30s，連上就歸零。回到前景或網路恢復時若已斷線立即重連。
+    let retryDelay = 1000;
     const connect = () => {
+      clearTimeout(retry);
+      retry = null;
       ws = new WebSocket(eventsWsURL());
       // 斷線期間可能漏掉 sessions_changed，連上就補抓一次。
-      ws.onopen = () => load();
+      ws.onopen = () => { retryDelay = 1000; load(); };
       ws.onmessage = (e) => {
         try {
           if (JSON.parse(e.data).type !== 'sessions_changed') return;
@@ -119,19 +123,36 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
         clearTimeout(debounce);
         debounce = setTimeout(load, 150);
       };
-      ws.onclose = () => { if (!closed) retry = setTimeout(connect, 1000); };
+      ws.onclose = () => {
+        if (closed) return;
+        retry = setTimeout(connect, document.hidden ? retryDelay : Math.min(retryDelay, 5000));
+        retryDelay = Math.min(retryDelay * 2, 30000);
+      };
     };
     connect();
-    const onVisible = () => { if (!document.hidden) load(); };
+    const reconnectNow = () => {
+      if (!closed && ws && ws.readyState === WebSocket.CLOSED && retry) { retryDelay = 1000; connect(); }
+    };
+    const onVisible = () => {
+      if (document.hidden) return;
+      load();
+      reconnectNow();
+    };
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', reconnectNow);
     window.addEventListener('miniapp:sessions-refresh', load);
-    const poll = setInterval(load, 30000);
+    // 輪詢只是 /events 斷線時的保底：背景中且 /events 連著時跳過，回到前景時 onVisible 會補抓。
+    const poll = setInterval(() => {
+      if (document.hidden && ws && ws.readyState === WebSocket.OPEN) return;
+      load();
+    }, 30000);
     return () => {
       closed = true;
       clearTimeout(retry);
       clearTimeout(debounce);
       clearInterval(poll);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', reconnectNow);
       window.removeEventListener('miniapp:sessions-refresh', load);
       if (ws) ws.close();
     };
