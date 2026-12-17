@@ -60,6 +60,16 @@
 
 ---
 
+### 保底：agent 漏附時補「好／先不要」
+
+附不附選項是 agent 照規則自己判斷，偶爾會漏。所以前端再加一層：回覆**沒有**選項區塊、而且**最後一段的最後一句**是是非問句時，補「好」和「先不要」兩個按鈕（`hooks/replyOptions.js` 的 `endsWithYesNoQuestion`、`replyButtonsFor`）。
+
+- 最後一段要是一般文字段落；最後是程式碼區塊、清單、表格都不補。行內程式碼裡的問號不算。
+- 那一句要以 `?` 或 `？` 結尾（後面的括號、引號、粗體符號會先去掉）。中間段落的問句不看。
+- 那一句有「什麼、哪、怎麼、怎樣、如何、為什麼、為何、多少、誰、還是、或是、或者」或英文 what/which/how/why/where/when/who/or，代表要你描述或挑做法，「好／先不要」答不了，不補。
+- agent 附了區塊（就算是空的或串流中還沒收尾）就不補。
+- 伺服器在 sync 帶 `reply_options`：會話不適用（Shell、Telegram、Room）時不帶，前端不補；設定關掉時帶 `false`，前端也不補。設定頁存檔後，已開著的聊天頁跟著更新；訪客不帶。
+
 ## 按鈕什麼時候出現
 
 只畫在**時間軸最後一則 agent 回覆**，而且同時符合：
@@ -89,6 +99,7 @@
 - [x] `chat/ChatView.js` — 只在最後一則可操作的回覆顯示，點了直接送出
 - [x] `ui/SettingsModal.js` — 開關
 - [x] Go 與 node 測試（`reply_options_test.go`、`scripts/reply-options.test.cjs`）
+- [x] 保底「好／先不要」與 sync 的 `reply_options`
 
 ## 之後可以考慮
 

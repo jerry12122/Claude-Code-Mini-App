@@ -53,8 +53,8 @@ def prepare(page, login):
 
 
 def fill_creation(dialog):
-    area = dialog.get_by_role('region', name='建立 session', exact=True)
-    area.get_by_label('新 session 名稱', exact=True).fill(' 新執行者 ')
+    area = dialog.get_by_role('region', name='建立會話', exact=True)
+    area.get_by_label('新會話名稱', exact=True).fill(' 新執行者 ')
     area.get_by_placeholder('工作目錄（選填，如 /home/user/project）').fill(' D:/new-work ')
     return area
 
@@ -62,7 +62,7 @@ def fill_creation(dialog):
 def test_create_select_merge_and_submit(page, login, data, creation):
     dialog = prepare(page, login)
     shot(page, 'before-create-entry')
-    opener = dialog.get_by_role('button', name='建立 session', exact=True)
+    opener = dialog.get_by_role('button', name='建立會話', exact=True)
     expect(opener).to_be_visible()  # RED：原搜尋表單尚無建立入口。
     opener.click()
     area = fill_creation(dialog)
@@ -76,7 +76,7 @@ def test_create_select_merge_and_submit(page, login, data, creation):
     area.get_by_label('載具', exact=True).select_option('claude')
     area.get_by_role('combobox', name='權限模式', exact=True).select_option('acceptEdits')
     area.get_by_role('combobox', name='Model', exact=True).select_option('fixture-model')
-    name = area.get_by_label('新 session 名稱', exact=True)
+    name = area.get_by_label('新會話名稱', exact=True)
     name.press('Enter')
     assert not creation['posts'] and not data['writes']
     assert name.evaluate('''el => {
@@ -84,7 +84,7 @@ def test_create_select_merge_and_submit(page, login, data, creation):
       el.dispatchEvent(e); return e.defaultPrevented;
     }''') is False
     creation['hold'] = True
-    confirm = area.get_by_role('button', name=re.compile(r'^(確認建立 session|建立中…)'))
+    confirm = area.get_by_role('button', name=re.compile(r'^(確認建立會話|建立中…)'))
     confirm.click()
     expect(confirm).to_be_disabled()
     confirm.evaluate('el => el.click()')
@@ -122,14 +122,14 @@ def test_edit_failure_retry_and_cancel_room(page, login, data, creation):
     page.get_by_role('button', name='更多操作：既有工作室', exact=True).click()
     page.get_by_role('menuitem', name='編輯／交接 PM', exact=True).click()
     dialog = page.get_by_role('dialog', name='編輯工作室', exact=True)
-    opener = dialog.get_by_role('button', name='建立 session', exact=True)
+    opener = dialog.get_by_role('button', name='建立會話', exact=True)
     opener.click()
-    area = dialog.get_by_role('region', name='建立 session', exact=True)
-    area.get_by_role('button', name='確認建立 session', exact=True).click()
+    area = dialog.get_by_role('region', name='建立會話', exact=True)
+    area.get_by_role('button', name='確認建立會話', exact=True).click()
     expect(area.get_by_role('alert')).to_have_text('請填寫新會話名稱')
     assert not creation['posts']
     area = fill_creation(dialog)
-    area.get_by_role('button', name='取消建立 session', exact=True).click()
+    area.get_by_role('button', name='取消建立會話', exact=True).click()
     expect(area).not_to_be_visible()
     expect(opener).to_be_focused()
     expect(dialog.get_by_label('名稱', exact=True)).to_have_value('既有工作室')
@@ -138,12 +138,12 @@ def test_edit_failure_retry_and_cancel_room(page, login, data, creation):
     opener.click()
     area = fill_creation(dialog)
     creation['fail'] = True
-    area.get_by_role('button', name='確認建立 session', exact=True).click()
+    area.get_by_role('button', name='確認建立會話', exact=True).click()
     expect(area.get_by_role('alert')).to_have_text('測試建立失敗')
-    expect(area.get_by_label('新 session 名稱', exact=True)).to_have_value(' 新執行者 ')
+    expect(area.get_by_label('新會話名稱', exact=True)).to_have_value(' 新執行者 ')
     expect(area.get_by_placeholder('工作目錄（選填，如 /home/user/project）')).to_have_value(' D:/new-work ')
     shot(page, 'create-error')
-    area.get_by_role('button', name='確認建立 session', exact=True).click()
+    area.get_by_role('button', name='確認建立會話', exact=True).click()
     expect(area).not_to_be_visible()
     expect(dialog.locator('li').filter(has_text='新執行者').get_by_role('checkbox')).to_be_checked()
     data['sessions'].append(creation['created'])
@@ -160,17 +160,17 @@ def test_edit_failure_retry_and_cancel_room(page, login, data, creation):
 def test_narrow_create_and_escape(page, login, data, creation, width):
     page.set_viewport_size({'width': width, 'height': 800})
     dialog = new_dialog(page, login)
-    dialog.get_by_role('button', name='建立 session', exact=True).click()
+    dialog.get_by_role('button', name='建立會話', exact=True).click()
     area = fill_creation(dialog)
     expect(area.get_by_text('取消工作室不會刪除已建立的 session。', exact=True)).to_be_visible()
     assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     shot(page, 'create-' + str(width))
-    area.get_by_role('button', name='確認建立 session', exact=True).scroll_into_view_if_needed()
-    expect(area.get_by_role('button', name='確認建立 session', exact=True)).to_be_in_viewport()
+    area.get_by_role('button', name='確認建立會話', exact=True).scroll_into_view_if_needed()
+    expect(area.get_by_role('button', name='確認建立會話', exact=True)).to_be_in_viewport()
     assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth')
     shot(page, 'create-actions-' + str(width))
-    area.get_by_label('新 session 名稱', exact=True).press('Escape')
+    area.get_by_label('新會話名稱', exact=True).press('Escape')
     expect(dialog).not_to_be_visible()
     expect(page.get_by_role('button', name='新增工作室', exact=True)).to_be_focused()
     assert not creation['posts'] and not data['writes']

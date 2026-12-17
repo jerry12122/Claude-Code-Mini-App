@@ -523,7 +523,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
               </span>
               {s.pinned && <span className="shrink-0 inline-flex text-ra-t4" title="已釘選" aria-description="已釘選"><RaIcon name="pin" className="w-3.5 h-3.5" /></span>}
               <button type="button" data-context-surface aria-label={`更多操作：${s.name || '未命名'}`} aria-haspopup="menu"
-                className="shrink-0 min-w-[32px] min-h-[32px] max-sm:min-h-11 max-sm:min-w-11 rounded-lg text-ra-t4 hover:bg-ra-raised hover:text-ra-t1 focus-visible:ring-2 focus-visible:ring-violet-400"
+                className="shrink-0 min-w-[32px] min-h-[32px] max-sm:min-w-11 rounded-lg text-ra-t4 hover:bg-ra-raised hover:text-ra-t1 focus-visible:ring-2 focus-visible:ring-violet-400"
                 onClick={event => { event.stopPropagation(); setSessionMenu(openContextPayload(event, { sessionId: s.id }, !isWideScreen)); }}>⋯</button>
               {statusClass ? <span className={statusClass} title={sessionStatusLabel(s)} aria-label={sessionStatusLabel(s)} /> : null}
               <ManualUnreadBadge session={s} />
@@ -630,7 +630,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
               onClick={onToggleSidebar}
               aria-label="收合會話列表"
               title="收合會話列表"
-              className="ra-touch-44 flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] border border-ra-line text-gray-400 hover:text-gray-200 hover:bg-ra-card transition-colors focus:outline-none"
+              className="ra-touch-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-ra-line text-gray-400 hover:text-gray-200 hover:bg-ra-card transition-colors focus:outline-none"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-5 h-5 rotate-180" aria-hidden>
                 <path fillRule="evenodd" d="M7.21 14.77a.75.75 0 01-.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clipRule="evenodd" />
@@ -643,7 +643,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
       {/* 搜尋／排序 — 設計列 */}
       <div className="px-5 pb-3 shrink-0 flex gap-2 min-w-0 items-center">
         {sessions.length > 0 && (
-          <div className="h-9 flex-1 min-w-0 flex items-center gap-1.5 bg-ra-card border border-ra-line rounded-[9px] px-2.5">
+          <div className="h-8 flex-1 min-w-0 flex items-center gap-1.5 bg-ra-card border border-ra-line rounded-[9px] px-2.5">
             <RaIcon name="search" className="w-3.5 h-3.5 text-ra-t5" />
             <input
               type="search"
@@ -651,7 +651,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
               aria-label="搜尋會話"
               value={sessionSearch}
               onChange={(e) => setSessionSearch(e.target.value)}
-              placeholder="搜尋 session…"
+              placeholder="搜尋會話…"
               autoComplete="off"
               className="flex-1 min-w-0 bg-transparent border-0 p-0 text-[13px] text-ra-t1 placeholder-ra-t5 focus:outline-none"
             />
@@ -661,9 +661,9 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
           type="button"
           data-session-navigation
           onClick={() => onCreateNew?.()}
-          aria-label="建立新 Session"
-          title="新 Session"
-          className="ra-touch-44 flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[oklch(0.62_0.19_275)] text-white text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
+          aria-label="建立新會話"
+          title="新會話"
+          className="ra-touch-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[oklch(0.62_0.19_275)] text-white text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
         >
           +
         </button>
@@ -688,7 +688,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
               onClick={handleReadAll}
               aria-label="全部標記已讀"
               title="全部標記已讀"
-              className="ra-touch-44 flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border border-ra-line bg-ra-card text-ra-t4 hover:text-violet-300 hover:border-violet-500/50 transition-colors focus:outline-none"
+              className="ra-touch-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-ra-line bg-ra-card text-ra-t4 hover:text-violet-300 hover:border-violet-500/50 transition-colors focus:outline-none"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4" aria-hidden="true">
                 <path d="M2 12.5l4 4 9-10" />
@@ -720,9 +720,9 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
             onReject={(message) => showToast(message || '歸類失敗', { error: true, duration: 5000 })}
           />
         ) : sessionSearchActive && displaySessions.length === 0 ? (
-          <div className="text-center text-gray-600 mt-24 text-sm px-4">沒有符合搜尋條件的 Session</div>
+          <div className="text-center text-gray-600 mt-24 text-sm px-4">沒有符合搜尋條件的會話</div>
         ) : sessions.length === 0 ? (
-          <div className="text-center text-ra-t5 mt-24 text-sm px-4">尚無 Session，點 + 建立</div>
+          <div className="text-center text-ra-t5 mt-24 text-sm px-4">尚無會話，點 + 建立</div>
         ) : (
           displaySessions.map((s) => renderSessionRow(s))
         )}
@@ -764,8 +764,8 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
         <button
           type="button"
           onClick={() => onCreateNew?.()}
-          aria-label="建立新 Session"
-          title="新 Session"
+          aria-label="建立新會話"
+          title="新會話"
           className="mb-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[oklch(0.62_0.19_275)] text-white text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
         >
           +

@@ -52,7 +52,7 @@ function RoomQueuePanel({ roomId, queue, paused, delivery = 'each', canResume, c
   const isEditing = !!edit;
   const anyBusy = busy || !!wsBatching || pendingId != null;
   if (!queue.length && !edit && !error && !locals.length && !refreshing) return null;
-  return <section role="region" aria-label="排隊中的訊息" className="room-queue-panel shrink-0 border-t border-ra-line-soft bg-ra-card px-3 text-xs" style={{ maxHeight: '40vh', overflowY: 'auto' }}>
+  return <section role="region" aria-label="排隊中的訊息" className="room-queue-panel shrink-0 border-t border-ra-line-soft bg-ra-card px-3 text-xs" style={{ maxHeight: 'min(30dvh, 12rem)', overflowY: 'auto' }}>
     <div className="flex flex-wrap items-center justify-between gap-2 text-ra-t3">
       <span>{queueStatusLabel(queue, paused, delivery)}</span>
       <div className="flex items-center gap-1.5">
@@ -81,8 +81,10 @@ function RoomQueuePanel({ roomId, queue, paused, delivery = 'each', canResume, c
       return <li key={q.id}>
         {editingThis ? <RoomQueueEditor edit={edit} api={editApi} /> :
           <article data-queued="true" data-queue-id={q.id} className="room-queue-item flex min-w-0 items-center gap-1.5 text-ra-t2">
-            <span>{i + 1}.</span><span className="min-w-0 flex-1 truncate" title={[q.content, queueAttachmentCaption(q, i + 1)].filter(Boolean).join(' ')}>{[q.content || '（附件）', queueAttachmentCaption(q, i + 1)].filter(Boolean).join(' ')}</span>
-            {q.attachments?.map(a => <span key={a.id} className="truncate">{a.name || '附件'}</span>)}
+            <span>{i + 1}.</span><span className="min-w-0 flex-1 truncate" title={[q.content, queueAttachmentCaption(q, i + 1)].filter(Boolean).join(' ')}>{q.content || '（附件）'}</span>
+            {/* 附件只顯示迴紋針與數量，檔名與編號留在 title，不再把附件 ID 直接列出來。 */}
+            {q.attachments?.length ? <span className="inline-flex shrink-0 items-center gap-0.5 text-ra-t3" title={q.attachments.map(a => a.name || '附件').join('、')}
+              aria-label={`${q.attachments.length} 個附件`}><RaIcon name="paperclip" />{q.attachments.length}</span> : null}
             {canRunNow ? <QueueRunNowButton onClick={() => onRunNow?.(q.id)}
               disabled={!wsConnected || anyBusy || isEditing || !!q.batch_id || !canAct}
               className="room-queue-edit-btn inline-flex shrink-0 items-center justify-center rounded border border-ra-line-strong text-ra-t2 hover:text-cyan-400 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400" /> : null}
@@ -319,7 +321,7 @@ function RoomComposer({ roomId, pm, members, sessions, onAccepted, onDelivery, o
     if ((!text && !files.length && !mentions.length) || operation.current) return;
     const cursor = inputRef.current ? inputRef.current.selectionStart : draft.length;
     if (mentionQueryAtCursor(draft, cursor)) {
-      setFeedback({ error: true, text: '請先選擇要標記的 session，或刪掉 @' });
+      setFeedback({ error: true, text: '請先選擇要標記的會話，或刪掉 @' });
       return;
     }
     const controller = new AbortController();
@@ -456,7 +458,7 @@ function RoomComposer({ roomId, pm, members, sessions, onAccepted, onDelivery, o
           {mentionOpen ? <MentionMenu items={mentionItems} activeIndex={mentionActive} onSelect={selectMention} /> : null}
         <div className="ra-cmd-bar">
           <div className="ra-composer-input relative flex w-full min-w-0 flex-col">
-            <textarea id={labelId} ref={inputRef} name="text" rows={1} value={draft} readOnly={sending} placeholder="輸入訊息，@ 可標記 session"
+            <textarea id={labelId} ref={inputRef} name="text" rows={1} value={draft} readOnly={sending} placeholder="輸入訊息，@ 可標記會話"
               onPaste={pasteFiles}
               onInput={(e) => {
                 const el = e.target;
@@ -529,7 +531,7 @@ function RoomComposer({ roomId, pm, members, sessions, onAccepted, onDelivery, o
 }
 
 const ROOM_JOB_STATUS = {
-  queued: '等待啟動', running: '執行中', blocked: '待處理', slow: '超過 3 分鐘',
+  queued: '等待啟動', running: '執行中', blocked: '待處理', slow: '執行中 >3 分',
   done: '已完成', failed: '失敗', interrupted: '已中斷',
 };
 
@@ -590,7 +592,8 @@ function RoomWorkBoard({ roomId, members, tab, onTab, onOpenSession }) {
         <summary className="min-h-11 cursor-pointer rounded px-1 py-2 text-sm text-ra-t2 hover:bg-ra-raised">
           <span>#{job.id} · {job.title || '舊任務（標題未保存）'}</span>
           <span className="room-job-status ml-2 rounded-md bg-ra-sunken px-1.5 py-0.5 text-xs font-medium text-ra-t3"
-          data-tone={['blocked', 'slow', 'failed'].includes(job.status) ? 'warn' : job.status}>
+          data-tone={['blocked', 'slow', 'failed'].includes(job.status) ? 'warn' : job.status}
+          data-running={job.status === 'running' || job.status === 'slow' ? 'true' : undefined}>
             {ROOM_JOB_STATUS[job.status] || job.status}
           </span>
           <span className="mt-1 block text-xs text-ra-t4">執行者（派工時）：{job.worker_name || '派工時名稱未保存'}</span>

@@ -68,7 +68,7 @@ function NewSessionComposer({ prefill, onCreated, onCancel }) {
       style={{ paddingTop: 'calc(2.5rem + env(safe-area-inset-top, 0px) + var(--tg-content-safe-top, 0px))' }}>
       <div className="w-full max-w-xl space-y-4 my-auto">
         <div className="flex items-center justify-between">
-          <div className="ra-display text-lg text-ra-t1">新建 Session</div>
+          <div className="ra-display text-lg text-ra-t1">新建會話</div>
           <button
             type="button"
             onClick={onCancel}
@@ -116,7 +116,7 @@ function NewSessionComposer({ prefill, onCreated, onCancel }) {
         <input
           value={newForm.name}
           onChange={(e) => newForm.setName(e.target.value)}
-          placeholder="Session 名稱（選填，留空自動產生）"
+          placeholder="會話名稱（選填，留空自動產生）"
           className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-violet-600"
         />
 
@@ -142,7 +142,7 @@ function NewSessionComposer({ prefill, onCreated, onCancel }) {
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={handleMessageKeyDown}
-            placeholder="跟這個新 Session 說些什麼…（選填，留空只建立空白對話）"
+            placeholder="跟這個新會話說些什麼…（選填，留空只建立空白會話）"
             rows={3}
             className="w-full resize-none bg-transparent border-0 p-0 text-[15px] leading-relaxed text-ra-t1 placeholder-ra-t5 focus:outline-none"
           />

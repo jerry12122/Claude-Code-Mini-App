@@ -550,7 +550,7 @@ function staticChecks() {
   // 刪除要二次確認並說明不會刪 session
   const section = read('session/RoomsSection.js');
   assert.ok(/不會刪除/.test(section) && /session/.test(section), '刪除確認要說明不會刪除 session');
-  assert.ok(/showModal\(\)/.test(section), '刪除確認走原生 dialog');
+  assert.ok(/<ConfirmDialog\b/.test(section) && /\.showModal\(\)/.test(read('ui/ConfirmDialog.js')), '刪除確認走共用的原生 dialog');
   // 路由：索引註冊與桌面分頁系統無關
   assert.ok(!/tabGroups|dispatchTabGroups/.test(view), '工作室不整合分頁／分割視窗系統');
 }

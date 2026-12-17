@@ -6,10 +6,17 @@
 function RoomMemberChip({ member, onOpen, compact = false, filter }) {
   const chip = roomChip(member);
   const details = [chip.stateExtra, chip.lastError, chip.quotaTitle].filter(Boolean).join('；');
-  const dotClass = chip.attention || chip.queuePaused ? 'ra-status-dot bg-amber-400' : (sessionStatusDotClass({ status: chip.status }) || 'ra-status-dot bg-ra-t5');
+  // 狀態只留一個圓點加最多一個短徽章（錯誤 > 需要處理 > 佇列暫停），細節留在 title 與 aria-description；
+  // 名稱至少保留 4rem，徽章放不下時自己截斷，不再把膠囊撐出邊界。
+  const dotClass = chip.lastError ? 'ra-status-dot bg-rose-400'
+    : chip.attention || chip.queuePaused ? 'ra-status-dot bg-amber-400'
+    : (sessionStatusDotClass({ status: chip.status }) || 'ra-status-dot bg-ra-t5');
+  const statusBadge = chip.lastError ? { text: '錯誤', tone: 'text-rose-400' }
+    : chip.attention ? { text: chip.statePrimary, tone: 'text-amber-400' }
+    : chip.queuePaused ? { text: '佇列已暫停', tone: 'text-amber-400' } : null;
   const label = filter
     ? `${chip.name}，${chip.agentLabel}，${chip.roleLabel}，${chip.statePrimary}。${chip.role === 'pm' ? '只看你與 PM 的對話' : '看與他有關的對話'}`
-    : `${chip.name}，${chip.agentLabel}，${chip.roleLabel}，${chip.statePrimary}。進入此 session`;
+    : `${chip.name}，${chip.agentLabel}，${chip.roleLabel}，${chip.statePrimary}。進入此會話`;
   return (
     <button
       type="button"
@@ -19,21 +26,18 @@ function RoomMemberChip({ member, onOpen, compact = false, filter }) {
       aria-pressed={filter ? filter.pressed : undefined}
       title={`${label}；${details}`}
       style={compact && filter ? { flex: '0 0 auto' } : undefined}
-      className={'room-member-chip flex min-h-11 shrink-0 max-w-[16rem] items-center gap-2 rounded-lg border border-ra-line-soft px-2.5 py-1.5 text-left hover:bg-ra-raised ' +
-        (filter && filter.pressed ? 'bg-ra-raised ring-2 font-bold' : 'bg-ra-card')}
+      className={'room-member-chip flex min-h-11 shrink-0 max-w-[16rem] items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left hover:bg-ra-raised ' +
+        (filter && filter.pressed ? 'border-violet-400/70 bg-violet-500/15' : 'border-ra-line-soft bg-ra-card')}
     >
-      {filter && filter.pressed ? <span className="shrink-0 text-xs" aria-hidden="true">✓</span> : null}
       <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${getAgentBadgeClass(chip.agentType)}`} aria-hidden="true">
         <AgentBadgeIcon agentType={chip.agentType} />
       </span>
       <span className="flex min-w-0 flex-col leading-tight">
         <span className="flex min-w-0 items-center gap-1">
           <span className={dotClass} aria-hidden="true" />
-          <span className="min-w-0 truncate text-sm font-semibold text-ra-t1">{chip.name}</span>
+          <span className="min-w-[4rem] truncate text-sm font-semibold text-ra-t1">{chip.name}</span>
           {chip.role === 'pm' ? <span className="shrink-0 rounded bg-ra-raised px-1.5 text-[10px] font-semibold text-ra-t2">現任 PM</span> : null}
-          {chip.attention || chip.queuePaused ? <span className="shrink-0 rounded bg-ra-raised px-1.5 text-[10px] font-semibold text-amber-400">{chip.attention ? chip.statePrimary : '佇列已暫停'}</span> : null}
-          {chip.stateExtra || (chip.queuePaused && !chip.attention) ? <span className="shrink-0 text-[10px] text-ra-t2">{chip.stateExtra || chip.statePrimary.replace('佇列已暫停，', '')}</span> : null}
-          {chip.lastError ? <span className="shrink-0 rounded bg-ra-raised px-1.5 text-[10px] font-semibold text-rose-400">錯誤紀錄</span> : null}
+          {statusBadge ? <span className={`min-w-0 truncate rounded bg-ra-raised px-1.5 text-[10px] font-semibold ${statusBadge.tone}`}>{statusBadge.text}</span> : null}
         </span>
         <span className="truncate text-xs text-ra-t2">
           {chip.quotaText}{chip.quotaStatus ? <span className="ml-1 text-ra-t3">{chip.quotaStatus}</span> : null}
@@ -48,9 +52,9 @@ function RoomOverviewChip({ pressed, onSelect }) {
   return (
     <button type="button" onClick={onSelect} aria-pressed={pressed} aria-label="總覽，顯示全部工作室訊息"
       style={{ flex: '0 0 auto' }}
-      className={'room-overview-chip flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-ra-line-soft px-3 text-sm hover:bg-ra-raised ' +
-        (pressed ? 'bg-ra-raised ring-2 font-bold text-ra-t1' : 'bg-ra-card font-semibold text-ra-t2')}>
-      {pressed ? <span className="text-xs" aria-hidden="true">✓</span> : null}總覽
+      className={'room-overview-chip flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm font-semibold hover:bg-ra-raised ' +
+        (pressed ? 'border-violet-400/70 bg-violet-500/15 text-ra-t1' : 'border-ra-line-soft bg-ra-card text-ra-t2')}>
+      總覽
     </button>
   );
 }

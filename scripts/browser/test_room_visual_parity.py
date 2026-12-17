@@ -18,8 +18,8 @@ def _create_env(page, login):
     room_name = f"parity-room-{suffix}"
 
     # 1. 建立普通 Session
-    page.get_by_role("button", name="建立新 Session", exact=True).click()
-    page.get_by_placeholder("Session 名稱（選填，留空自動產生）").fill(session_name)
+    page.get_by_role("button", name="建立新會話", exact=True).click()
+    page.get_by_placeholder("會話名稱（選填，留空自動產生）").fill(session_name)
     page.get_by_role("button", name="建立", exact=True).click()
     draft = page.locator("textarea[data-chat-input]")
     expect(draft).to_be_enabled()

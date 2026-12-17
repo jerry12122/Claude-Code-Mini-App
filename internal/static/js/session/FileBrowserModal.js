@@ -9,6 +9,7 @@ function FileBrowserModal({ session, onClose }) {
   const [preview, setPreview] = useState(null); // { name, path, loading, content, size, error }
   const listGen = useRef(0);
   const previewGen = useRef(0);
+  const crumbsRef = useRef(null);
   const sid = session ? session.id : '';
 
   useEffect(() => { setPath(''); setPreview(null); }, [sid]);
@@ -62,6 +63,16 @@ function FileBrowserModal({ session, onClose }) {
   };
 
   const goto = (p) => { ++previewGen.current; setPreview(null); setPath(p); };
+  // 麵包屑只佔一行：換目錄後捲到最右邊，讓目前位置一定看得到。
+  useLayoutEffect(() => {
+    const nav = crumbsRef.current;
+    if (nav) nav.scrollLeft = nav.scrollWidth;
+  }, [path]);
+  // 超過 4 層時，中間幾層收成「…」；按「…」回到被收起的最後一層。
+  const allCrumbs = fileBrowserCrumbs(path);
+  const crumbs = allCrumbs.length > 4
+    ? [allCrumbs[0], { ...allCrumbs[allCrumbs.length - 3], label: '…', folded: allCrumbs.slice(1, -2).map((c) => c.label).join(' / ') }, ...allCrumbs.slice(-2)]
+    : allCrumbs;
   const entries = listing ? listing.entries : [];
   const crumbBtn = 'min-h-8 px-1.5 rounded text-xs hover:bg-ra-raised hover:text-ra-t1';
 
@@ -87,17 +98,19 @@ function FileBrowserModal({ session, onClose }) {
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
         </button>
       </header>
-      <nav aria-label="目前位置" className="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-ra-line-soft px-3 py-1.5 text-ra-t4">
-        {fileBrowserCrumbs(path).map((c, i, all) => (
+      <nav ref={crumbsRef} aria-label="目前位置" className="flex shrink-0 flex-nowrap items-center gap-0.5 overflow-x-auto whitespace-nowrap border-b border-ra-line-soft px-3 py-1.5 text-ra-t4 [scrollbar-width:thin]">
+        {crumbs.map((c, i, all) => (
           <React.Fragment key={c.path}>
-            {i > 0 && <span aria-hidden="true" className="text-ra-t5">/</span>}
-            <button type="button" className={crumbBtn} aria-current={i === all.length - 1 ? 'location' : undefined} onClick={() => goto(c.path)}>{c.label}</button>
+            {i > 0 && <span aria-hidden="true" className="shrink-0 text-ra-t5">/</span>}
+            <button type="button" className={`${crumbBtn} shrink-0`} aria-current={i === all.length - 1 ? 'location' : undefined}
+              aria-label={c.folded ? `上層：${c.folded}` : undefined} title={c.folded || undefined} onClick={() => goto(c.path)}>{c.label}</button>
           </React.Fragment>
         ))}
       </nav>
-      <div className="flex-1 min-h-0 overflow-y-auto app-scroll">
+      {/* 預覽時由內容框自己捲動、填滿剩下的高度，不會外框和內容框各一條捲軸。 */}
+      <div className={`flex-1 min-h-0 ${preview ? 'flex flex-col overflow-hidden' : 'overflow-y-auto app-scroll'}`}>
         {preview ? (
-          <div className="p-4">
+          <div className="flex min-h-0 flex-1 flex-col p-4">
             <div className="mb-2 flex items-center gap-2">
               <button type="button" onClick={() => { ++previewGen.current; setPreview(null); }}
                 aria-label="返回清單" title="返回清單"
@@ -108,7 +121,7 @@ function FileBrowserModal({ session, onClose }) {
             {preview.loading ? <div className="text-xs text-ra-t4">載入中…</div> : null}
             {preview.error ? <div className="text-xs text-red-400" role="alert">{preview.error}</div> : null}
             {preview.content != null ? (
-              <pre tabIndex={0} aria-label={`${preview.name} 內容`} className="max-h-[60vh] overflow-auto rounded-lg border border-ra-line bg-ra-card p-3 text-xs leading-5 text-ra-t1 ra-mono whitespace-pre">{preview.content}</pre>
+              <pre tabIndex={0} aria-label={`${preview.name} 內容`} className="min-h-0 flex-1 overflow-auto rounded-lg border border-ra-line bg-ra-card p-3 text-xs leading-5 text-ra-t1 ra-mono whitespace-pre">{preview.content}</pre>
             ) : null}
           </div>
         ) : (

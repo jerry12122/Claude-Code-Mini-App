@@ -24,17 +24,31 @@ const replyOptionsRule = "【miniapp 介面規則：回覆選項】這段由介�
 	"不要附的情況：回覆最後沒有在問使用者，只是回報結果；問題要使用者自己描述（錯誤訊息、檔名、需求細節）；你自己就能合理判斷；只是客套地問「還需要什麼嗎」。拿不準就不要附，不要為了附而硬想選項。\n" +
 	"工作途中需要使用者決定時，如果你有能直接詢問使用者的工具（例如 AskUserQuestion），照常用它。"
 
-// replyOptionsEnabled：一般 agent 會話才加；shell、Telegram 與 Room 內的會話不加（Room 由 PM 轉述，畫面也不顯示按鈕）。
-func (h *wsConn) replyOptionsEnabled(s *db.Session) bool {
+// replyOptionsEligible：一般 agent 會話才有回覆選項；shell、Telegram 與 Room 內的會話不加（Room 由 PM 轉述，畫面也不顯示按鈕）。
+func (h *wsConn) replyOptionsEligible(s *db.Session) bool {
 	if s.InputMode == "shell" || !replyOptionsAgent(s.AgentType) {
-		return false
-	}
-	gs, err := h.database.GetGeneralSettings()
-	if err != nil || gs.ReplyOptionsDisabled {
 		return false
 	}
 	rooms, err := h.database.SessionRoomIDs(h.sessionID)
 	return err == nil && len(rooms) == 0
+}
+
+// replyOptionsEnabled：會話適用且設定沒有關掉。
+func (h *wsConn) replyOptionsEnabled(s *db.Session) bool {
+	if !h.replyOptionsEligible(s) {
+		return false
+	}
+	gs, err := h.database.GetGeneralSettings()
+	return err == nil && !gs.ReplyOptionsDisabled
+}
+
+// replyOptionsSync 給 sync 的 reply_options：不適用的會話回 nil（前端不補保底按鈕），適用時帶設定是否開著。
+func (h *wsConn) replyOptionsSync(s *db.Session) *bool {
+	if s == nil || !h.replyOptionsEligible(s) {
+		return nil
+	}
+	on := h.replyOptionsEnabled(s)
+	return &on
 }
 
 func replyOptionsAgent(agentType string) bool {

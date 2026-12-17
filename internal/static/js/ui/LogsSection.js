@@ -15,8 +15,9 @@ const LogRow = React.memo(function LogRow({ e }) {
   const cls = LOG_LEVEL_CLS[e.level] || LOG_LEVEL_CLS.INFO;
   return (
     <div className="flex gap-2 px-2 py-0.5 hover:bg-ra-card">
-      <span className="shrink-0 text-ra-t5">{e.ts.slice(11, 23)}</span>
-      <span className={`shrink-0 w-11 ${cls}`}>{e.level}</span>
+      {/* 手機上省略毫秒；等級用單一字母加顏色，完整名稱留在 title 與 aria-label。 */}
+      <span className="shrink-0 text-ra-t5">{e.ts.slice(11, 19)}<span className="max-sm:hidden">{e.ts.slice(19, 23)}</span></span>
+      <span className={`shrink-0 w-3 text-center font-semibold ${cls}`} title={e.level} aria-label={e.level}>{(e.level || 'I').charAt(0)}</span>
       <span
         className={`min-w-0 flex-1 whitespace-pre-wrap break-all ${cls} ${long && !open ? 'line-clamp-3 cursor-pointer' : ''}`}
         onClick={long ? () => setOpen(!open) : undefined}
@@ -129,9 +130,9 @@ function LogsSection() {
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex flex-wrap items-end gap-2">
         <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor="settings-log-level" className="text-[13px] leading-5 text-ra-t3">等級</label>
           <select
             id="settings-log-level"
+            aria-label="日誌等級"
             value={minLevel}
             onChange={(e) => setMinLevel(e.target.value)}
             className={logControlCls}
@@ -143,9 +144,10 @@ function LogsSection() {
           </select>
         </div>
         <div className="flex min-w-[8rem] flex-1 flex-col gap-1">
-          <label htmlFor="settings-log-query" className="text-[13px] leading-5 text-ra-t3">搜尋</label>
           <input
             id="settings-log-query"
+            type="search"
+            aria-label="搜尋日誌"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜尋日誌…"
@@ -181,8 +183,11 @@ function LogsSection() {
       <div className="flex items-center justify-between gap-3 text-[13px] leading-5 text-ra-t3">
         <span className="inline-flex min-w-0 items-center gap-2">
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${connected ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-          <span className="truncate">
-            {connected ? '已連線' : '連線中…'} · {shown.length}/{view.length} 筆（僅本次啟動後；完整紀錄見 logs/server.log）
+          <span className="truncate" title="只含本次啟動後的日誌；完整紀錄見 logs/server.log">
+            {connected ? '已連線' : '連線中…'} · {shown.length}/{view.length} 筆
+          </span>
+          <span className="inline-flex shrink-0 text-ra-t4" title="只含本次啟動後的日誌；完整紀錄見 logs/server.log" aria-label="只含本次啟動後的日誌；完整紀錄見 logs/server.log" role="img">
+            <RaIcon name="info" className="w-3.5 h-3.5" />
           </span>
         </span>
         <label className="inline-flex min-h-12 shrink-0 cursor-pointer items-center gap-2 sm:min-h-10">

@@ -123,7 +123,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     sessionModel,
     liveActivity,
     runStartedAt,
-    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering,
+    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback,
     send,
     submitInput,
     editQueuedMessage, changeQueueBatch, queueBatching, queueOperationPending,
@@ -1199,11 +1199,11 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             m.role === 'claude' && String(m.resultText || '').trim() !== ''
               ? m.resultText
               : m.role === 'user' ? attachmentMessageCopy(m, session.id) : (m.content || '').trim();
-          // 複製、轉發不帶結尾的選項區塊；選項只在最新一則、閒置且可以送出時顯示成按鈕。
+          // 複製、轉發不帶結尾的選項區塊；選項只在最新一則、閒置且可以送出時顯示成按鈕（agent 漏附而最後是是非問句時補「好／先不要」）。
           const forwardBody = m.role === 'claude' ? stripReplyOptions(forwardRaw) : forwardRaw;
           const replyOptions = m.role === 'claude' && i === timelineMessages.length - 1 && !m.streaming && state === 'IDLE'
             && canAct && !shareOver && inputMode !== 'shell' && agentType !== 'telegram'
-            ? replyOptionsFromText(m.content || m.resultText) : [];
+            ? replyButtonsFor(m.content || m.resultText, { fallback: replyFallback && !isGuest }) : [];
           const canForwardShellOrAgent =
             !isGuest && (m.role === 'claude' || m.role === 'shell') && !m.streaming && !!String(forwardBody || '').trim();
           // 署名：訪客訊息顯示暱稱；訪客視角下沒有署名的使用者訊息是擁有者送的。
@@ -1504,7 +1504,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                   onKeyDown={handleKeyDown}
                   onPaste={handlePaste}
                   disabled={isDisabled && !sending}
-                  placeholder={taskRunning && !canQueue ? '執行中…可按右邊的停止鈕中斷' : inputMode === 'shell' ? `輸入 ${shellType || 'Shell'} 指令…` : canQueue ? '執行中…送出會排入佇列' : attachments.length ? '想請我如何處理這些附件？（可直接送出）' : '輸入指令… @ 標記 session'}
+                  placeholder={taskRunning && !canQueue ? '執行中…可按右邊的停止鈕中斷' : inputMode === 'shell' ? `輸入 ${shellType || 'Shell'} 指令…` : canQueue ? '執行中…送出會排入佇列' : attachments.length ? '想請我如何處理這些附件？（可直接送出）' : '輸入指令… @ 標記會話'}
                   rows={1}
                   className={[
                     'w-full min-w-0 resize-none border-0 bg-transparent px-1 py-1.5 text-[13.5px] leading-relaxed placeholder-ra-t5 focus:outline-none disabled:opacity-40 min-h-[2rem] max-h-[240px] box-border app-scroll',

@@ -161,7 +161,7 @@ function JoinView({ token, onJoined }) {
             <div className="w-10 h-10 rounded-[10px] bg-gradient-to-br from-violet-500 to-fuchsia-600 flex items-center justify-center" aria-hidden>
               <div className="w-3.5 h-3.5 rounded-[3px] bg-white" />
             </div>
-            <div className="ra-display text-2xl" style={{ color: 'oklch(var(--ra-t1))' }}>加入共享聊天室</div>
+            <div className="ra-display text-2xl" style={{ color: 'oklch(var(--ra-t1))' }}>加入共享會話</div>
           </div>
           <div className="text-gray-600 text-xs">請輸入擁有者給你的 6 位數 PIN，並取一個暱稱</div>
         </div>
@@ -204,7 +204,7 @@ function GuestApp() {
   const [phase, setPhase] = useState(() => (readGuestAuth() ? 'loading' : 'join'));
 
   useEffect(() => {
-    document.title = '共享聊天室';
+    document.title = '共享會話';
     applyAppearance(readStoredAppearance());
   }, []);
 

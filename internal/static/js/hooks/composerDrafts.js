@@ -78,7 +78,7 @@ function beginPendingInput(sessionId, { data, text = data, attachments = [], men
   const attachmentIds = attachments.map(a => a.attachmentId);
   if (previous) {
     if (previous.data === data && JSON.stringify(previous.attachmentIds) === JSON.stringify(attachmentIds)) return previous;
-    throw new Error('此會話尚有訊息未確認，請先在聊天室重試確認');
+    throw new Error('此會話尚有訊息未確認，請先在會話中重試確認');
   }
   const record = { requestId: newInputRequestID(), data, text, attachmentIds, attachments, mentions };
   // File/Blob previews stay in memory. Uploaded IDs and the exact payload survive reload.
