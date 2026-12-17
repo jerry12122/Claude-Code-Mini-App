@@ -14,9 +14,9 @@ const root = path.join(repo, 'internal/static/js');
 const chrome = process.env.IMAGE_UI_BROWSER || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const files = [
   'hooks/useGitStatus.js', 'chat/GitControls.js', 'hooks/tabGroups.js', 'ui/SplitLayout.js',
-  'core/toast.js', 'hooks/composerDrafts.js', 'hooks/cliArgs.js', 'hooks/messageRows.js',
+  'core/toast.js', 'hooks/composerDrafts.js', 'hooks/cliArgs.js', 'hooks/replyOptions.js', 'hooks/messageRows.js',
   'hooks/quotaMetrics.js', 'hooks/forwardPrompt.js', 'ui/uiAtoms.js', 'ui/ErrorBoundary.js', 'hooks/useChatComposer.js',
-  'chat/AttachmentCards.js', 'chat/ChatHeader.js', 'chat/ComposerTools.js', 'chat/SessionActionCards.js', 'hooks/secretCrypto.js', 'hooks/secretPrompts.js', 'chat/SecretCards.js',
+  'chat/AttachmentCards.js', 'chat/ChatHeader.js', 'chat/ComposerTools.js', 'chat/SessionActionCards.js', 'chat/ReplyOptions.js', 'hooks/secretCrypto.js', 'hooks/secretPrompts.js', 'chat/SecretCards.js',
   'hooks/quotaResumeBanner.js', 'chat/QuotaResumeBanner.js', 'chat/VirtualMessages.js',
   'hooks/useChatSocket.js', 'chat/ChatView.js', 'hooks/rooms.js', 'hooks/roomPoller.js',
   'hooks/useRoomTimeline.js', 'hooks/useRoomApproval.js', 'session/RoomMessageBubble.js', 'session/RoomControls.js', 'session/RoomApprovalCard.js', 'session/RoomView.js',

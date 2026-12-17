@@ -74,6 +74,7 @@ const context = {
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'quotaResumeBanner.js'), 'utf8'), context);
 vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'secretPrompts.js'), 'utf8'), context);
+vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'replyOptions.js'), 'utf8'), context);
 vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'useChatSocket.js'), 'utf8'), context);
 
 const react = createReact();

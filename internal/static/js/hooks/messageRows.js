@@ -85,7 +85,7 @@ function mapMessageRow(m) {
     clientMessageId: m.client_message_id || m.clientMessageId || '',
     replacesClientMessageId: m.replaces_client_message_id || m.replacesClientMessageId || '',
     deliveryError: m.deliveryError || '',
-    html: role === 'claude' ? (content ? parseMarkdown(content) : null) : null,
+    html: role === 'claude' ? (content ? agentMarkdown(content) : null) : null,
     streaming: pending,
     exitCode: role === 'shell' ? parseShellExitCode(content) : undefined,
   };
