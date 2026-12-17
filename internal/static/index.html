@@ -353,6 +353,8 @@
     .ra-display { font-family: 'Manrope', sans-serif; font-weight: 800; letter-spacing: -0.02em; }
     .h-app { height: var(--tg-viewport-height, 100svh); }
     /* 軟鍵盤開啟：版面釘在 visual viewport（高度與位移由 head 的 script 同步），標題不會被 iOS 捲走。 */
+    /* 底部安全距離：Telegram 的 iPad／iPhone 視窗裡 env() 可能是 0，改取 Telegram 回報的值與 env() 較大者。 */
+    :root { --ra-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)); }
     html.ra-kb-open { --ra-safe-bottom: 0px; }
     html.ra-kb-open, html.ra-kb-open body { overflow: hidden; }
     html.ra-kb-open body.ra-body { position: fixed; top: var(--ra-vvt, 0px); left: 0; right: 0; }
@@ -650,7 +652,6 @@
       html[data-tg-desktop-fullscreen="true"] .ra-desktop-shell {
         box-sizing: border-box;
         overflow: hidden;
-        padding-top: calc(max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + var(--tg-content-safe-top));
         padding-right: calc(var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px));
         padding-bottom: calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px));
         padding-left: calc(var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
@@ -659,10 +660,7 @@
       html[data-tg-desktop-fullscreen="true"] .ra-desktop-shell > aside {
         background-color: oklch(var(--ra-sunken) / 0.96) !important;
       }
-      html[data-tg-desktop-fullscreen="true"] .ra-desktop-shell > aside > .h-app { height: 100%; }
-      html[data-tg-desktop-fullscreen="true"] .ra-desktop-shell .ra-session-list-header { padding-top: 18px !important; }
       html[data-tg-desktop-fullscreen="true"] .ra-desktop-shell .ra-chat-header {
-        padding-top: 0 !important;
         background-color: oklch(var(--ra-bg) / 0.96) !important;
       }
       html[data-tg-desktop-fullscreen="true"] .ra-desktop-shell .ra-chat-header-desktop { padding-top: 12px; padding-bottom: 12px; }
@@ -687,6 +685,21 @@
         background: oklch(var(--ra-card) / 0.96);
       }
       html[data-tg-desktop-fullscreen="true"] .ra-desktop-shell .ra-chat-empty :is(.text-ra-t4, .text-ra-t5) { color: oklch(var(--ra-t3)); }
+    }
+    /* 寬版（>=1024px，含 iPad 橫向）：瀏海／狀態列與 Telegram 全螢幕按鈕列的高度只在整個外框最上面讓一次，
+       分頁列和側欄都從那條線下面開始；裡面各標題原本自己讓的那段歸零，不然分頁列會壓到狀態列、下面又多一塊空白。
+       一般電腦瀏覽器這些值都是 0，畫面不變。 */
+    @media (min-width: 1024px) {
+      .ra-desktop-shell {
+        box-sizing: border-box;
+        padding-top: calc(max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + max(var(--tg-content-safe-area-inset-top, 0px), var(--tg-content-safe-top, 0px)));
+      }
+      .ra-desktop-shell > aside > .h-app { height: 100%; }
+      .ra-desktop-shell .ra-session-list-header { padding-top: 18px !important; }
+      .ra-desktop-shell .ra-chat-header { padding-top: 0 !important; }
+      .ra-desktop-shell .room-header { padding-top: 0.5rem; }
+      .ra-desktop-shell .ra-split-switcher { padding-top: 6px !important; }
+      .ra-desktop-shell .ra-new-session { padding-top: 2.5rem !important; }
     }
     /* 保留 32px 點擊區，避免更多操作按鈕把會話列從 38px 撐成 48px。 */
     .ra-session-card button[aria-haspopup="menu"] { position: relative; height: 22px; min-height: 22px; line-height: 22px; }

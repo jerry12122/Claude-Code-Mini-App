@@ -729,7 +729,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
       </div>
 
       {/* 底部設定入口（仿 Claude Desktop 左下角）；手機讓出 iPhone 底部橫條的高度。 */}
-      <div className="shrink-0 px-3.5 py-2.5 border-t border-ra-line-soft" style={{ paddingBottom: 'calc(10px + env(safe-area-inset-bottom, 0px))' }}>
+      <div className="shrink-0 px-3.5 py-2.5 border-t border-ra-line-soft" style={{ paddingBottom: 'calc(10px + var(--ra-safe-bottom, env(safe-area-inset-bottom, 0px)))' }}>
         {settingsEntry}
       </div>
     </div>

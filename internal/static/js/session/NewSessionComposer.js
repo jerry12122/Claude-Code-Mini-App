@@ -64,7 +64,7 @@ function NewSessionComposer({ prefill, onCreated, onCancel }) {
 
   return (
     // 內容比螢幕高時，justify-center 會把標題和關閉鈕推到捲不到的上方；改成內層 my-auto 置中，並讓出瀏海。
-    <div className="h-full overflow-y-auto app-scroll flex flex-col items-center px-4 py-10 bg-ra-bg"
+    <div className="ra-new-session h-full overflow-y-auto app-scroll flex flex-col items-center px-4 py-10 bg-ra-bg"
       style={{ paddingTop: 'calc(2.5rem + env(safe-area-inset-top, 0px) + var(--tg-content-safe-top, 0px))' }}>
       <div className="w-full max-w-xl space-y-4 my-auto">
         <div className="flex items-center justify-between">
