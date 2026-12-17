@@ -69,8 +69,22 @@ function TelegramOlderControl({ paging, onLoad }) {
   );
 }
 
-function ChatView({ session, onBack, showBack = true, fullHeight = true, usePermModeDropdown = false, onJumpToSession, allSessions = [], guest = null, onOpenComposer, handoffInfo = null, onHandoffChange, isSplit = false, onToggleSplit = null, splitOrientation = 'horizontal', onToggleSplitOrientation = null, isSecondaryPane = false, onClosePane = null, isFocused = true }) {
+// 對話窗格的錯誤邊界：這個窗格壞掉時只換掉它，側欄與另一個分割窗格照常可用；換 session 就重試。
+function ChatView(props) {
+  const onBack = props.onClosePane || props.onBack;
+  return (
+    <ErrorBoundary label="chat" resetKey={props.session?.id}
+      fallback={<PanelErrorFallback message="這個對話畫面顯示時出錯了" onBack={onBack} />}>
+      <ChatViewBody {...props} />
+    </ErrorBoundary>
+  );
+}
+
+function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, usePermModeDropdown = false, onJumpToSession, allSessions = [], guest = null, onOpenComposer, handoffInfo = null, onHandoffChange, isSplit = false, onToggleSplit = null, splitOrientation = 'horizontal', onToggleSplitOrientation = null, isSecondaryPane = false, onClosePane = null, isFocused = true }) {
   const jumpToSession = typeof onJumpToSession === 'function' ? onJumpToSession : () => {};
+  // 訊息列會被 VirtualMessages 快取；列裡的「前往查看」透過 ref 呼叫，永遠拿到最新的 onJumpToSession。
+  const jumpToSessionRef = useRef(jumpToSession);
+  jumpToSessionRef.current = jumpToSession;
   const agentType = session.agent_type || 'claude';
   const agentReadOnly = agentType === 'kiro';
   const displayAgent = sessionDisplayAgent(session) || agentType;
@@ -1140,8 +1154,11 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
           className="shrink-0 self-center rounded-full border border-ra-line px-3 py-1 text-xs text-ra-t4">
           {showAllMessages ? '恢復精簡顯示' : '顯示全部已載入訊息（搜尋／選取用）'}
         </button>}
+        {/* rowDeps 必須列出下方 render 函式除了 m、i 以外讀到的所有會變的值，漏列會讓那一列停在舊畫面。
+            日期字串讓「今天 → 昨天」的時間標籤在跨日後重算。 */}
         <VirtualMessages key={session.id} messages={timelineMessages} scrollRef={chatScrollRef} followRef={chatNearBottomRef}
-          gestureRef={gestureRef} showAll={showAllMessages}>
+          gestureRef={gestureRef} showAll={showAllMessages}
+          rowDeps={[session, isGuest, canAct, shareOver, state, timelineMessages.length, shellType, forwardHints, displayAgent, agentType, new Date().toDateString()]}>
         {(m, i) => {
           const userParts = m.role === 'user' ? attachmentMessageParts(m, session.id) : null;
           // 收到的訊息（Telegram 朋友傳的圖片／檔案）也要顯示附件卡片；純附件時內容為空，不能當成「思考中」。
@@ -1205,7 +1222,7 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
                 {forwardHints[msgKey] ? (
                   <div className="mt-2 pt-2 border-t border-gray-700/80 text-[11px] text-gray-500">
                     已轉發到「{forwardHints[msgKey].label}」
-                    <button type="button" className="ml-1 text-violet-400 hover:text-violet-300 font-medium" onClick={() => jumpToSession(forwardHints[msgKey].session)}>前往查看 →</button>
+                    <button type="button" className="ml-1 text-violet-400 hover:text-violet-300 font-medium" onClick={() => jumpToSessionRef.current(forwardHints[msgKey].session)}>前往查看 →</button>
                   </div>
                 ) : null}
               </div>
@@ -1240,7 +1257,7 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
                 {forwardHints[msgKey] ? (
                   <div className="pt-1 text-[11px] text-ra-t5">
                     已轉發到「{forwardHints[msgKey].label}」
-                    <button type="button" className="ml-1 text-violet-400 hover:text-violet-300 font-medium" onClick={() => jumpToSession(forwardHints[msgKey].session)}>前往查看 →</button>
+                    <button type="button" className="ml-1 text-violet-400 hover:text-violet-300 font-medium" onClick={() => jumpToSessionRef.current(forwardHints[msgKey].session)}>前往查看 →</button>
                   </div>
                 ) : null}
               </div>
@@ -1276,8 +1293,12 @@ function ChatView({ session, onBack, showBack = true, fullHeight = true, usePerm
         }}
         </VirtualMessages>
 
-        <SessionActionCards key={`actions:${session.id}`} socket={socket} canAct={canAct} isGuest={isGuest} />
-        <SecretCards key={`secrets:${session.id}`} socket={socket} />
+        <ErrorBoundary key={`actions:${session.id}`} label="action-cards" fallback={<PanelErrorFallback message="授權或提問卡片顯示時出錯了" />}>
+          <SessionActionCards socket={socket} canAct={canAct} isGuest={isGuest} />
+        </ErrorBoundary>
+        <ErrorBoundary key={`secrets:${session.id}`} label="secret-cards" fallback={<PanelErrorFallback message="密碼輸入卡片顯示時出錯了" />}>
+          <SecretCards socket={socket} />
+        </ErrorBoundary>
 
         {handoffInfo && !isGuest && (
           <div className="rounded-xl border border-rose-700/70 bg-rose-950/30 px-4 py-3 text-sm mr-8">

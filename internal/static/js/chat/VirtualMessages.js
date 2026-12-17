@@ -22,9 +22,20 @@ function virtualMessageWindow(offsets, top, height, windowed) {
   };
 }
 
-function VirtualMessages({ messages, scrollRef, followRef, gestureRef, showAll, children }) {
+function sameRowDeps(a, b) {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (!Object.is(a[i], b[i])) return false;
+  return true;
+}
+
+// rowDeps：列內容除了 message 與 index 以外還讀到的值（狀態、權限、session 等）。
+// 有給就快取每列的 React 元素：打字、串流只改到其中一列時，其他列沿用同一個元素，React 會跳過重繪。
+// 沒給（undefined）時每次都重新呼叫 children，行為與快取前相同。
+function VirtualMessages({ messages, scrollRef, followRef, gestureRef, showAll, rowDeps, children }) {
   const rootRef = useRef(null);
   const heightsRef = useRef(new Map());
+  const rowCacheRef = useRef(new Map());
   const layoutRef = useRef(null);
   const [revision, setRevision] = useState(0);
   const [viewport, setViewport] = useState({ top: Infinity, height: 800 });
@@ -32,6 +43,7 @@ function VirtualMessages({ messages, scrollRef, followRef, gestureRef, showAll, 
     const keys = messages.map(virtualMessageKey);
     const live = new Set(keys);
     for (const key of heightsRef.current.keys()) if (!live.has(key)) heightsRef.current.delete(key);
+    for (const key of rowCacheRef.current.keys()) if (!live.has(key)) rowCacheRef.current.delete(key);
     const offsets = [0];
     for (const key of keys) offsets.push(offsets[offsets.length - 1] + (heightsRef.current.get(key) || 180));
     return { keys, offsets };
@@ -115,6 +127,15 @@ function VirtualMessages({ messages, scrollRef, followRef, gestureRef, showAll, 
     return () => resize?.disconnect();
   }, [layout, top, followRef, scrollRef, gestureRef]);
 
+  const renderRow = (message, index, key) => {
+    if (!rowDeps) return children(message, index);
+    const hit = rowCacheRef.current.get(key);
+    if (hit && hit.message === message && hit.index === index && sameRowDeps(hit.deps, rowDeps)) return hit.element;
+    const element = children(message, index);
+    rowCacheRef.current.set(key, { message, index, deps: rowDeps, element });
+    return element;
+  };
+
   return (
     <div ref={rootRef} role="list" aria-label="對話訊息" className="shrink-0 min-w-0" style={messages.length ? undefined : { display: 'none' }}>
       {start > 0 && <div aria-hidden="true" style={{ height: offsets[start] }} />}
@@ -123,7 +144,9 @@ function VirtualMessages({ messages, scrollRef, followRef, gestureRef, showAll, 
         return <div key={keys[index]} data-virtual-key={keys[index]} role="listitem"
           aria-posinset={index + 1} aria-setsize={messages.length}
           style={{ paddingBottom: index === messages.length - 1 ? 0 : 20 }}>
-          {children(message, index)}
+          <ErrorBoundary label="message" resetKey={message} fallback={<MessageRowErrorFallback />}>
+            {renderRow(message, index, keys[index])}
+          </ErrorBoundary>
         </div>;
       })}
       {end < messages.length && <div aria-hidden="true" style={{ height: total - offsets[end] }} />}
