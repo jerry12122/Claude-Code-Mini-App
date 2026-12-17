@@ -110,7 +110,7 @@ function CommandApprovalCard({ approval, error, connected, send }) {
       <pre className="mt-2 rounded bg-gray-900 p-2 text-xs whitespace-pre-wrap break-all text-gray-100">
         {[approval.executable, ...(approval.args || [])].map((a) => JSON.stringify(a)).join(' ')}
       </pre>
-      {approval.work_dir && <div className="text-xs text-gray-400 mt-1">工作目錄 <code>{approval.work_dir}</code></div>}
+      {approval.work_dir && <div className="text-xs text-gray-400 mt-1">工作目錄 <code className="break-all">{approval.work_dir}</code></div>}
       <div className="text-xs text-gray-400 mt-1">直譯器能把密文送到任何地方，請確認指令內容。每次核准只能執行一次，逾時視為拒絕。</div>
       {remoteError && <div role="alert" className="text-red-300 mt-2">{remoteError}</div>}
       <div className="flex gap-2 mt-3">

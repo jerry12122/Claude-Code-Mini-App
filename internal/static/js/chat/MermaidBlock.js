@@ -152,7 +152,10 @@
             <span>Mermaid</span>
           </div>
           <div class="flex items-center gap-1">
-            <button type="button" class="btn-toggle-view px-2 py-0.5 rounded hover:bg-ra-raised text-ra-t2 transition-colors">原始碼</button>
+            <button type="button" class="btn-toggle-view p-1 rounded hover:bg-ra-raised text-ra-t2 transition-colors" title="顯示原始碼" aria-label="顯示原始碼">
+              <svg class="icon-code" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
+              <svg class="icon-diagram hidden" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="6" rx="1"/><rect x="14" y="15" width="7" height="6" rx="1"/><path d="M6.5 9v3.5a2.5 2.5 0 0 0 2.5 2.5h5"/></svg>
+            </button>
             <button type="button" class="btn-zoom-view p-1 rounded hover:bg-ra-raised text-ra-t2 transition-colors" title="放大檢視" aria-label="放大檢視">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
             </button>
@@ -199,7 +202,14 @@
       const showCode = this._viewMode === 'code' || this._hasError;
       if (this._diagramEl) this._diagramEl.classList.toggle('hidden', showCode);
       if (this._codeEl) this._codeEl.classList.toggle('hidden', !showCode);
-      if (this._btnToggleEl) this._btnToggleEl.textContent = showCode ? '圖表' : '原始碼';
+      if (this._btnToggleEl) {
+        // 圖示切換：看圖時顯示 </>（點了看原始碼），看原始碼時顯示圖表圖示（點了回到圖）。
+        const label = showCode ? '顯示圖表' : '顯示原始碼';
+        this._btnToggleEl.title = label;
+        this._btnToggleEl.setAttribute('aria-label', label);
+        this._btnToggleEl.querySelector('.icon-code').classList.toggle('hidden', showCode);
+        this._btnToggleEl.querySelector('.icon-diagram').classList.toggle('hidden', !showCode);
+      }
     }
 
     copyCode(btn) {

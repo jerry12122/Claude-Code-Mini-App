@@ -66,7 +66,7 @@ function GitControls({ session, state, git }) {
       ) : null}
       {status && status.additions === 0 && status.deletions === 0 ? (
         <span className="inline-flex items-center rounded-md bg-ra-card px-[7px] py-[3px] text-emerald-400" title="工作樹沒有未提交的變更" aria-label="工作樹沒有未提交的變更">
-          <span aria-hidden="true" className="text-[11px] font-semibold leading-none">✓</span>
+          <RaIcon name="check" className="w-3 h-3" />
         </span>
       ) : (
         <span className="inline-flex gap-1.5 rounded-md bg-ra-card px-[7px] py-[3px] ra-mono text-[11px] font-semibold" title="目前工作樹相對 HEAD 的未提交增刪行數，包含未追蹤文字檔">
@@ -76,8 +76,8 @@ function GitControls({ session, state, git }) {
       )}
       <button ref={triggerRef} type="button" popovertarget={popoverId} aria-label="Git 操作" aria-expanded={open}
         className="ra-git-trigger inline-flex min-h-6 min-w-6 items-center rounded-md text-ra-t3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-t3">
-        <span className="inline-flex items-center gap-1 rounded-md bg-ra-card px-[7px] py-[3px] text-[11px] font-semibold hover:bg-ra-active">
-          {action ? 'Git…' : 'Git'}
+        <span className="inline-flex items-center gap-1 rounded-md bg-ra-card px-[7px] py-[3px] text-[11px] font-semibold hover:bg-ra-active" title={action ? 'Git 操作進行中…' : 'Git 操作'}>
+          <RaIcon name="git" className={`w-3.5 h-3.5${action ? ' opacity-50' : ''}`} />
           <svg aria-hidden="true" viewBox="0 0 12 12" fill="none" className="h-2.5 w-2.5 text-ra-t4"><path d="m3 4.5 3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </span>
       </button>

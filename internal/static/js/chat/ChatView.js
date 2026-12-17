@@ -1,3 +1,12 @@
+// 經過時間：一分鐘內寫秒數，之後用 2:03、1:02:03，數字太大時一眼看不出是幾分鐘。
+function formatElapsed(sec) {
+  if (sec < 60) return `${sec} 秒`;
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = String(sec % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
 const EMPTY_SUGGESTIONS = ['看一下目前 git 狀態與最近的變更', '概覽這個專案的結構', '跑測試並整理失敗原因'];
 
 function LiveActivity({ activity, state, connected, runStartedAt }) {
@@ -19,7 +28,7 @@ function LiveActivity({ activity, state, connected, runStartedAt }) {
           <path d="M21 12a9 9 0 1 1-6.22-8.56" />
         </svg>
         <span role="status" className="min-w-0 truncate font-medium">{label}</span>
-        {elapsed != null && <span role="timer" aria-live="off" className="ml-auto shrink-0 tabular-nums text-ra-t4" title="任務開始後的經過時間（包含等待授權）">{elapsed} 秒</span>}
+        {elapsed != null && <span role="timer" aria-live="off" className="ml-auto shrink-0 tabular-nums text-ra-t4" title="任務開始後的經過時間（包含等待授權）">{formatElapsed(elapsed)}</span>}
       </div>
       {text && (
         <details className="group mt-1 ml-[22px] min-w-0">
@@ -1299,7 +1308,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                   </span>
                 ) : null}
                 {(m.role === 'claude' || m.role === 'shell') ? (
-                  <div className="flex items-center gap-0.5">
+                  <div className="ra-msg-actions flex items-center gap-0.5">
                     <MessageCopyButton text={forwardBody} className="p-1 rounded-md text-gray-400 hover:text-gray-200" />
                     <button
                       type="button"
@@ -1400,12 +1409,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
         className={`ra-chat-composer shrink-0 px-3 sm:px-7 py-2 sm:py-4 border-t transition-colors duration-200 ${inputMode === 'shell' ? 'bg-ra-bg border-amber-900/40' : 'bg-ra-bg border-ra-line-soft'}`}
         style={{ paddingBottom: 'calc(0.75rem + var(--ra-safe-bottom, env(safe-area-inset-bottom)))' }}
       >
-        {taskRunning && !canQueue ? (
-          <button onClick={handleInterrupt}
-            className={`w-full py-2 bg-red-900/60 hover:bg-red-800 text-red-300 rounded-lg text-sm ${interrupting ? 'animate-pulse motion-reduce:animate-none' : ''}`}>
-            {interrupting ? '再按一次強制停止' : '中斷'}
-          </button>
-        ) : (
+        {/* 執行中不能排佇列（Shell 執行中等）時仍保留輸入框與草稿，只把送出鈕旁換成停止鈕，版面不跳。 */}
           <div className="w-full relative" ref={composerWrapRef}>
             {draftRestoring && <div role="status" className="mb-2 text-xs text-ra-t4">還原附件草稿中…</div>}
             {draftSaving && <div role="status" className="mb-2 text-xs text-ra-t4">保存附件草稿中…</div>}
@@ -1500,7 +1504,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                   onKeyDown={handleKeyDown}
                   onPaste={handlePaste}
                   disabled={isDisabled && !sending}
-                  placeholder={inputMode === 'shell' ? `輸入 ${shellType || 'Shell'} 指令…` : canQueue ? '執行中…送出會排入佇列' : attachments.length ? '想請我如何處理這些附件？（可直接送出）' : '輸入指令… @ 標記 session'}
+                  placeholder={taskRunning && !canQueue ? '執行中…可按右邊的停止鈕中斷' : inputMode === 'shell' ? `輸入 ${shellType || 'Shell'} 指令…` : canQueue ? '執行中…送出會排入佇列' : attachments.length ? '想請我如何處理這些附件？（可直接送出）' : '輸入指令… @ 標記 session'}
                   rows={1}
                   className={[
                     'w-full min-w-0 resize-none border-0 bg-transparent px-1 py-1.5 text-[13.5px] leading-relaxed placeholder-ra-t5 focus:outline-none disabled:opacity-40 min-h-[2rem] max-h-[240px] box-border app-scroll',
@@ -1589,11 +1593,11 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
               {/* 把中斷／送出推到按鈕列右側 */}
               <div className="ra-composer-spacer flex-1" aria-hidden="true" />
               <div className="ra-composer-actions flex shrink-0 items-center gap-2">
-                {(agentRunning || lingering || planAwaitingInput || codexModePending) && (
+                {(agentRunning || lingering || planAwaitingInput || codexModePending || (taskRunning && !canQueue)) && (
                   <button type="button" onClick={handleInterrupt}
                     aria-label={codexModePending ? '取消切換 Codex 模式' : interrupting ? '再按一次強制停止' : '中斷'}
                     title={codexModePending ? '取消切換 Codex 模式' : interrupting ? '再按一次強制停止' : '中斷'}
-                    className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-[8px] bg-red-900/70 hover:bg-red-800 text-red-200 text-sm ${interrupting ? 'animate-pulse' : ''}`}>
+                    className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-[8px] bg-red-900/70 hover:bg-red-800 text-red-200 text-sm ${interrupting ? 'animate-pulse motion-reduce:animate-none' : ''}`}>
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" /></svg>
                   </button>
                 )}
@@ -1606,7 +1610,6 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
               </div>
             </div>
           </div>
-        )}
       </div>
       )}
 
