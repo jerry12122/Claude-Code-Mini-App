@@ -50,7 +50,9 @@ const runNowNotice = "上一輪回覆已被使用者中途打斷，以下為新�
 
 func supportsRunNow(agentType string) bool {
 	switch agentType {
-	case "claude", "codex", "cursor":
+	// antigravity 兩條路徑（stream-json、ACP）都以 KillTree 收掉子進程樹，ACP 另先送 session/cancel；
+	// 與停止按鈕同一套取消流程，之後以 --conversation／session/load 續跑。
+	case "claude", "codex", "cursor", "antigravity":
 		return true
 	default:
 		return false
