@@ -25,6 +25,13 @@ test('回覆結尾的區塊：拆出正文與選項', () => {
   assert.equal(context.stripReplyOptions(text), '要用哪個做法？');
 });
 
+test('回報後問要不要做的是非題：「好／先不要」兩個短選項照樣畫', () => {
+  const text = `已上傳完成。\n\n要不要我把 prod 分支也換掉？\n\n${fence}miniapp-options\n好\n先不要\n${fence}`;
+  const got = context.splitReplyOptions(text);
+  assert.equal(got.body, '已上傳完成。\n\n要不要我把 prod 分支也換掉？');
+  assert.deepEqual([...context.replyOptionsFromText(text)], ['好', '先不要']);
+});
+
 test('區塊不在最後就照一般程式碼處理', () => {
   const text = `看這段：\n${fence}miniapp-options\nA\n${fence}\n後面還有字`;
   assert.equal(context.splitReplyOptions(text), null);

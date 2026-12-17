@@ -94,3 +94,15 @@ func TestReplyOptionsEnabled(t *testing.T) {
 		t.Error("關閉設定後不應加規則")
 	}
 }
+
+// 回報完工作、最後一句問「要不要我做…」的是非題，也要附「好／先不要」。
+func TestReplyOptionsRuleCoversYesNoQuestion(t *testing.T) {
+	for _, want := range []string{"是非題", "「好」", "「先不要」", "就算回覆前面是在回報已經做完的工作"} {
+		if !strings.Contains(replyOptionsRule, want) {
+			t.Fatalf("規則缺少 %q", want)
+		}
+	}
+	if strings.Contains(replyOptionsRule, "工作已完成或只是回報結果") {
+		t.Fatal("「只是回報結果」不能再蓋過最後的是非題")
+	}
+}
