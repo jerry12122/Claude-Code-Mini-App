@@ -97,6 +97,9 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		CliExtraArgs:      cliExtra,
 		OnStart:           func(pid int) { taskSetPid(h.sessionID, msgID, pid) },
 	}
+	if h.replyOptionsEnabled(s) {
+		opts.Prompt, opts.SystemInstruction = withReplyOptionsRule(h.agentType, questions, cliExtra, opts.Prompt, opts.SystemInstruction)
+	}
 	if questions {
 		extra[agent.ArgCodexMode] = db.CodexModeQuestions
 		opts.RequestQuestion = h.nativeQuestionRequester(ctx)

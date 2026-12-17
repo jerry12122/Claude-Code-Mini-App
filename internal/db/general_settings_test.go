@@ -205,3 +205,25 @@ func TestPutGeneralOffFailureRollsBackGeneration(t *testing.T) {
 		t.Fatalf("settings=%+v state=%s at=%s attempts=%d gen=%d before=%d err=%v %v %v", got, state, at, attempts, gen, before, err, serr, gerr)
 	}
 }
+
+// 回覆選項預設開：存的是關閉旗標，舊資料沒有這個鍵就是開。
+func TestGeneralSettings_ReplyOptionsDefaultOn(t *testing.T) {
+	database, err := Open(t.TempDir() + "/reply_options.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if _, err := database.PutGeneralSettings([]byte(`{"vscodeNoAdmin":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := database.GetGeneralSettings()
+	if err != nil || got.ReplyOptionsDisabled {
+		t.Fatalf("缺欄位應為開啟：%+v err=%v", got, err)
+	}
+	if _, err := database.PutGeneralSettings([]byte(`{"replyOptionsDisabled":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = database.GetGeneralSettings(); err != nil || !got.ReplyOptionsDisabled {
+		t.Fatalf("寫入關閉後應為關閉：%+v err=%v", got, err)
+	}
+}

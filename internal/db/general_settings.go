@@ -24,6 +24,8 @@ type GeneralSettings struct {
 	QuotaGuardPercent float64 `json:"quotaGuardPercent"`
 	// QueueDelivery：佇列送出方式。each＝逐筆（預設），batch＝回到閒置並真正取出時一起送。
 	QueueDelivery string `json:"queueDelivery"`
+	// ReplyOptionsDisabled：關掉「回覆附可點選項」（不再在回合加上選項規則）。預設開，所以存的是關閉旗標；缺欄位即開。
+	ReplyOptionsDisabled bool `json:"replyOptionsDisabled"`
 }
 
 const (

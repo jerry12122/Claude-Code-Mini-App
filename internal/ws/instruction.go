@@ -59,12 +59,20 @@ func ValidateInstructionArgs(s *db.Session, args []string) error {
 	if s.AgentType != agent.TypeClaude || nativeSystemInstruction(s) == "" {
 		return nil
 	}
+	if hasSystemPromptArg(args) {
+		return ErrInstructionConflict
+	}
+	return nil
+}
+
+// hasSystemPromptArg 回報使用者自訂的 Claude 參數是否已指定 system prompt。
+func hasSystemPromptArg(args []string) bool {
 	for _, arg := range args {
 		flag, _, _ := strings.Cut(arg, "=")
 		switch flag {
 		case "--system-prompt", "--system-prompt-file", "--append-system-prompt", "--append-system-prompt-file":
-			return ErrInstructionConflict
+			return true
 		}
 	}
-	return nil
+	return false
 }

@@ -124,8 +124,9 @@ func TestGlobalInstructionDelivery(t *testing.T) {
 	for _, tc := range []struct {
 		name, provider, mode, local, native, first, next string
 	}{
-		{"native with personal", agent.TypeClaude, db.GlobalInstructionNative, personal, global + "\n\n" + personal, "hello", "next"},
-		{"chat with personal", agent.TypeClaude, db.GlobalInstructionEvery, personal, personal, chat("hello"), chat("next")},
+		// Claude 的 system prompt 另外接上回覆選項規則（reply_options.go），使用者指令維持在前面。
+		{"native with personal", agent.TypeClaude, db.GlobalInstructionNative, personal, global + "\n\n" + personal + "\n\n" + replyOptionsRule, "hello", "next"},
+		{"chat with personal", agent.TypeClaude, db.GlobalInstructionEvery, personal, personal + "\n\n" + replyOptionsRule, chat("hello"), chat("next")},
 		{"chat alone", "instruction-test", db.GlobalInstructionFirst, "", "", chat("hello"), "next"},
 		{"native unsupported", "instruction-test", db.GlobalInstructionNative, "", "", "hello", "next"},
 	} {
