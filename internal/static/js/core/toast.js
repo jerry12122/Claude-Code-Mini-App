@@ -45,7 +45,30 @@ async function copyText(text) {
   return copyTextExecCommand(t);
 }
 
-/** 輕量 Toast（不需 Provider）：畫面下方浮出一行字，預設約 1.6 秒後淡出。
+// 畫面上同時存在的 toast，最新的在最後。每則仍是獨立的 popover 元素，只是位置一起排：
+// 最新的貼在輸入框上方，舊的往上疊，不會疊在同一個位置。
+const liveToasts = [];
+const TOAST_GAP = 8;
+
+/** toast 最下緣的位置：聊天輸入框上方 12px；沒有輸入框（會話列表等）時維持原本的 88px 加底部安全區域。 */
+function toastBaseBottom() {
+  const input = document.querySelector('[data-chat-focused="true"] textarea[data-chat-input]') || document.querySelector('textarea[data-chat-input]');
+  const rect = input && input.getClientRects().length ? input.getBoundingClientRect() : null;
+  if (!rect || rect.top <= 0 || rect.top >= window.innerHeight) return '88px + env(safe-area-inset-bottom)';
+  return `${Math.max(16, Math.round(window.innerHeight - rect.top + 12))}px`;
+}
+
+function layoutToasts() {
+  const base = toastBaseBottom();
+  let stacked = 0;
+  for (let i = liveToasts.length - 1; i >= 0; i--) {
+    const el = liveToasts[i];
+    el.style.bottom = `calc(${base} + ${stacked}px)`;
+    stacked += el.offsetHeight + TOAST_GAP;
+  }
+}
+
+/** 輕量 Toast（不需 Provider）：輸入框上方浮出一行字，預設約 1.6 秒後淡出；連續幾則時往上疊。
  *  action={label,onClick} 會多一顆可點的按鈕（如「復原」），此時 duration 通常要拉長。 */
 function showToast(message, { error = false, action = null, duration = 1600 } = {}) {
   const el = document.createElement('div');
@@ -54,7 +77,11 @@ function showToast(message, { error = false, action = null, duration = 1600 } = 
   text.textContent = message;
   el.appendChild(text);
   const dismiss = () => {
+    const at = liveToasts.indexOf(el);
+    if (at < 0) return;
+    liveToasts.splice(at, 1);
     el.style.opacity = '0';
+    layoutToasts();
     setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 220);
   };
   if (action) {
@@ -67,13 +94,13 @@ function showToast(message, { error = false, action = null, duration = 1600 } = 
   }
   Object.assign(el.style, {
     position: 'fixed',
-    // popover 的 UA 樣式是 inset:0 + margin:auto（置中），要先清掉才能用 bottom 定位
-    inset: 'auto auto calc(88px + env(safe-area-inset-bottom)) 50%',
+    // popover 的 UA 樣式是 inset:0 + margin:auto（置中），要先清掉；bottom 由 layoutToasts() 依疊放順序決定
+    inset: 'auto auto auto 50%',
     margin: '0',
     transform: 'translateX(-50%)',
     maxWidth: '80vw',
     padding: '8px 14px',
-    borderRadius: '999px',
+    borderRadius: '12px',
     fontSize: '13px',
     lineHeight: '1.3',
     color: error ? 'oklch(0.9 0.08 25)' : 'oklch(0.95 0.01 264)',
@@ -82,7 +109,7 @@ function showToast(message, { error = false, action = null, duration = 1600 } = 
     boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
     pointerEvents: action ? 'auto' : 'none',
     opacity: '0',
-    transition: 'opacity 0.18s',
+    transition: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'opacity 0.18s' : 'opacity 0.18s, bottom 0.18s',
   });
   // popover="manual" 讓 toast 進入 top layer，蓋在原生 modal 之上（modern-web-guidance「persistent-toast-notifications」）。
   // 兩個實測過的限制：
@@ -101,6 +128,8 @@ function showToast(message, { error = false, action = null, duration = 1600 } = 
     document.body.appendChild(el);
   }
   show();
+  liveToasts.push(el);
+  layoutToasts();
   requestAnimationFrame(() => { el.style.opacity = '1'; });
   setTimeout(dismiss, duration);
 }
