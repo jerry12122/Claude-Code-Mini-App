@@ -315,6 +315,12 @@
        其餘字級按原本 px 與 14px 的比例換算，預設值下畫面不變。 */
     body .prose, body .bubble-user, body .bubble-shell { font-size: var(--ra-chat-fs, 14px); }
     body .bubble-shell pre { font-size: calc(var(--ra-chat-fs, 14px) * 0.857143); }
+    /* 回覆下方的複製／轉發：有滑鼠時移到那則訊息上（或用鍵盤移到按鈕）才出現；觸控裝置用長按選單，這列只留時間。 */
+    @media (hover: hover) and (pointer: fine) {
+      .ra-msg-actions { opacity: 0; transition: opacity .12s; }
+      [data-mkey]:hover .ra-msg-actions, .ra-msg-actions:focus-within { opacity: 1; }
+    }
+    @media (hover: none) { .ra-msg-actions { display: none; } }
     body .ra-msg-time { font-size: calc(var(--ra-chat-fs, 14px) * 0.714286); }
     body textarea[data-chat-input] {
       font-size: calc(var(--ra-chat-fs, 14px) * 0.964286);
@@ -732,6 +738,10 @@
         justify-content: center;
       }
     }
+    /* 只給觸控看的按鈕文字（例如選字後的「引言」）：有滑鼠時只留圖示，靠 title 說明。 */
+    @media (hover: hover) and (pointer: fine) {
+      .ra-touch-label { display: none; }
+    }
     @media (max-width: 639px), (max-width: 1023px) and (max-height: 500px) and (pointer: coarse) {
       body .ra-chat-header.bg-ra-bg,
       body section[aria-label="即時執行狀態"].bg-ra-bg,
@@ -1019,6 +1029,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/useRoomTimeline.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/useRoomApproval.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/forwardPrompt.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/ui/icons.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/uiAtoms.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/ErrorBoundary.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/ContextMenu.js"></script>

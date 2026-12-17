@@ -241,7 +241,7 @@ function SessionDirectoryGroups({
             className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50"
           >
             <span className="shrink-0 text-ra-t5 w-3 text-center text-[10px]" aria-hidden>{expanded ? '▾' : '▸'}</span>
-            <span className="shrink-0 text-[13px] leading-none" aria-hidden>{dirKey === CATEGORY_PIN_GROUP ? '📌' : '📁'}</span>
+            <RaIcon name={dirKey === CATEGORY_PIN_GROUP ? 'pin' : 'folder'} className="w-3.5 h-3.5 text-ra-t4" />
             <span className="min-w-0 flex-1 truncate text-[12.5px] text-ra-t3 font-bold" title={dirKey + (expanded ? '' : `（${dirSessions.length}）`)}>{shortLabel}</span>
           </button>
           {dirBranch ? <span className="ra-mono shrink-0 max-w-[8rem] truncate text-[11px] text-ra-t5" title={dirBranch}>{dirBranch}</span> : null}
@@ -250,9 +250,9 @@ function SessionDirectoryGroups({
               type="button"
               aria-label={`管理 ${dirKey} 的分類`}
               title="管理分類"
-              className="session-org-hit inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-2 text-[12px] font-semibold text-violet-300 hover:bg-violet-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50"
+              className="session-org-hit inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-1.5 text-[15px] leading-none font-semibold text-violet-300 hover:bg-violet-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50"
               onClick={(event) => { if (recentSessionDrag()) return; onOpenDirMenu(openContextPayload(event, { dirKey }, !isWideScreen)); }}
-            >分類</button>
+            >⋯</button>
           )}
           {dirKey !== CATEGORY_PIN_GROUP && (
             <button

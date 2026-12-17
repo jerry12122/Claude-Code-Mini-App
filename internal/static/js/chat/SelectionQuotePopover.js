@@ -114,7 +114,7 @@ function SelectionQuotePopover({ targetRect, onQuote, onClose }) {
           <path d="M3 21c3 0 7-1 7-8V5c0-1.25-.75-2-2-2H4c-1.25 0-2 .75-2 2v6c0 1.25.75 2 2 2 0 4 1.5 6 3 8z" />
           <path d="M15 21c3 0 7-1 7-8V5c0-1.25-.75-2-2-2h-4c-1.25 0-2 .75-2 2v6c0 1.25.75 2 2 2 0 4 1.5 6 3 8z" />
         </svg>
-        <span>引言</span>
+        <span className="ra-touch-label">引言</span>
       </button>
     </div>
   );

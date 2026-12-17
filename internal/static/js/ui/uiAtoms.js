@@ -717,8 +717,8 @@ function MessageCopyButton({ text, className }) {
     e.stopPropagation();
     if (empty) return;
     if (await copyText(text)) {
+      // 按鈕原地換成 ✓ 就是回饋，不再另外跳提示訊息。
       setCopied(true);
-      showToast('已複製');
       setTimeout(() => setCopied(false), 2000);
     } else {
       showToast('複製失敗', { error: true });
@@ -734,7 +734,7 @@ function MessageCopyButton({ text, className }) {
       className={`${className || ''} inline-flex items-center justify-center min-w-[32px] min-h-[32px]`}
     >
       {copied ? (
-        <span className="text-[10px] font-medium leading-none">已複製</span>
+        <RaIcon name="check" className="w-3.5 h-3.5 text-emerald-400" />
       ) : (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5 opacity-70 hover:opacity-100" aria-hidden>
           <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z" />
