@@ -955,6 +955,10 @@
   <style>
     @media (pointer: coarse) {
       .ra-git-trigger, .ra-git-option { min-height: 44px; }
+      /* 觸控裝置：小圖示按鈕至少 44px，手指才點得準 */
+      .ra-touch-44 { min-width: 44px; min-height: 44px; }
+      .code-copy-btn { width: 40px; height: 40px; }
+      .btn-copy-code { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
     }
     @supports (position-area: block-end) {
       .ra-git-popover {
@@ -968,7 +972,7 @@
     }
   </style>
   <!-- 主題：React 前先設 data-theme 與 hljs 樣式，邏輯與 core.js resolveTheme 一致。 -->
-  <script>(function(){function resolveTheme(pref,pd){if(pref==='light')return'light';if(pref==='system'&&pd===false)return'light';return'dark';}var pref='dark';try{var raw=localStorage.getItem('cc_theme_v1');if(raw==='system'||raw==='dark'||raw==='light')pref=raw;}catch(e){}var pd=null;try{if(typeof matchMedia==='function')pd=matchMedia('(prefers-color-scheme: dark)').matches;}catch(e2){}document.documentElement.dataset.theme=resolveTheme(pref,pd);})();</script>
+  <script>(function(){function resolveTheme(pref,pd){if(pref==='light')return'light';if(pref==='system'&&pd===false)return'light';return'dark';}var pref='dark';try{var raw=localStorage.getItem('cc_theme_v1');if(raw==='system'||raw==='dark'||raw==='light')pref=raw;}catch(e){}var pd=null;try{var tcs=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.colorScheme;if(tcs==='dark'||tcs==='light')pd=tcs==='dark';else if(typeof matchMedia==='function')pd=matchMedia('(prefers-color-scheme: dark)').matches;}catch(e2){}document.documentElement.dataset.theme=resolveTheme(pref,pd);})();</script>
   <!-- 對話文字大小：每個裝置各自的偏好（localStorage），在 React 載入前先套，避免先閃一下預設大小。 -->
   <script>try{var f=parseInt(localStorage.getItem('cc_chat_fs_v1'),10);if(f>=12&&f<=22)document.documentElement.style.setProperty('--ra-chat-fs',f+'px')}catch(e){}</script>
   <!-- 軟鍵盤：觸控裝置上有輸入元件取得焦點即視為鍵盤開啟，加 ra-kb-open。iOS 不會縮小版面，而是把整頁往上捲來露出輸入框（標題被捲走），且鍵盤開啟時仍回報 Home 指示條的 safe-area-inset-bottom（輸入區下方多一塊空白）。這裡把 visualViewport 的高度與位移寫進 --ra-vvh／--ra-vvt，CSS 據此固定版面；收起時手動重設，因為 iOS 26 收鍵盤後位移不會自動歸零。 -->
@@ -982,6 +986,7 @@
 <body class="h-app ra-body">
 
 <script src="./js/chat/HTMLPreview.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/core/telegramTheme.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/core.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/toast.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/composerFiles.js"></script>

@@ -142,6 +142,8 @@ function readThemePref() {
 }
 
 function getPrefersDark() {
+  const tgScheme = telegramColorScheme(); // 在 Telegram 裡跟 Telegram 的深淺色走（見 telegramTheme.js）
+  if (tgScheme) return tgScheme === 'dark';
   try {
     if (typeof window.matchMedia !== 'function') return null;
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -166,6 +168,7 @@ function applyTheme() {
   const theme = resolveTheme(pref, getPrefersDark());
   root.dataset.theme = theme;
   syncHighlightThemeStyles(theme);
+  syncTelegramChrome();
 
   if (theme !== lastEffectiveTheme) {
     lastEffectiveTheme = theme;

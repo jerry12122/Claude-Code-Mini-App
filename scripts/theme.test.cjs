@@ -4,6 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../internal/static/js/core/core.js'), 'utf8');
+const tgSource = fs.readFileSync(path.join(__dirname, '../internal/static/js/core/telegramTheme.js'), 'utf8');
 const start = source.indexOf("const THEME_KEY = 'cc_theme_v1'");
 const end = source.indexOf('// head inline 已同步 data-theme', start);
 assert.ok(start >= 0 && end > start, 'theme block must exist in core.js');
@@ -41,6 +42,7 @@ context.CustomEvent = class CustomEvent {
   }
 };
 
+vm.runInContext(tgSource, context);
 vm.runInContext(source.slice(start, end), context);
 
 assert.match(source, /const THEME_KEY = 'cc_theme_v1'/);
@@ -89,9 +91,35 @@ const ctx2 = vm.createContext({
   document: context.document,
   CustomEvent: context.CustomEvent,
 });
+vm.runInContext(tgSource, ctx2);
 vm.runInContext(source.slice(start, end), ctx2);
 assert.equal(ctx2.readThemePref(), 'dark');
 assert.doesNotThrow(() => ctx2.setThemePref('light'));
+
+// 在 Telegram 裡「跟隨系統」看 Telegram 的 colorScheme，不看 WebView 的 prefers-color-scheme
+const tgCalls = [];
+const tgWindow = Object.assign({}, context.window, {
+  prefersDark: true,
+  Telegram: { WebApp: { colorScheme: 'light', setHeaderColor(c) { tgCalls.push(c); } } },
+});
+tgWindow.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+const ctx3 = vm.createContext({
+  localStorage: context.localStorage,
+  window: tgWindow,
+  document: { documentElement: { dataset: {}, style: {} }, getElementById() { return null; } },
+  CustomEvent: context.CustomEvent,
+});
+vm.runInContext(tgSource, ctx3);
+vm.runInContext(source.slice(start, end), ctx3);
+assert.equal(ctx3.getPrefersDark(), false);
+ctx3.setThemePref('system');
+assert.equal(ctx3.document.documentElement.dataset.theme, 'light');
+tgWindow.Telegram.WebApp.colorScheme = 'dark';
+ctx3.setThemePref('system');
+assert.equal(ctx3.document.documentElement.dataset.theme, 'dark');
+// 明確選了淺色就不被 Telegram 蓋掉
+ctx3.setThemePref('light');
+assert.equal(ctx3.document.documentElement.dataset.theme, 'light');
 
 console.log('theme checks passed');
 

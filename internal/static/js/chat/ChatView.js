@@ -987,6 +987,10 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
   };
 
   const agentRunning = state === 'THINKING' || state === 'STREAMING';
+  // 往上捲時，底部的授權／提問卡片看不到；在「到最新」旁多一個標明在等什麼的提示。
+  const pendingActionLabel = !canAct ? '' : state === 'AWAITING_CONFIRM' ? '待授權'
+    : state === 'AWAITING_INPUT' ? '待回答'
+    : state === 'AWAITING_SHELL_CONFIRM' || state === 'SHELL_AWAITING_APPROVAL' ? '待確認 Shell' : '';
   const planAwaitingInput = !isGuest && agentType === 'codex' && state === 'AWAITING_INPUT' && !!question?.native;
   const timelineMessages = useMemo(() => messages.filter(m => agentType === 'telegram' || m.role !== 'claude' ||
     m.status === 'interrupted' || m.content || m.html || m.attachments?.length), [messages, agentType]);
@@ -1323,13 +1327,23 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
           有新訊息 ↓
         </button>
       )}
+      {showJumpLatest && pendingActionLabel && !(isTGChat && hasNewBelow) && (
+        <button
+          type="button"
+          onClick={jumpToLatest}
+          data-pending-action-hint
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 min-h-9 rounded-full border border-orange-400/60 bg-orange-600 px-3 text-xs font-medium text-white shadow-lg hover:bg-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-300"
+        >
+          {pendingActionLabel} ↓
+        </button>
+      )}
       {showJumpLatest && (
         <button
           type="button"
           onClick={jumpToLatest}
           aria-label="跳到最新訊息"
           title="跳到最新訊息"
-          className="absolute bottom-3 right-4 flex h-9 w-9 items-center justify-center rounded-full border border-ra-line-strong bg-ra-raised text-ra-t2 shadow-lg hover:bg-ra-raised transition-colors"
+          className="ra-touch-44 absolute bottom-3 right-4 flex h-9 w-9 items-center justify-center rounded-full border border-ra-line-strong bg-ra-raised text-ra-t2 shadow-lg hover:bg-ra-raised transition-colors"
         >
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4" aria-hidden="true">
             <path d="M12 5v14" />
