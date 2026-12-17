@@ -834,8 +834,9 @@
       .session-category-row { min-block-size: 44px; min-height: 44px; }
       .session-dir-row > .session-org-hit,
       .session-category-row > .session-org-hit { min-block-size: 44px; min-inline-size: 44px; min-height: 44px; min-width: 44px; }
-      .ra-session-card button[aria-haspopup="menu"] { height: auto; min-height: 44px; min-width: 44px; }
-      .ra-session-card button[aria-haspopup="menu"]::after { inset: 0; }
+      /* 觸控：按鈕本身只有 28px 高，讓會話列不被撐到 58px；::after 往上下各延伸 8px，點擊區仍有 44px。 */
+      .ra-session-card button[aria-haspopup="menu"] { height: 28px; min-height: 28px; min-width: 44px; }
+      .ra-session-card button[aria-haspopup="menu"]::after { inset: -8px 0; }
     }
     .ra-status-dot {
       width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
