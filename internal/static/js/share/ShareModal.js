@@ -149,7 +149,7 @@ function ShareRow({ share, onRevoke, onClear = null, clearing = false, showSessi
         {!ended || info.key === 'locked' ? (
           <button type="button" onClick={() => onRevoke(share)}
             className={settings
-              ? 'ml-auto inline-flex min-h-12 shrink-0 items-center rounded-lg bg-red-900/60 px-3 text-sm text-red-200 hover:bg-red-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text sm:min-h-10'
+              ? 'ra-btn ra-btn-danger ml-auto shrink-0'
               : 'ml-auto shrink-0 px-2 py-1 rounded-md text-xs bg-red-900/60 hover:bg-red-800 text-red-200'}>
             結束分享
           </button>

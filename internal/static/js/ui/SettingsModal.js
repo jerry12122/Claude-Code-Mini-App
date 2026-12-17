@@ -1,26 +1,30 @@
-// ── 設定彈窗（桌面左右分欄；手機分類清單 → 內容 → 返回）───────────────────
-//   一般：伺服器端本機行為與全域指令。
-//   外觀：Markdown 顏色（heading/bold/inline code）+ 自訂 CSS。
+// ── 設定彈窗（桌面左側分類＋右側內容；手機分組清單 → 內容 → 返回）──────────────
+//   一般：佇列送出方式、全域指令、工具（VS Code、模型清單、前端更新）。
+//   外觀：主題、文字大小、Markdown 顏色、自訂 CSS（外觀改完要按儲存）。
+//   權限與自動化：無人看管時的自動繼續、額度守門、自動允許 ask（開啟前在頁內確認）。
+//   分享／帳號（伺服器允許改密碼時才出現）／系統資源與日誌／關於與更新。
 // 外觀本機 localStorage 當快取；伺服器 SQLite 為準（見 core.js putAppearance / hydrateAppearanceFromServer）。
-// 一般設定不做本機快取，見 GeneralSection。
+// 一般設定不做本機快取，見 GeneralSection。零件在 SettingsParts.js。
 
 const SETTINGS_SECTIONS = [
   { id: 'general', label: '一般' },
   { id: 'appearance', label: '外觀' },
+  { id: 'automation', label: '權限與自動化' },
   { id: 'shares', label: '分享' },
-  { id: 'system', label: '系統資源' },
-  { id: 'logs', label: '日誌' },
+  { id: 'account', label: '帳號' },
+  { id: 'system', label: '系統資源與日誌' },
+  { id: 'about', label: '關於與更新' },
 ];
 
-// 設定頁控制項比例。只組既有 ra token；窄螢幕 48px／16px，sm 以上 40px。
+// 設定頁控制項比例。只組既有 ra token；窄螢幕 48px／16px，sm 以上 40px。按鈕統一用 .ra-btn。
 const settingsLabelCls = 'text-[15px] font-medium leading-6 text-ra-t1';
 const settingsHintCls = 'text-[13px] leading-5 text-ra-t3';
 const settingsControlCls = 'min-h-12 rounded-lg border border-ra-line bg-ra-bg px-3 text-base text-ra-t1 placeholder:text-ra-t5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text disabled:opacity-40 sm:min-h-10';
-const settingsBtnCls = 'inline-flex min-h-12 items-center justify-center rounded-lg border border-ra-line bg-ra-card px-3 text-sm font-medium text-ra-t1 hover:bg-ra-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text disabled:opacity-40 sm:min-h-10';
-const settingsPrimaryCls = 'inline-flex min-h-12 items-center justify-center rounded-lg bg-ra-t1 px-3 text-sm font-medium text-ra-bg hover:bg-ra-t2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ra-accent-text disabled:opacity-40 sm:min-h-10';
-const settingsGhostCls = 'inline-flex min-h-12 items-center justify-center rounded-lg px-3 text-sm text-ra-t3 hover:bg-ra-raised hover:text-ra-t1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text disabled:opacity-40 sm:min-h-10';
-// 分隔線在 margin 與 padding 之間：上組內容、線、下一標題各留 24px，legend 才不會貼線。
-const settingsStackCls = 'flex flex-col [&>*+*]:mt-6 [&>*+*]:border-t [&>*+*]:border-ra-line-soft [&>*+*]:pt-6';
+const settingsBtnCls = 'ra-btn';
+const settingsPrimaryCls = 'ra-btn ra-btn-primary';
+const settingsGhostCls = 'ra-btn ra-btn-quiet';
+// tailwind-keep: hover:bg-ra-t2 focus-visible:outline-offset-2 [&>*+*]:mt-6 [&>*+*]:border-t [&>*+*]:border-ra-line-soft [&>*+*]:pt-6
+// tailwind-keep: [&_code]:break-all font-sans h-auto min-h-10 pt-6 px-0 sm:flex-none
 
 /** 把任意合法 CSS 顏色轉成 <input type="color"> 要的 #rrggbb；解不出就回 fallback。 */
 function cssColorToHex(css, fallback = '#808080') {
@@ -135,23 +139,23 @@ function GlobalInstructionSettings() {
   };
 
   return (
-    <form onSubmit={save} aria-labelledby={`${id}-title`} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <label id={`${id}-title`} htmlFor={`${id}-text`} className={settingsLabelCls}>全域指令</label>
-        <p id={`${id}-help`} className={settingsHintCls}>套用到之後建立的 Agent 會話。最多 16,384 UTF-8 bytes。</p>
-        <textarea
-          id={`${id}-text`}
-          name="text"
-          aria-describedby={`${id}-help`}
-          value={instruction?.text ?? ''}
-          onChange={update}
-          rows={4}
-          disabled={!instruction || saving}
-          className={`${settingsControlCls} w-full resize-y`}
-        />
-      </div>
+    <form onSubmit={save} aria-labelledby={`${id}-title`} className="ra-set-row stack">
+      <span className="ra-set-text">
+        <label id={`${id}-title`} htmlFor={`${id}-text`} className="ra-set-name">全域指令</label>
+        <span id={`${id}-help`} className="ra-set-hint">套用到之後建立的 Agent 會話。最多 16,384 UTF-8 bytes。</span>
+      </span>
+      <textarea
+        id={`${id}-text`}
+        name="text"
+        aria-describedby={`${id}-help`}
+        value={instruction?.text ?? ''}
+        onChange={update}
+        rows={4}
+        disabled={!instruction || saving}
+        className={`${settingsControlCls} w-full resize-y`}
+      />
       <fieldset disabled={!instruction || saving} className="flex min-w-0 flex-col gap-1 border-0 p-0">
-        <legend className={settingsLabelCls}>注入模式</legend>
+        <legend className="ra-set-name">注入模式</legend>
         {[
           ['first', '會話第一則訊息'],
           ['every', '每則訊息'],
@@ -168,37 +172,15 @@ function GlobalInstructionSettings() {
         <button type="submit" disabled={!instruction || saving} className={settingsPrimaryCls}>
           {saving ? '儲存中…' : '儲存全域指令'}
         </button>
-        <span role="status" className={settingsHintCls}>{status}</span>
+        <span role="status" className="ra-set-hint">{status}</span>
       </div>
     </form>
   );
 }
 
-// 「一般」頁的核取列：標題＋勾選框＋說明。children 接在勾選列之後（例如守門的門檻輸入）。
-function GeneralCheckbox({ title, label, hint, hintId, id, checked, disabled, onChange, children }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <div className={settingsLabelCls}>{title}</div>
-      <label htmlFor={id} className="flex min-h-12 cursor-pointer items-start gap-3 sm:min-h-10">
-        <input
-          id={id}
-          type="checkbox"
-          checked={checked}
-          disabled={disabled}
-          onChange={onChange}
-          className="mt-0.5 h-5 w-5 shrink-0"
-        />
-        <span className="min-w-0">
-          <span className="block text-sm leading-5 text-ra-t1">{label}</span>
-          {hint ? <span id={hintId} className={`mt-1 block ${settingsHintCls}`}>{hint}</span> : null}
-        </span>
-      </label>
-      {children}
-    </div>
-  );
-}
+// 開啟「自動允許 ask」前的說明；改在頁內確認卡顯示，不再用瀏覽器的 confirm 視窗。
+const AUTO_ALLOW_ASK_WARNING = 'ask 規則原本是要先問你的指令（例如刪除檔案、對外連線）。開啟後，權限模式為「跳過授權」的 Claude 會話會直接放行這些詢問，不再跳出面板。確定要開啟？';
 
-/** 「一般」設定頁：開關即時 PUT，與外觀設定分開存。 */
 /** 「一般」設定頁：開關即時 PUT，與外觀設定分開存。 */
 function formatQuotaPercent(value) {
   const n = Number(value);
@@ -236,7 +218,8 @@ function generalPatch(general, patch, confirm) {
   return { put: true, next: { ...general, ...patch } };
 }
 
-function GeneralSection({ passwordChange = false } = {}) {
+// part：'general' 顯示一般頁，'automation' 顯示權限與自動化頁。兩頁共用同一份設定與同一個錯誤訊息。
+function GeneralSection({ part = 'general' } = {}) {
   const [general, setGeneral] = useState(() => ({ ...GENERAL_DEFAULTS }));
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -244,6 +227,8 @@ function GeneralSection({ passwordChange = false } = {}) {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshingModels, setRefreshingModels] = useState(false);
   const [percentDraft, setPercentDraft] = useState('');
+  const [askConfirm, setAskConfirm] = useState(false);
+  const busy = loading || saving;
 
   useEffect(() => {
     let alive = true;
@@ -285,13 +270,11 @@ function GeneralSection({ passwordChange = false } = {}) {
   };
 
   // 由關變開要先確認：這是唯一會讓 ask 規則直接放行的設定。關閉不確認。
-  const toggleAutoAllow = (checked) => {
-    const decision = generalPatch(
-      general,
-      { claudeAutoAllowAsk: checked },
-      () => window.confirm('ask 規則原本是要先問你的指令（例如刪除檔案、對外連線）。開啟後，權限模式為「跳過授權」的 Claude 會話會直接放行這些詢問，不再跳出面板。確定要開啟？'),
-    );
-    if (!decision.put) return;
+  // 第一次切換只打開頁內確認卡（confirmed=false 時 generalPatch 不 PUT），按卡上的「開啟」才真的存。
+  const toggleAutoAllow = (checked, confirmed = false) => {
+    const decision = generalPatch(general, { claudeAutoAllowAsk: checked }, () => confirmed);
+    if (!decision.put) { setAskConfirm(true); return; }
+    setAskConfirm(false);
     return saveGeneral(decision.next);
   };
 
@@ -330,132 +313,104 @@ function GeneralSection({ passwordChange = false } = {}) {
     saveGeneral({ ...general, queueDelivery: deliveryDraft });
   };
 
-  return (
-    <div className={settingsStackCls}>
-      <form onSubmit={saveDelivery}>
-        <fieldset className="min-w-0" style={{ border: 0, padding: 0 }}>
-          <legend className={settingsLabelCls}>佇列送出方式</legend>
-          <p className={settingsHintCls}>聊天室與 Room 共用。只在回到閒置、即將取出下一輪時生效，不中斷執行中的回合，也不拆開已快照的批次。</p>
-          <label htmlFor="queue-delivery-each" className="flex items-center gap-2 py-1 text-[15px]" style={{ minHeight: 44, minWidth: 44 }}><input id="queue-delivery-each" type="radio" name="queueDelivery" value="each" checked={deliveryDraft === 'each'} disabled={loading || saving} onChange={() => setDeliveryDraft('each')} />逐筆送出</label>
-          <label htmlFor="queue-delivery-batch" className="flex items-center gap-2 py-1 text-[15px]" style={{ minHeight: 44, minWidth: 44 }}><input id="queue-delivery-batch" type="radio" name="queueDelivery" value="batch" checked={deliveryDraft === 'batch'} disabled={loading || saving} onChange={() => setDeliveryDraft('batch')} />一起送</label>
-        </fieldset>
-        <button type="submit" disabled={loading || saving} className="rounded border border-ra-line-strong px-3 py-2 text-[15px]" style={{ marginTop: 8, minHeight: 44, minWidth: 44 }}>儲存佇列送出方式</button>
-      </form>
-      {passwordChange && <PasswordSettings />}
-      <GlobalInstructionSettings />
-      <GeneralCheckbox
-        title="開啟 VSCode"
-        id="vscode-no-admin"
-        label="以一般使用者權限開啟 VSCode"
-        hint={<>
-          當伺服器程式本身以系統管理員身分執行時，直接開啟 VSCode 會因權限不一致出現
-          「Another instance of Code is already running as administrator」錯誤。開啟此選項後，
-          伺服器改透過 <code className="ra-mono">explorer.exe</code> 分派 <code className="ra-mono">vscode://</code> 連結以一般使用者權限啟動 VSCode（僅 Windows 有效）。
-        </>}
-        checked={general.vscodeNoAdmin}
-        disabled={loading || saving}
-        onChange={(e) => toggle(e.target.checked)}
-      />
-      <GeneralCheckbox
-        title="Claude 完全跳過授權"
-        id="claude-auto-allow-ask"
-        label="自動允許 ask 規則詢問"
-        hint={<>
-          僅作用於權限模式為「跳過授權」的 Claude 會話。開啟後，命中 ask 規則的工具呼叫會由伺服器直接允許，
-          並在該輪回覆留一行紀錄。deny 規則與 Claude 的提問不受影響。預設關閉。
-        </>}
-        checked={!!general.claudeAutoAllowAsk}
-        disabled={loading || saving}
-        onChange={(e) => {
-              const want = e.target.checked;
-              // 受控元件：取消確認時把瀏覽器先勾上的狀態彈回，且不送 PUT。
-              if (want && !general.claudeAutoAllowAsk) e.target.checked = false;
-              toggleAutoAllow(want);
-            }}
-      />
-      <GeneralCheckbox
-        title="額度用盡後自動繼續"
-        label="額度重置後自動繼續"
-        hint={<>
-          5 小時額度重置後，伺服器會在無人看管時自動繼續執行。會話多半以跳過授權（bypassPermissions）運行，
-          開啟等於沒有人在場時仍會改檔與執行指令。預設關閉。
-        </>}
-        hintId="auto-resume-hint"
-        id="auto-resume-on-quota"
-        checked={!!general.autoResumeOnQuota}
-        disabled={loading || saving}
-        onChange={(e) => {
+  const errorNote = error ? <div id="quota-guard-error" role="alert" className="mb-4 text-[13px] leading-5 text-red-400">{error}</div> : null;
+
+  if (part === 'automation') return (
+    <div className="ra-set-body">
+      {errorNote}
+      <SettingsGroup title="無人看管時">
+        <SettingRow htmlFor="auto-resume-on-quota" name="額度重置後自動繼續" badge={<SettingBadge>無人看管</SettingBadge>} hintId="auto-resume-hint"
+          hint="5 小時額度重置後，伺服器會在沒人看著時自動繼續執行。會話多半以跳過授權（bypassPermissions）運行，開啟等於沒有人在場時仍會改檔與執行指令。預設關閉。"
+          control={<SettingSwitch id="auto-resume-on-quota" describedBy="auto-resume-hint" checked={!!general.autoResumeOnQuota} disabled={busy}
+            onChange={(e) => {
               const decision = generalPatch(general, { autoResumeOnQuota: e.target.checked }, () => true);
               if (decision.put) saveGeneral(decision.next);
-            }}
-      />
-      <GeneralCheckbox
-        title="額度守門"
-        label="自動啟動佇列前檢查額度"
-        id="quota-guard-enabled"
-        checked={!!general.quotaGuardEnabled}
-        disabled={loading || saving}
-        onChange={(e) => {
+            }} />} />
+        <SettingRow htmlFor="quota-guard-enabled" name="額度守門" hintId="quota-guard-enabled-hint"
+          hint="自動啟動佇列前檢查額度：任一有百分比的額度視窗已用達門檻時暫停佇列。直接送出與按「繼續」不受影響。"
+          control={<SettingSwitch id="quota-guard-enabled" describedBy="quota-guard-enabled-hint" checked={!!general.quotaGuardEnabled} disabled={busy}
+            onChange={(e) => {
               const decision = generalPatch(general, { quotaGuardEnabled: e.target.checked }, () => true);
               if (decision.put) saveGeneral(decision.next);
+            }} />} />
+        <SettingRow sub htmlFor="quota-guard-percent" name="門檻百分比" hintId="quota-guard-hint" disabled={!general.quotaGuardEnabled}
+          hint="守門關閉時不能改。離開欄位或按 Enter 才儲存。"
+          control={<input
+            id="quota-guard-percent"
+            name="quotaGuardPercent"
+            type="number"
+            inputMode="decimal"
+            step="any"
+            value={percentDraft}
+            disabled={busy || !general.quotaGuardEnabled}
+            aria-describedby={error ? 'quota-guard-hint quota-guard-error' : 'quota-guard-hint'}
+            aria-invalid={error ? true : undefined}
+            onChange={(e) => setPercentDraft(quotaGuardPercentEvent('input', e.target.value, general.quotaGuardPercent).draft)}
+            onBlur={commitPercent}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.repeat || e.isComposing) return;
+              const decision = quotaGuardPercentEvent('enter', percentDraft, general.quotaGuardPercent);
+              if (!decision.blur) return;
+              e.preventDefault();
+              e.currentTarget.blur();
             }}
-      >
-        <p id="quota-guard-hint" className={settingsHintCls}>
-          任一有百分比的額度視窗已用達門檻時暫停佇列。直接送出與按「繼續」不受影響。守門關閉時不能改數字。
-          離開欄位或按 Enter 才儲存。
-        </p>
-        <label htmlFor="quota-guard-percent" className="mt-1 block text-sm text-ra-t1">門檻百分比</label>
-        <input
-          id="quota-guard-percent"
-          name="quotaGuardPercent"
-          type="number"
-          inputMode="decimal"
-          step="any"
-          value={percentDraft}
-          disabled={loading || saving || !general.quotaGuardEnabled}
-          aria-describedby={error ? 'quota-guard-hint quota-guard-error' : 'quota-guard-hint'}
-          aria-invalid={error ? true : undefined}
-          onChange={(e) => setPercentDraft(quotaGuardPercentEvent('input', e.target.value, general.quotaGuardPercent).draft)}
-          onBlur={commitPercent}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' || e.repeat || e.isComposing) return;
-            const decision = quotaGuardPercentEvent('enter', percentDraft, general.quotaGuardPercent);
-            if (!decision.blur) return;
-            e.preventDefault();
-            e.currentTarget.blur();
-          }}
-          className={`${settingsControlCls} mt-2 w-28`}
-        />
-        {error ? <div id="quota-guard-error" role="alert" className="text-[13px] leading-5 text-red-400">{error}</div> : null}
-      </GeneralCheckbox>
-      <div className="flex flex-col gap-2">
-        <div className={settingsLabelCls}>模型清單</div>
-        <p className={settingsHintCls}>
-          程式啟動時會向各 CLI（Claude、Cursor、Codex、Kiro）取得可用模型。有新模型時按這裡即可更新，不必重啟。
-        </p>
-        <button
-          type="button"
-          onClick={refreshModels}
-          disabled={refreshingModels}
-          className={`${settingsBtnCls} mt-1 w-fit`}
-        >
-          {refreshingModels ? '更新中…（需數秒）' : '重新抓取模型清單'}
-        </button>
-      </div>
-      <div className="flex flex-col gap-2">
-        <div className={settingsLabelCls}>前端更新</div>
-        <p className={settingsHintCls}>
-          改了前端檔案卻沒生效時使用：強制重抓本站所有腳本與樣式（覆寫瀏覽器快取）後重新載入頁面。
-        </p>
-        <button
-          type="button"
-          onClick={reloadFresh}
-          disabled={refreshing}
-          className={`${settingsBtnCls} mt-1 w-fit`}
-        >
-          {refreshing ? '更新中…' : '清除快取並重新載入'}
-        </button>
-      </div>
+            className="ra-set-input w-28"
+          />} />
+      </SettingsGroup>
+      <SettingsGroup title="授權">
+        <SettingRow htmlFor="claude-auto-allow-ask" name="自動允許 ask 規則詢問" badge={<SettingBadge tone="danger">注意</SettingBadge>} hintId="claude-auto-allow-ask-hint"
+          hint="僅作用於權限模式為「跳過授權」的 Claude 會話。開啟後，命中 ask 規則的工具呼叫會由伺服器直接允許，並在該輪回覆留一行紀錄。deny 規則與 Claude 的提問不受影響。預設關閉。"
+          control={<SettingSwitch id="claude-auto-allow-ask" describedBy="claude-auto-allow-ask-hint" checked={!!general.claudeAutoAllowAsk} disabled={busy}
+            onChange={(e) => {
+              const want = e.target.checked;
+              // 受控元件：等待確認時把瀏覽器先勾上的狀態彈回，且不送 PUT。
+              if (want && !general.claudeAutoAllowAsk) e.target.checked = false;
+              toggleAutoAllow(want);
+            }} />} />
+        {askConfirm && !general.claudeAutoAllowAsk && (
+          <div className="ra-set-confirm" role="group" aria-label="確認開啟自動允許 ask 規則">
+            <p>{AUTO_ALLOW_ASK_WARNING}</p>
+            <div>
+              <button type="button" autoFocus className="ra-btn" onClick={() => setAskConfirm(false)}>取消</button>
+              <button type="button" className="ra-btn ra-btn-danger" disabled={busy} onClick={() => toggleAutoAllow(true, true)}>開啟</button>
+            </div>
+          </div>
+        )}
+      </SettingsGroup>
+    </div>
+  );
+
+  return (
+    <div className="ra-set-body">
+      {errorNote}
+      <SettingsGroup title="佇列">
+        <form onSubmit={saveDelivery} className="ra-set-row stack">
+          <fieldset className="min-w-0" style={{ border: 0, padding: 0 }}>
+            <legend className="ra-set-name">佇列送出方式</legend>
+            <p className="ra-set-hint">聊天室與 Room 共用。只在回到閒置、即將取出下一輪時生效，不中斷執行中的回合，也不拆開已快照的批次。</p>
+            <label htmlFor="queue-delivery-each" className="flex items-center gap-2 py-1 text-[15px]" style={{ minHeight: 44, minWidth: 44 }}><input id="queue-delivery-each" type="radio" name="queueDelivery" value="each" checked={deliveryDraft === 'each'} disabled={busy} onChange={() => setDeliveryDraft('each')} />逐筆送出</label>
+            <label htmlFor="queue-delivery-batch" className="flex items-center gap-2 py-1 text-[15px]" style={{ minHeight: 44, minWidth: 44 }}><input id="queue-delivery-batch" type="radio" name="queueDelivery" value="batch" checked={deliveryDraft === 'batch'} disabled={busy} onChange={() => setDeliveryDraft('batch')} />一起送</label>
+          </fieldset>
+          <div><button type="submit" disabled={busy} className={settingsBtnCls}>儲存佇列送出方式</button></div>
+        </form>
+      </SettingsGroup>
+      <SettingsGroup title="Agent">
+        <GlobalInstructionSettings />
+      </SettingsGroup>
+      <SettingsGroup title="工具">
+        <SettingRow htmlFor="vscode-no-admin" name="以一般使用者權限開啟 VSCode" badge={<SettingBadge>僅 Windows</SettingBadge>} hintId="vscode-no-admin-hint"
+          hint={<>伺服器以系統管理員身分執行時，直接開 VSCode 會出現「Another instance of Code is already running as administrator」。開啟後改透過 <code className="ra-mono">explorer.exe</code> 分派 <code className="ra-mono">vscode://</code> 連結，以一般使用者權限啟動。</>}
+          control={<SettingSwitch id="vscode-no-admin" describedBy="vscode-no-admin-hint" checked={general.vscodeNoAdmin} disabled={busy}
+            onChange={(e) => toggle(e.target.checked)} />} />
+        <SettingRow name="模型清單" hint="程式啟動時會向各 CLI（Claude、Cursor、Codex、Kiro）取得可用模型。有新模型時按這裡更新，不必重啟。"
+          control={<button type="button" onClick={refreshModels} disabled={refreshingModels} className={settingsBtnCls}>
+            {refreshingModels ? '更新中…（需數秒）' : '重新抓取模型清單'}
+          </button>} />
+        <SettingRow name="前端更新" hint="改了前端檔案卻沒生效時使用：強制重抓本站所有腳本與樣式（覆寫瀏覽器快取）後重新載入頁面。"
+          control={<button type="button" onClick={reloadFresh} disabled={refreshing} className={settingsBtnCls}>
+            {refreshing ? '更新中…' : '清除快取並重新載入'}
+          </button>} />
+      </SettingsGroup>
     </div>
   );
 }
@@ -474,39 +429,14 @@ function ThemeField() {
     setThemePref(value);
   };
   return (
-    <div className="flex flex-col gap-2">
-      <div className={settingsLabelCls}>主題</div>
-      <p className={settingsHintCls}>
-        只影響這個裝置。跟隨系統會依作業系統的淺色或深色設定自動切換。點選立即套用，不經下方的儲存。
-      </p>
-      <div
-        role="radiogroup"
-        aria-label="主題"
-        className="inline-flex h-auto max-w-full flex-wrap items-stretch gap-1 rounded-lg border border-ra-line bg-ra-sunken p-1"
-      >
-        {THEME_FIELD_OPTIONS.map((opt) => {
-          const active = pref === opt.value;
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              onClick={() => pick(opt.value)}
-              className={[
-                'flex min-h-12 flex-1 items-center justify-center whitespace-nowrap rounded-md px-3 text-sm font-medium sm:min-h-10 sm:flex-none',
-                'focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text',
-                active
-                  ? 'bg-ra-card text-ra-accent-text'
-                  : 'text-ra-t3 hover:text-ra-t1',
-              ].join(' ')}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <SettingRow name="主題" hint="只影響這個裝置，點選立即套用。跟隨系統會依作業系統的淺色或深色設定切換。"
+      control={<div role="radiogroup" aria-label="主題" className="ra-set-seg">
+        {THEME_FIELD_OPTIONS.map((opt) => (
+          <button key={opt.value} type="button" role="radio" aria-checked={pref === opt.value} onClick={() => pick(opt.value)}>
+            {opt.label}
+          </button>
+        ))}
+      </div>} />
   );
 }
 
@@ -515,21 +445,11 @@ function ChatFontSizeField() {
   const [fs, setFs] = useState(readChatFontSize);
   const change = (v) => setFs(setChatFontSize(Number(v)));
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3">
-        <label htmlFor="settings-chat-font" className={settingsLabelCls}>對話文字大小</label>
-        <button
-          type="button"
-          onClick={() => change(CHAT_FS_DEFAULT)}
-          disabled={fs === CHAT_FS_DEFAULT}
-          className={settingsGhostCls}
-        >
-          重設
-        </button>
-      </div>
-      <p id="settings-chat-font-help" className={settingsHintCls}>
-        拖動立即套用，只影響這個裝置，不經下方的儲存。手機輸入框不會小於 16px。
-      </p>
+    <div className="ra-set-row stack">
+      <span className="ra-set-text">
+        <label htmlFor="settings-chat-font" className="ra-set-name">對話文字大小</label>
+        <span id="settings-chat-font-help" className="ra-set-hint">拖動立即套用，只影響這個裝置。手機輸入框不會小於 16px。</span>
+      </span>
       <div className="flex items-center gap-3">
         <input
           id="settings-chat-font"
@@ -543,6 +463,9 @@ function ChatFontSizeField() {
           className="h-12 min-w-0 flex-1 sm:h-10"
         />
         <span className="w-12 shrink-0 text-right text-sm ra-mono text-ra-t2">{fs}px</span>
+        <button type="button" onClick={() => change(CHAT_FS_DEFAULT)} disabled={fs === CHAT_FS_DEFAULT} className={settingsGhostCls}>
+          重設
+        </button>
       </div>
       <div className="rounded-lg border border-ra-line bg-ra-sunken px-3 py-3 text-ra-t2" style={{ fontSize: fs + 'px', lineHeight: 1.8 }}>
         預覽：這是一段對話文字 The quick brown fox 0123
@@ -554,44 +477,93 @@ function ChatFontSizeField() {
 function AppearanceSection({ draft, setDraft }) {
   const set = (key) => (val) => setDraft((prev) => ({ ...prev, [key]: val }));
   return (
-    <div className={settingsStackCls}>
-      <ThemeField />
-      <ChatFontSizeField />
+    <div className="ra-set-body">
+      <SettingsGroup title="這個裝置（立即套用）">
+        <ThemeField />
+        <ChatFontSizeField />
+      </SettingsGroup>
 
-      <div className="min-w-0">
-      <fieldset className="flex min-w-0 flex-col border-0 p-0">
-        <legend className={settingsLabelCls}>Markdown 顏色</legend>
-        <p className={`${settingsHintCls} mt-1 [&_code]:break-all`}>
-          點色塊開調色盤，或直接貼 <code className="ra-mono">oklch(...)</code>、<code className="ra-mono">#hex</code>。改完按下方儲存。
-        </p>
-        <div className="mt-4 flex flex-col gap-4">
-          <ColorField label="標題（H1–H3）" value={draft.headingColor} onChange={set('headingColor')} placeholder={APPEARANCE_DEFAULTS.headingColor} />
-          <ColorField label="粗體" value={draft.boldColor} onChange={set('boldColor')} placeholder={APPEARANCE_DEFAULTS.boldColor} />
-          <ColorField label="行內程式碼" value={draft.codeColor} onChange={set('codeColor')} placeholder={APPEARANCE_DEFAULTS.codeColor} />
+      <SettingsGroup title="所有裝置（按下方儲存）">
+        <fieldset className="ra-set-row stack min-w-0 border-0">
+          <legend className="sr-only">Markdown 顏色</legend>
+          <span className="ra-set-text">
+            <span className="ra-set-name" aria-hidden="true">Markdown 顏色</span>
+            <span className="ra-set-hint">
+              點色塊開調色盤，或直接貼 <code className="ra-mono">oklch(...)</code>、<code className="ra-mono">#hex</code>。
+            </span>
+          </span>
+          <div className="flex flex-col gap-4">
+            <ColorField label="標題（H1–H3）" value={draft.headingColor} onChange={set('headingColor')} placeholder={APPEARANCE_DEFAULTS.headingColor} />
+            <ColorField label="粗體" value={draft.boldColor} onChange={set('boldColor')} placeholder={APPEARANCE_DEFAULTS.boldColor} />
+            <ColorField label="行內程式碼" value={draft.codeColor} onChange={set('codeColor')} placeholder={APPEARANCE_DEFAULTS.codeColor} />
+          </div>
+        </fieldset>
+
+        <div className="ra-set-row stack">
+          <span className="ra-set-text">
+            <label htmlFor="settings-custom-css" className="ra-set-name">自訂 CSS</label>
+            <span id="settings-custom-css-help" className="ra-set-hint">
+              按下儲存後套用到整個頁面；留空即不生效。範例：<code className="ra-mono">.prose blockquote {'{'} color: hotpink; {'}'}</code>
+              {' '}只想在某個主題生效時可用 <code className="ra-mono">html[data-theme=&quot;light&quot;]</code> 或 <code className="ra-mono">html[data-theme=&quot;dark&quot;]</code> 限定，例如{' '}
+              <code className="ra-mono">html[data-theme=&quot;light&quot;] .prose {'{'} color: #333; {'}'}</code>
+            </span>
+          </span>
+          <textarea
+            id="settings-custom-css"
+            aria-describedby="settings-custom-css-help"
+            value={draft.customCss}
+            onChange={(e) => setDraft((prev) => ({ ...prev, customCss: e.target.value }))}
+            placeholder=".prose h1 { text-decoration: underline; }"
+            rows={8}
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="none"
+            className={`${settingsControlCls} w-full resize-y font-mono leading-relaxed`}
+          />
         </div>
-      </fieldset>
-      </div>
+      </SettingsGroup>
+    </div>
+  );
+}
 
-      <div className="flex min-w-0 flex-col gap-2">
-        <label htmlFor="settings-custom-css" className={settingsLabelCls}>自訂 CSS</label>
-        <p id="settings-custom-css-help" className={`${settingsHintCls} [&_code]:break-all`}>
-          按下儲存後套用到整個頁面；留空即不生效。範例：<code className="ra-mono">.prose blockquote {'{'} color: hotpink; {'}'}</code>
-          {' '}僅在特定主題生效時可用 <code className="ra-mono">html[data-theme=&quot;light&quot;]</code> 或 <code className="ra-mono">html[data-theme=&quot;dark&quot;]</code> 限定，例如{' '}
-          <code className="ra-mono">html[data-theme=&quot;light&quot;] .prose {'{'} color: #333; {'}'}</code>
-        </p>
-        <textarea
-          id="settings-custom-css"
-          aria-describedby="settings-custom-css-help"
-          value={draft.customCss}
-          onChange={(e) => setDraft((prev) => ({ ...prev, customCss: e.target.value }))}
-          placeholder=".prose h1 { text-decoration: underline; }"
-          rows={8}
-          spellCheck={false}
-          autoCorrect="off"
-          autoCapitalize="none"
-          className={`${settingsControlCls} w-full resize-y font-mono leading-relaxed`}
-        />
+/** 關於與更新：版本資訊；桌面版可安裝更新，瀏覽器／Telegram 只顯示更新說明。 */
+function AboutSection({ buildInfo, desktopUpdate }) {
+  const bridge = !!(desktopUpdate && desktopUpdate.bridge);
+  return (
+    <div className="ra-set-body">
+      <SettingsGroup title="版本">
+        <SettingRow name="版本" control={<span className="ra-mono select-text text-sm text-ra-t2">v{buildInfo?.version || '—'}</span>} />
+        <SettingRow name="SHA" control={<span className="ra-mono select-text text-sm text-ra-t2" title={buildInfo?.sha || 'unknown'}>{buildInfo?.sha?.slice(0, 7) || '—'}</span>} />
+      </SettingsGroup>
+      {desktopUpdate ? (
+        <SettingsGroup title="更新">
+          <div className="ra-set-row stack">
+            {bridge ? (
+              <DesktopUpdateSection
+                status={desktopUpdate.status}
+                laterVersion={desktopUpdate.laterVersion}
+                request={desktopUpdate.request}
+                later={desktopUpdate.later}
+                showOffer={desktopUpdate.showOffer}
+              />
+            ) : <WebUpdateSection status={desktopUpdate.webStatus} />}
+          </div>
+        </SettingsGroup>
+      ) : null}
+    </div>
+  );
+}
+
+/** 系統資源與日誌合成一頁，上方切換。日誌自己管捲動，所以外層容器在日誌時不捲。 */
+function SystemLogsSection({ view, setView }) {
+  return (
+    <div className={view === 'logs' ? 'flex h-full min-h-0 flex-col gap-3' : 'flex flex-col gap-3'}>
+      <div role="tablist" aria-label="系統資源與日誌" className="ra-set-seg w-fit">
+        {[['stats', '系統資源'], ['logs', '日誌']].map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}>{label}</button>
+        ))}
       </div>
+      {view === 'logs' ? <div className="min-h-0 flex-1"><LogsSection /></div> : <SystemStatsSection />}
     </div>
   );
 }
@@ -601,10 +573,8 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
   const mobile = useMediaQuery('(max-width: 639px), (max-width: 1023px) and (pointer: coarse)');
   // ponytail: two modal levels only; keep navigation local rather than adding routes.
   const [mobileDetail, setMobileDetail] = useState(false);
+  const [systemView, setSystemView] = useState('stats');
   const backRef = useRef(null);
-  // 桌面可安裝更新；瀏覽器／Telegram 只有版本資訊。
-  const updateBridge = !!(desktopUpdate && desktopUpdate.bridge);
-  const updateVisible = !!desktopUpdate;
   const updateOpenNonce = desktopUpdate ? desktopUpdate.openNonce : 0;
   const [draft, setDraft] = useState(() => readStoredAppearance());
   const [savedFlash, setSavedFlash] = useState(false);
@@ -623,10 +593,10 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
     }
   }, [open]);
 
-  // 更新通知直接進入更新內容；一般開啟仍從手機分類清單開始。
+  // 更新通知直接進入「關於與更新」；一般開啟仍從手機分類清單開始。
   useEffect(() => {
     if (updateOpenNonce > 0) {
-      setSection('update');
+      setSection('about');
       setMobileDetail(true);
     }
   }, [updateOpenNonce]);
@@ -675,10 +645,33 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
     setDraft({ ...APPEARANCE_DEFAULTS });
     setSaveError('');
   };
-  const sections = updateVisible ? [...SETTINGS_SECTIONS, { id: 'update', label: '更新' }] : SETTINGS_SECTIONS;
+  // 帳號頁只在伺服器允許改網頁密碼時出現（真正權限仍由伺服器驗證）。
+  const sections = SETTINGS_SECTIONS.filter((s) => s.id !== 'account' || buildInfo?.password_change === true);
   const enterSection = (id) => { setSection(id); setMobileDetail(true); };
   const showAppearanceActions = section === 'appearance';
   const sectionLabel = sections.find((s) => s.id === section)?.label;
+  const logsView = section === 'system' && systemView === 'logs';
+  const closeBtnCls = `flex ${mobile ? 'h-12 w-12' : 'h-9 w-9'} shrink-0 items-center justify-center rounded-lg text-ra-t2 hover:bg-ra-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text`;
+  const closeButton = (
+    <button type="button" aria-label="關閉設定" onClick={() => dialogRef.current?.close()} className={closeBtnCls}>
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+    </button>
+  );
+  const navButton = (s) => (
+    <button
+      key={s.id}
+      type="button"
+      data-settings-section={s.id}
+      aria-current={!mobile && section === s.id ? 'page' : undefined}
+      onClick={() => enterSection(s.id)}
+      className="ra-set-nav-btn"
+    >
+      <SettingsIcon id={s.id} />
+      <span className="min-w-0 flex-1 truncate">{s.label}</span>
+      {s.id === 'about' && desktopUpdate?.hasUpdate && <span className="ra-set-dot" role="img" aria-label="有可用更新" />}
+      {mobile && <span className="ra-set-chev" aria-hidden="true">›</span>}
+    </button>
+  );
 
   return (
     <dialog
@@ -706,97 +699,62 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
           </button>}
           <h2 id="settings-modal-title" className="flex-1 px-2 text-lg font-medium text-ra-t1">{mobileDetail ? sectionLabel : '設定'}</h2>
-          <button type="button" aria-label="關閉設定" onClick={() => dialogRef.current?.close()}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-ra-t2 hover:bg-ra-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text">
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
-          </button>
+          {closeButton}
         </header>}
-        {/* 桌面側欄／手機第一層分類 */}
-        {(!mobile || !mobileDetail) && <div className={`${mobile ? 'min-h-0 flex-1 overflow-y-auto' : 'w-48 min-h-0 shrink-0 border-r border-ra-line'} flex flex-col bg-ra-sunken`}>
-          {!mobile && <div id="settings-modal-title" className="px-4 pb-3 pt-5 text-lg font-medium text-ra-t1">
-            設定
-          </div>}
-          <nav aria-label="設定分類" className={`flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain ${mobile ? 'p-3' : 'px-2'}`}>
-            {sections.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                data-settings-section={s.id}
-                onClick={() => enterSection(s.id)}
-                className={`flex w-full items-center rounded-lg text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text ${mobile ? 'min-h-12 px-3' : 'min-h-10 px-3'} ${
-                  !mobile && section === s.id
-                    ? 'bg-ra-card font-medium text-ra-t1'
-                    : 'text-ra-t3 hover:bg-ra-card hover:text-ra-t1'
-                }`}
-              >
-                {s.label}
-                {s.id === 'update' && desktopUpdate?.hasUpdate && <span className="ml-2 inline-block h-2 w-2 rounded-full bg-[var(--ra-accent)]" role="img" aria-label="有可用更新" />}
-                {mobile && <span className="ml-auto text-ra-t5" aria-hidden="true">›</span>}
-              </button>
+        {/* 手機第一層：分組卡片 */}
+        {mobile && !mobileDetail && <nav aria-label="設定分類" className="app-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain bg-ra-sunken p-3">
+          {settingsNavGroups(sections).map((g) => (
+            <div key={g.title} className="ra-set-m-group">
+              <div className="ra-set-m-title">{g.title}</div>
+              <div className="ra-set-m-card">{g.items.map(navButton)}</div>
+            </div>
+          ))}
+        </nav>}
+        {/* 桌面側欄：同樣的分組，系統組前加分隔線 */}
+        {!mobile && <div className="flex w-48 min-h-0 shrink-0 flex-col border-r border-ra-line bg-ra-sunken">
+          <div id="settings-modal-title" className="px-4 pb-3 pt-5 text-lg font-medium text-ra-t1">設定</div>
+          <nav aria-label="設定分類" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2 pb-3">
+            {settingsNavGroups(sections).map((g, i) => (
+              <React.Fragment key={g.title}>
+                {i > 0 && g.title === '系統' && <div className="ra-set-nav-sep" role="separator" />}
+                {g.items.map(navButton)}
+              </React.Fragment>
             ))}
           </nav>
-          <div className="shrink-0 border-t border-ra-line-soft px-4 py-3 text-[13px] leading-5 font-mono text-ra-t3 select-text">
-            <div>v{buildInfo?.version || '—'}</div>
-            <div title={buildInfo?.sha || 'unknown'}>SHA {buildInfo?.sha?.slice(0, 7) || '—'}</div>
-            {updateVisible ? (
-              <button
-                type="button"
-                onClick={() => enterSection('update')}
-                className={`${settingsGhostCls} mt-1 px-0 font-sans`}
-              >
-                前往更新
-              </button>
-            ) : null}
-          </div>
         </div>}
 
         {/* 右側內容 */}
         {(!mobile || mobileDetail) && <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {!mobile && <div className="shrink-0 px-6 pt-6">
-            <h3 className="text-lg font-medium leading-7 text-ra-t1">{sectionLabel}</h3>
+          {!mobile && <div className="flex shrink-0 items-center gap-3 border-b border-ra-line-soft" style={{ padding: '12px 12px 12px 24px' }}>
+            <h3 className="flex-1 text-lg font-medium leading-7 text-ra-t1">{sectionLabel}</h3>
+            {closeButton}
           </div>}
-          {/* 日誌頁自己管捲動（清單內捲、頂部工具列固定），所以外層不捲 */}
-          <div className={`app-scroll min-h-0 min-w-0 flex-1 overscroll-contain px-6 ${section === 'logs' ? 'overflow-hidden py-4' : 'overflow-y-auto py-6'} ${mobile ? '[&_button]:min-h-12 [&_input[type=text]]:min-h-12 [&_input[type=number]]:min-h-12 [&_select]:min-h-12' : ''}`}>
-            {section === 'general' && <GeneralSection passwordChange={buildInfo?.password_change === true} />}
+          {/* 日誌自己管捲動（清單內捲、頂部工具列固定），所以外層不捲 */}
+          <div className={`app-scroll min-h-0 min-w-0 flex-1 overscroll-contain px-6 ${logsView ? 'overflow-hidden py-4' : 'overflow-y-auto py-6'} ${mobile ? '[&_button]:min-h-12 [&_input[type=text]]:min-h-12 [&_input[type=number]]:min-h-12 [&_select]:min-h-12' : ''}`}>
+            {section === 'general' && <GeneralSection />}
             {section === 'appearance' && <AppearanceSection draft={draft} setDraft={setDraft} />}
+            {section === 'automation' && <GeneralSection part="automation" />}
             {section === 'shares' && <SharesSection onJumpToSession={onJumpToSession} />}
-            {section === 'system' && <SystemStatsSection />}
-            {section === 'logs' && <LogsSection />}
-            {section === 'update' && updateBridge && (
-              <DesktopUpdateSection
-                status={desktopUpdate.status}
-                laterVersion={desktopUpdate.laterVersion}
-                request={desktopUpdate.request}
-                later={desktopUpdate.later}
-                showOffer={desktopUpdate.showOffer}
-              />
-            )}
-            {section === 'update' && updateVisible && !updateBridge && <WebUpdateSection status={desktopUpdate.webStatus} />}
+            {section === 'account' && <div className="ra-set-body"><PasswordSettings /></div>}
+            {section === 'system' && <SystemLogsSection view={systemView} setView={setSystemView} />}
+            {section === 'about' && <AboutSection buildInfo={buildInfo} desktopUpdate={desktopUpdate} />}
           </div>
-          <div className={`flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ra-line px-6 py-3 ${mobile ? '[&_button]:min-h-12' : ''}`}>
+          {showAppearanceActions && <div className={`flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ra-line px-6 py-3 ${mobile ? '[&_button]:min-h-12' : ''}`}>
             {showAppearanceActions && (
               <button type="button" onClick={handleReset} className={settingsGhostCls}>
                 還原預設
               </button>
             )}
             <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
-              {showAppearanceActions && saveError && <span role="alert" className="min-w-0 text-[13px] leading-5 text-red-400">{saveError}</span>}
-              {showAppearanceActions && !saveError && savedFlash && <span role="status" className="text-[13px] leading-5 text-ra-ok">已儲存</span>}
-              <button
-                type="button"
-                // 走原生 close()，onClose 由 close 事件觸發，瀏覽器才會把焦點還給開啟者
-                onClick={() => dialogRef.current?.close()}
-                className={settingsBtnCls}
-              >
-                關閉
-              </button>
+              {saveError && <span role="alert" className="min-w-0 text-[13px] leading-5 text-red-400">{saveError}</span>}
+              {!saveError && savedFlash && <span role="status" className="ra-set-saved">已儲存</span>}
               {showAppearanceActions && (
                 <button type="button" onClick={handleSave} disabled={saving} className={settingsPrimaryCls}>
                   {saving ? '儲存中…' : '儲存'}
                 </button>
               )}
             </div>
-          </div>
+          </div>}
         </div>}
     </dialog>
   );

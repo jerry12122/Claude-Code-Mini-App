@@ -34,7 +34,7 @@
 - **Auth** — Telegram `initData` + allowlist; optional web login on private IPs. Forwarded IP headers are accepted only from `web.trusted_proxies` (loopback by default); configure exact CIDRs for other proxies, or an empty list to disable header handling
 - **Optional shell** — Run commands in `work_dir` (off by default); desktop access through a local address (`127.0.0.1`, `localhost`, `[::1]`) shows "Open in VS Code" / "Open folder" buttons independently of the shell setting
 - **Version info** — Settings shows the app version and the Git commit it was built from
-- **Log viewer** — Settings → Logs streams the server log live (level filter, search, pause, copy; toggle Debug at runtime). Handy for the desktop build, which has no console; only the log since the current start is shown, the full history stays in `logs/server.log`
+- **Log viewer** — Settings → System & logs → Logs streams the server log live (level filter, search, pause, copy; toggle Debug at runtime). Handy for the desktop build, which has no console; only the log since the current start is shown, the full history stays in `logs/server.log`
 
 ## Desktop window (Windows)
 
@@ -55,7 +55,7 @@ Frontend files are served from disk, so editing `internal/static/` only needs a 
 The Windows desktop app can check GitHub Releases and update itself. Only `claude-miniapp-desktop.exe` is replaced.
 
 - **Upgrade once by hand first.** Versions before the updater cannot update themselves. Download the new `claude-miniapp-v<X.Y.Z>-windows-amd64.zip` and replace `claude-miniapp-desktop.exe` in your existing folder, keeping `config.yaml` and your data. After that, updates happen inside the app.
-- **Check:** tray → Check for updates, or Settings → Update. The app checks at startup and every hour. A purple dot on the bottom-left settings entry (including the collapsed sidebar) opens update details. It never downloads or restarts on its own.
+- **Check:** tray → Check for updates, or Settings → About & updates. The app checks at startup and every hour. A purple dot on the bottom-left settings entry (including the collapsed sidebar) opens update details. It never downloads or restarts on its own.
 - **Browser notifications only:** after login, check hourly while visible and catch up on returning to the foreground. Notify at most once per version per day, with a link to version information. A host upgrade prompts a manual refresh, without interrupting chat or remotely installing or restarting the host.
 - **Download and restart are separate clicks.** Download starts only when you click it. Restart and update also needs a click, and the app refuses it while work is busy.
 - **Busy refusal:** a restart is refused (`update_busy`) while any session has a running task, a shell command, a pending approval, or any queued message, even if the queue is paused. The message lists blocking session names, IDs, and reasons, including paused queue counts. Handle that session's work, then try again. The downloaded update is kept.

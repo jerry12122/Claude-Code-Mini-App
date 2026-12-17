@@ -24,7 +24,11 @@ assert.match(modal, /if \(mobile && mobileDetail\) \{ e\.preventDefault\(\); set
 const general = sliceBetween(modal, 'function GeneralSection', 'const THEME_FIELD_OPTIONS');
 assert.doesNotMatch(general, /handleSave|還原預設/);
 assert.match(general, /<GlobalInstructionSettings\s*\/>/);
-assert.match(sliceBetween(modal, 'function GlobalInstructionSettings', 'function GeneralCheckbox'), /儲存全域指令/);
+assert.match(sliceBetween(modal, 'function GlobalInstructionSettings', 'function formatQuotaPercent'), /儲存全域指令/);
 assert.match(general, /generalPatch\(\s*general,\s*\{\s*vscodeNoAdmin:\s*checked\s*\}/);
+
+// 開啟「自動允許 ask」改在頁內確認卡按「開啟」才存，不再用瀏覽器 confirm。
+assert.doesNotMatch(modal, /window\.confirm/);
+assert.match(general, /toggleAutoAllow\(true, true\)/);
 
 console.log('settings appearance actions: ok');

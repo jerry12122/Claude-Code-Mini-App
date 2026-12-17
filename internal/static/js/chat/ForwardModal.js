@@ -1,3 +1,5 @@
+// 按鈕用共用的 .ra-btn（index.html）。下列 token 仍留在產生的樣式檔裡，等之後重產樣式檔時再一起清。
+// tailwind-keep: bg-gradient-to-r from-cyan-500 to-teal-600 text-slate-950 bg-slate-800 hover:bg-slate-700
 /** 將 assistant 訊息轉發到其他會話（Modal） */
 function ForwardModal({
   payload,
@@ -321,7 +323,7 @@ function ForwardModal({
                 type="button"
                 onClick={close}
                 disabled={busy}
-                className="px-3 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 disabled:opacity-40"
+                className="ra-btn"
               >
                 取消
               </button>
@@ -329,9 +331,9 @@ function ForwardModal({
                 type="button"
                 onClick={runForward}
                 disabled={busy || loadingSessions}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-cyan-500 to-teal-600 text-slate-950 hover:brightness-110 disabled:opacity-40"
+                className="ra-btn ra-btn-primary"
               >
-                {busy ? '送出中…' : 'Forward'}
+                {busy ? '送出中…' : '轉發'}
               </button>
             </div>
           </>

@@ -1,3 +1,5 @@
+// 按鈕用共用的 .ra-btn（index.html）。下列 token 仍留在產生的樣式檔裡，等之後重產樣式檔時再一起清。
+// tailwind-keep: bg-red-600 hover:bg-red-500
 /** 側欄的「工作室」區塊：列表、新增、更多操作（編輯／刪除）。訪客看不到（也打不到 /rooms，後端一律 403）。
  *  刪除工作室只移除分組與工作室資料，不會刪除成員 session。 */
 
@@ -41,9 +43,9 @@ function RoomDeleteDialog({ room, onClose, onDeleted }) {
         <div className="mt-4 flex justify-end gap-2">
           {/* 破壞性確認：預設焦點放在安全的「取消」 */}
           <button type="button" autoFocus onClick={() => dialogRef.current?.close()}
-            className="rounded-lg px-3 py-2 text-sm text-ra-t2 hover:bg-ra-raised">取消</button>
+            className="ra-btn ra-btn-quiet">取消</button>
           <button type="button" onClick={confirmDelete} disabled={busy}
-            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-60">
+            className="ra-btn ra-btn-danger">
             {busy ? '刪除中…' : '確認刪除'}
           </button>
         </div>

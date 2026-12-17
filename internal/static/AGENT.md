@@ -41,6 +41,7 @@
 | 2c | `js/ui/desktopUpdate.js` | 桌面更新的純函式（狀態文字、錯誤代碼對應文字、`busyReason` 說明）與 `window.__desktopUpdater` 橋接；非桌面環境不掛載。測試：`scripts/desktop-update.test.cjs`。 |
 | 2d | `js/ui/DesktopUpdateSection.js` | 設定與系統匣共用的「桌面更新」區塊：版本／SHA、可用版本、純文字更新內容（不執行 HTML）、進度、下載、稍後、重新啟動並更新、重試。 |
 | 2e | `js/hooks/useDesktopUpdate.js` | 訂閱 `desktop-update-state` 事件的 hook，回傳最新快照與 `request(action)`；只送出 check／download／restart／status。 |
+| 2g | `js/ui/SettingsParts.js` | 設定頁共用零件：分類圖示 `SettingsIcon`、`SettingsGroup`、`SettingRow`、`SettingBadge`、開關 `SettingSwitch`（原生 checkbox 加 `role="switch"`）與分類分組 `settingsNavGroups`。樣式是 `index.html` 的 `.ra-set-*`／`.ra-switch`／`.ra-btn`。必須在 `js/ui/SettingsModal.js` 之前載入。 |
 
 （以上三列為桌面更新新增，依 `index.html` 實際順序登記於表中對應位置附近；它們只在 JSX render 時使用，但必須在 `js/app.js` 之前載入。）
 | 11 | `js/app.js` | `PasswordView`、`DebugBanner`、`App`，以及 `ReactDOM.createRoot(document.getElementById('root')).render(<App />)`。**必須最後載入**。 |

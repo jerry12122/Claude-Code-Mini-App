@@ -1,0 +1,75 @@
+// ── 設定頁共用零件：分類圖示、分組、設定列、開關、桌面側欄與手機分類卡 ──────────
+// 樣式在 index.html 的 .ra-set-* / .ra-switch / .ra-btn（自訂 class，不新增 Tailwind token）。
+// 必須在 SettingsModal.js 之前載入。
+
+const SETTINGS_ICON_PATHS = {
+  general: <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>,
+  appearance: <><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none" /></>,
+  automation: <><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z" /><path d="m9 12 2 2 4-4" /></>,
+  shares: <><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" /></>,
+  account: <><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" /></>,
+  system: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4M7 12l3-3 2 2 4-4" /></>,
+  about: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h0" /></>,
+};
+
+function SettingsIcon({ id }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {SETTINGS_ICON_PATHS[id] || SETTINGS_ICON_PATHS.general}
+    </svg>
+  );
+}
+
+/** 一組設定：小標題 + 一串設定列。 */
+function SettingsGroup({ title, children }) {
+  return (
+    <section className="ra-set-group">
+      {title ? <h4 className="ra-set-group-title">{title}</h4> : null}
+      {children}
+    </section>
+  );
+}
+
+/**
+ * 一列設定：左邊名稱與說明，右邊控制項。
+ * htmlFor 有值時整列是 <label>，點文字也會切換開關；stack 讓控制項換到下一行（文字框、長表單）。
+ */
+function SettingRow({ name, badge, hint, hintId, htmlFor, control, stack = false, sub = false, disabled = false, children }) {
+  const Tag = htmlFor ? 'label' : 'div';
+  return (
+    <Tag htmlFor={htmlFor} className={`ra-set-row${stack ? ' stack' : ''}${sub ? ' sub' : ''}`} data-disabled={disabled ? 'true' : undefined}>
+      <span className="ra-set-text">
+        {name ? <span className="ra-set-name">{name}{badge}</span> : null}
+        {hint ? <span id={hintId} className="ra-set-hint">{hint}</span> : null}
+      </span>
+      {control ? <span className="ra-set-control">{control}</span> : null}
+      {children}
+    </Tag>
+  );
+}
+
+function SettingBadge({ tone = 'warn', children }) {
+  return <span className={`ra-set-badge ${tone}`}>{children}</span>;
+}
+
+/** 開關：仍是原生 checkbox（onChange 讀 e.target.checked），只換外觀並加 role="switch"。 */
+function SettingSwitch({ id, checked, disabled, onChange, describedBy }) {
+  return (
+    <input id={id} type="checkbox" role="switch" className="ra-switch"
+      checked={checked} disabled={disabled} onChange={onChange} aria-describedby={describedBy} />
+  );
+}
+
+// 手機第一層的分組；桌面側欄同順序，在「系統」組前加一條分隔線。
+const SETTINGS_NAV_GROUPS = [
+  { title: '偏好', ids: ['general', 'appearance', 'automation'] },
+  { title: '協作與帳號', ids: ['shares', 'account'] },
+  { title: '系統', ids: ['system', 'about'] },
+];
+
+function settingsNavGroups(sections) {
+  const byId = new Map(sections.map((s) => [s.id, s]));
+  return SETTINGS_NAV_GROUPS
+    .map((g) => ({ title: g.title, items: g.ids.map((id) => byId.get(id)).filter(Boolean) }))
+    .filter((g) => g.items.length > 0);
+}
