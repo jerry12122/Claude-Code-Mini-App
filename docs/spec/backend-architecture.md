@@ -140,7 +140,7 @@ HTTP handler。職責是**解析請求、呼叫下層、組出回應**。
 
 | 編號 | 規則 | 理由 |
 |---|---|---|
-| R2 | 註冊 runner 的套件不得 import `internal/ws` | 保持 runner 與傳輸層解耦，runner 可單獨測試 |
+| R2 | 註冊 runner 的套件不得 import `internal/ws`（以套件為單位：同套件任一檔案都不行） | 保持 runner 與傳輸層解耦，runner 可單獨測試 |
 | R3 | `sql.Open` 與 SQLite driver 只在 `internal/db` | 資料存取單一入口，避免連線設定與 PRAGMA 分歧 |
 | R4 | 只有 `execAllowed` 清單的套件能 `exec.Command` | spawn 子進程是攻擊面，要能一眼看完所有發生處 |
 | R5 | 用 `log/slog`，不用 stdlib `log` | 日誌統一經 `logging`，才能進環形緩衝供前端查看 |
@@ -217,7 +217,7 @@ go test ./...                 # 全部測試（含上述分層檢查）
 | R5 | 不 import stdlib `log` | 第 3 節 |
 | R6 | 非測試碼不 `panic` | 第 3 節 |
 | R7 | 單檔 ≤ 600 行 | 第 4 節 |
-| R8 | 單一函式 ≤ 150 行 | 第 4 節 |
+| R8 | 單一函式 ≤ 150 行（含套件層級 `var x = func…` 的函式字面值） | 第 4 節 |
 | R9 | 非測試碼 > 100 行的套件要有測試檔 | 第 6 節 |
 | R10 | `.go` 檔名全小寫、無連字號 | 第 5 節 |
 | R11 | 白名單無死條目（處理完要清除） | 第 8 節 |

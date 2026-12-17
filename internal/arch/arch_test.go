@@ -147,14 +147,19 @@ func TestBackendArchitecture(t *testing.T) {
 		}
 	}
 
+	// R2 以套件為單位：只要套件裡有任一檔案註冊 runner，整個套件的檔案都不得 import ws。
+	// 只看註冊檔本身的話，同套件另一支檔案 import ws 會漏掉。
+	runnerPkgs := map[string]bool{}
+	for _, f := range files {
+		if f.registersRunner() {
+			runnerPkgs[f.pkg] = true
+		}
+	}
+
 	for _, f := range files {
 		// R2 runner 套件不得依賴傳輸層
-		if f.registersRunner() {
-			for _, imp := range f.imports {
-				if imp == "internal/ws" {
-					check(allowed("R2_runner_ws", f.pkg), "R2 %s 註冊 runner 卻 import internal/ws", f.rel)
-				}
-			}
+		if runnerPkgs[f.pkg] && f.importsAny("internal/ws") {
+			check(allowed("R2_runner_ws", f.pkg), "R2 %s 所屬套件註冊 runner，卻 import internal/ws", f.rel)
 		}
 		// R3 只有 internal/db 能開 SQLite 連線
 		if f.pkg != "internal/db" {
@@ -350,9 +355,15 @@ func (f *goFile) hasPanic() bool {
 }
 
 // funcLines 回傳每個頂層函式／方法的行數，key 為方法接收者前綴後的名稱。
+// 套件層級變數直接指定的函式字面值（var x = func(...) {...}）也算，key 為變數名稱；
+// 不算的話，把長函式改寫成變數就能繞過 R8。
 func (f *goFile) funcLines() map[string]int {
 	out := map[string]int{}
 	for _, decl := range f.ast.Decls {
+		if gd, ok := decl.(*ast.GenDecl); ok && gd.Tok == token.VAR {
+			f.varFuncLines(gd, out)
+			continue
+		}
 		fd, ok := decl.(*ast.FuncDecl)
 		if !ok || fd.Body == nil {
 			continue
@@ -364,6 +375,23 @@ func (f *goFile) funcLines() map[string]int {
 		out[name] = f.fset.Position(fd.Body.End()).Line - f.fset.Position(fd.Pos()).Line + 1
 	}
 	return out
+}
+
+// varFuncLines 把 var 宣告裡以函式字面值初始化的變數計入 out。
+func (f *goFile) varFuncLines(gd *ast.GenDecl, out map[string]int) {
+	for _, spec := range gd.Specs {
+		vs, ok := spec.(*ast.ValueSpec)
+		if !ok {
+			continue
+		}
+		for i, v := range vs.Values {
+			lit, ok := v.(*ast.FuncLit)
+			if !ok || i >= len(vs.Names) {
+				continue
+			}
+			out[vs.Names[i].Name] = f.fset.Position(lit.Body.End()).Line - f.fset.Position(lit.Pos()).Line + 1
+		}
+	}
 }
 
 func recvName(expr ast.Expr) string {
