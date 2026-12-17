@@ -77,6 +77,23 @@ func newRoomEditHTTP(t *testing.T) *roomEditHTTP {
 	return e
 }
 
+// enqueuePaused 讓 fn 排進 PM 佇列的訊息保持暫停，不被房間監看送出。
+// 空佇列一收到訊息就會解除暫停，而監看每 2 秒會喚醒 idle 且未暫停的 PM；
+// 所以排隊期間先把 PM 標成忙碌，排完再暫停並改回 idle。
+func (e *roomEditHTTP) enqueuePaused(fn func()) {
+	e.t.Helper()
+	if err := e.d.UpdateSessionStatus(e.pm, db.SessionStatusRunning); err != nil {
+		e.t.Fatal(err)
+	}
+	fn()
+	if err := e.d.SetQueuePaused(e.pm, true); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := e.d.UpdateSessionStatus(e.pm, db.SessionStatusIdle); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func (e *roomEditHTTP) request(method, path string, payload any, token string) (int, []byte) {
 	e.t.Helper()
 	var data []byte

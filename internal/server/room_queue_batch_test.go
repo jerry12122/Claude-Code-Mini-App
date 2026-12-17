@@ -13,14 +13,13 @@ import (
 
 func TestRoomQueueBatchHTTPAndOptimisticIDs(t *testing.T) {
 	e := newRoomEditHTTP(t)
-	for _, id := range []string{"first", "second"} {
-		if err := e.d.AcceptRoomInput(e.room, e.pm, id, "  "+id+"\n", nil); err != nil {
-			t.Fatal(err)
+	e.enqueuePaused(func() {
+		for _, id := range []string{"first", "second"} {
+			if err := e.d.AcceptRoomInput(e.room, e.pm, id, "  "+id+"\n", nil); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	if err := e.d.SetQueuePaused(e.pm, true); err != nil {
-		t.Fatal(err)
-	}
+	})
 	q, err := e.d.ListQueuedMessages(e.pm)
 	if err != nil {
 		t.Fatal(err)
@@ -109,14 +108,13 @@ func TestRoomQueueBatchHTTPAndOptimisticIDs(t *testing.T) {
 		t.Fatalf("unauthorized=%d", status)
 	}
 	// 第二個批次只安排在 paused queue；取消不改文字、順序或 paused。
-	for _, id := range []string{"third", "fourth"} {
-		if err := e.d.AcceptRoomInput(e.room, e.pm, id, id, nil); err != nil {
-			t.Fatal(err)
+	e.enqueuePaused(func() {
+		for _, id := range []string{"third", "fourth"} {
+			if err := e.d.AcceptRoomInput(e.room, e.pm, id, id, nil); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	if err := e.d.SetQueuePaused(e.pm, true); err != nil {
-		t.Fatal(err)
-	}
+	})
 	q, err = e.d.ListQueuedMessages(e.pm)
 	if err != nil {
 		t.Fatal(err)
@@ -143,26 +141,25 @@ func TestRoomQueueReadHTTPScopedFIFO(t *testing.T) {
 	if err := e.d.AddAttachment(file); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.d.AcceptRoomInput(e.room, e.pm, "queue-first", "  first\n", []string{file.ID}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.d.EnqueueMessage(e.pm, "PRIVATE DO NOT EXPOSE", ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.d.AcceptRoomInput(e.room, e.pm, "queue-second", "second  ", nil); err != nil {
-		t.Fatal(err)
-	}
-	for _, author := range []string{db.RoomUserAuthorPrefix + "other-room", "room-job:1", "room-report:" + e.room} {
-		if _, err := e.d.EnqueueMessage(e.pm, "INTERNAL DO NOT EXPOSE", author); err != nil {
+	e.enqueuePaused(func() {
+		if err := e.d.AcceptRoomInput(e.room, e.pm, "queue-first", "  first\n", []string{file.ID}); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if _, err := e.d.EnqueueMessageFromCancelQuota(e.pm, "SOURCE DO NOT EXPOSE", db.RoomUserAuthorPrefix+e.room, e.worker); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.d.SetQueuePaused(e.pm, true); err != nil {
-		t.Fatal(err)
-	}
+		if _, err := e.d.EnqueueMessage(e.pm, "PRIVATE DO NOT EXPOSE", ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.d.AcceptRoomInput(e.room, e.pm, "queue-second", "second  ", nil); err != nil {
+			t.Fatal(err)
+		}
+		for _, author := range []string{db.RoomUserAuthorPrefix + "other-room", "room-job:1", "room-report:" + e.room} {
+			if _, err := e.d.EnqueueMessage(e.pm, "INTERNAL DO NOT EXPOSE", author); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := e.d.EnqueueMessageFromCancelQuota(e.pm, "SOURCE DO NOT EXPOSE", db.RoomUserAuthorPrefix+e.room, e.worker); err != nil {
+			t.Fatal(err)
+		}
+	})
 	beforeQ, err := e.d.ListQueuedMessages(e.pm)
 	if err != nil {
 		t.Fatal(err)
@@ -265,14 +262,13 @@ func TestRoomQueueBatchHintHTTP(t *testing.T) {
 
 	t.Run("contiguous posts", func(t *testing.T) {
 		e := newRoomEditHTTP(t)
-		if err := e.d.SetQueuePaused(e.pm, true); err != nil {
-			t.Fatal(err)
-		}
-		for _, id := range []string{"a", "b"} {
-			if err := e.d.AcceptRoomInput(e.room, e.pm, id, id, nil); err != nil {
-				t.Fatal(err)
+		e.enqueuePaused(func() {
+			for _, id := range []string{"a", "b"} {
+				if err := e.d.AcceptRoomInput(e.room, e.pm, id, id, nil); err != nil {
+					t.Fatal(err)
+				}
 			}
-		}
+		})
 		page, raw := getPage(t, e)
 		if !page.BatchReady || len(page.Queue) != 2 {
 			t.Fatalf("連續應可一起送：ready=%v %s", page.BatchReady, raw)
@@ -288,18 +284,17 @@ func TestRoomQueueBatchHintHTTP(t *testing.T) {
 	})
 	t.Run("hidden report does not post and does not leak", func(t *testing.T) {
 		e := newRoomEditHTTP(t)
-		if err := e.d.SetQueuePaused(e.pm, true); err != nil {
-			t.Fatal(err)
-		}
-		if err := e.d.AcceptRoomInput(e.room, e.pm, "a", "甲", nil); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := e.d.EnqueueMessageFromCancelQuota(e.pm, "SECRET-REPORT", "room-report:"+e.room, e.worker); err != nil {
-			t.Fatal(err)
-		}
-		if err := e.d.AcceptRoomInput(e.room, e.pm, "b", "乙", nil); err != nil {
-			t.Fatal(err)
-		}
+		e.enqueuePaused(func() {
+			if err := e.d.AcceptRoomInput(e.room, e.pm, "a", "甲", nil); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.d.EnqueueMessageFromCancelQuota(e.pm, "SECRET-REPORT", "room-report:"+e.room, e.worker); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.d.AcceptRoomInput(e.room, e.pm, "b", "乙", nil); err != nil {
+				t.Fatal(err)
+			}
+		})
 		before, err := e.d.ListQueuedMessages(e.pm)
 		if err != nil {
 			t.Fatal(err)
@@ -333,26 +328,26 @@ func TestRoomQueueBatchHintHTTP(t *testing.T) {
 	})
 	t.Run("snapshot race keeps the server refusal", func(t *testing.T) {
 		e := newRoomEditHTTP(t)
-		if err := e.d.SetQueuePaused(e.pm, true); err != nil {
-			t.Fatal(err)
-		}
-		if err := e.d.AcceptRoomInput(e.room, e.pm, "a", "甲", nil); err != nil {
-			t.Fatal(err)
-		}
-		other, err := e.d.CreateSession("other", "", t.TempDir(), "default", "room-edit-fake", nil, "agent")
-		if err != nil {
-			t.Fatal(err)
-		}
-		gap, err := e.d.EnqueueMessage(other.ID, "GAP", "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := e.d.Exec(`DELETE FROM queued_messages WHERE id=?`, gap.ID); err != nil {
-			t.Fatal(err)
-		}
-		if err := e.d.AcceptRoomInput(e.room, e.pm, "b", "乙", nil); err != nil {
-			t.Fatal(err)
-		}
+		var gap *db.QueuedMessage
+		e.enqueuePaused(func() {
+			if err := e.d.AcceptRoomInput(e.room, e.pm, "a", "甲", nil); err != nil {
+				t.Fatal(err)
+			}
+			other, err := e.d.CreateSession("other", "", t.TempDir(), "default", "room-edit-fake", nil, "agent")
+			if err != nil {
+				t.Fatal(err)
+			}
+			gap, err = e.d.EnqueueMessage(other.ID, "GAP", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.d.Exec(`DELETE FROM queued_messages WHERE id=?`, gap.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.d.AcceptRoomInput(e.room, e.pm, "b", "乙", nil); err != nil {
+				t.Fatal(err)
+			}
+		})
 		page, raw := getPage(t, e)
 		if !page.BatchReady || len(page.Queue) != 2 || page.Queue[1].ID-page.Queue[0].ID <= 1 {
 			t.Fatalf("別 session 的全域 ID 空隙不該擋：ready=%v %s", page.BatchReady, raw)
