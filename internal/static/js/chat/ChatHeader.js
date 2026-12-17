@@ -89,8 +89,8 @@ function ShareButton({ onClick }) {
     <button
       type="button"
       onClick={onClick}
-      title="分享這個聊天室"
-      aria-label="分享這個聊天室"
+      title="分享這個會話"
+      aria-label="分享這個會話"
       className="ra-share-btn shrink-0 inline-flex items-center justify-center h-8 min-w-8 px-1.5 rounded-md text-ra-t3 hover:text-violet-300 hover:bg-ra-card"
     >
       <RaIcon name="share" className="w-[15px] h-[15px]" />

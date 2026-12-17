@@ -432,7 +432,7 @@ def main():
             expect(empty.locator("[data-category-label='Shelf']")).to_be_visible(timeout=15000)
             manage = empty.get_by_role("button", name="管理 C 的分類")
             expect(manage).to_be_visible()
-            assert empty.get_by_text("尚無 Session，點 + 建立").count() == 0
+            assert empty.get_by_text("尚無會話，點 + 建立").count() == 0
             assert empty.get_by_label("搜尋會話").count() == 0
             assert empty.locator(".ra-session-card").count() == 0
             manage.click()
@@ -446,7 +446,7 @@ def main():
                 "sessions": [],
                 "shelf": empty.locator("[data-category-label='Shelf']").count(),
                 "manage_c": empty.get_by_role("button", name="管理 C 的分類").count(),
-                "empty_copy": empty.get_by_text("尚無 Session，點 + 建立").count(),
+                "empty_copy": empty.get_by_text("尚無會話，點 + 建立").count(),
                 "search": empty.get_by_label("搜尋會話").count(),
                 "session_rows": empty.locator(".ra-session-card").count(),
                 "responses": empty_api,
@@ -455,7 +455,7 @@ def main():
             bare = local_page(browser, viewport={"width": 1194, "height": 834})
             bare.on("pageerror", lambda err: errors.append(str(err)))
             bare.goto(base + "/", wait_until="domcontentloaded")
-            expect(bare.get_by_text("尚無 Session，點 + 建立")).to_be_visible(timeout=15000)
+            expect(bare.get_by_text("尚無會話，點 + 建立")).to_be_visible(timeout=15000)
             assert bare.locator("[data-category-label='Shelf']").count() == 0
             assert bare.get_by_role("button", name="管理 C 的分類").count() == 0
             bare.screenshot(path=str(out / "no-category.png"))

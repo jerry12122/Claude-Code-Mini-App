@@ -77,9 +77,9 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newForm.buildCreatePayload()),
       });
-      if (!res.ok) throw new Error(await readApiError(res, '建立 session 失敗'));
+      if (!res.ok) throw new Error(await readApiError(res, '建立會話失敗'));
       const created = await res.json();
-      if (typeof created?.id !== 'string' || !created.id) throw new Error('建立 session 回應缺少 ID');
+      if (typeof created?.id !== 'string' || !created.id) throw new Error('建立會話回應缺少 ID');
       setCreatedSessions((list) => [created, ...list.filter((s) => s.id !== created.id)]);
       setForm((f) => ({ ...f, members: f.members.some((m) => m.session_id === created.id) ? f.members : [...f.members, { session_id: created.id, role: 'worker' }] }));
       setQuery('');
@@ -87,7 +87,7 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
       newForm.reset();
       window.dispatchEvent(new Event('miniapp:sessions-refresh'));
     } catch (err) {
-      setCreateError(err.message || '建立 session 失敗，請重試');
+      setCreateError(err.message || '建立會話失敗，請重試');
     } finally {
       creatingRef.current = false;
       setCreating(false);
@@ -133,13 +133,13 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
             </div> : null}
             <button ref={createToggleRef} type="button" aria-expanded={createOpen} aria-controls={searchId + '-create'}
               disabled={creating} onClick={() => createOpen ? closeCreate() : setCreateOpen(true)}
-              className="mt-2 rounded-lg px-3 py-2 text-sm text-ra-t2 hover:bg-ra-raised">建立 session</button>
-            {createOpen ? <section id={searchId + '-create'} aria-label="建立 session" className="mt-2 rounded-lg border border-ra-line-soft bg-ra-card p-3">
+              className="mt-2 rounded-lg px-3 py-2 text-sm text-ra-t2 hover:bg-ra-raised">建立會話</button>
+            {createOpen ? <section id={searchId + '-create'} aria-label="建立會話" className="mt-2 rounded-lg border border-ra-line-soft bg-ra-card p-3">
               <fieldset disabled={creating} className="min-w-0 space-y-2" onKeyDown={(e) => {
                 if (e.target.tagName === 'INPUT' && e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) e.preventDefault();
               }}>
-                <legend className="text-sm font-semibold text-ra-t1">新 session</legend>
-                <label htmlFor={searchId + '-name'} className="block text-xs text-ra-t3">新 session 名稱</label>
+                <legend className="text-sm font-semibold text-ra-t1">新會話</legend>
+                <label htmlFor={searchId + '-name'} className="block text-xs text-ra-t3">新會話名稱</label>
                 <input id={searchId + '-name'} value={newForm.name} onChange={(e) => newForm.setName(e.target.value)}
                   className="w-full rounded-lg border border-ra-line bg-ra-bg px-3 py-2 text-base text-ra-t1 focus:border-violet-500 focus:outline-none" />
                 <label htmlFor={searchId + '-agent'} className="block text-xs text-ra-t3">載具</label>
@@ -153,16 +153,16 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
                 <label htmlFor={searchId + '-mode'} className="block text-xs text-ra-t3">權限模式</label>
                 <PermModeSelect agentType={newForm.agent} value={newForm.mode} onChange={newForm.setMode}
                   disabled={['codex', 'kiro'].includes(newForm.agent)} id={searchId + '-mode'} />
-                <p className="text-xs text-ra-t4">取消工作室不會刪除已建立的 session。</p>
+                <p className="text-xs text-ra-t4">取消工作室不會刪除已建立的會話。</p>
                 {createError ? <p role="alert" className="text-xs text-red-300">{createError}</p> : null}
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={createSession} className="rounded-lg bg-violet-600 px-3 py-2 text-sm text-white">{creating ? '建立中…' : '確認建立 session'}</button>
-                  <button type="button" onClick={closeCreate} className="rounded-lg px-3 py-2 text-sm text-ra-t3 hover:bg-ra-raised">取消建立 session</button>
+                  <button type="button" onClick={createSession} className="rounded-lg bg-violet-600 px-3 py-2 text-sm text-white">{creating ? '建立中…' : '確認建立會話'}</button>
+                  <button type="button" onClick={closeCreate} className="rounded-lg px-3 py-2 text-sm text-ra-t3 hover:bg-ra-raised">取消建立會話</button>
                 </div>
               </fieldset>
             </section> : null}
             <search className="mt-2">
-              <label htmlFor={searchId} className="block text-xs font-semibold text-ra-t3">搜尋 session（名稱或 ID）</label>
+              <label htmlFor={searchId} className="block text-xs font-semibold text-ra-t3">搜尋會話（名稱或 ID）</label>
               <input id={searchId} name="session-search" type="search" value={query} placeholder="輸入名稱或 ID"
                 autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="search"
                 onChange={(e) => setQuery(e.target.value)}
@@ -171,8 +171,8 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
                 }}
                 className="mt-1 w-full rounded-lg border border-ra-line bg-ra-card px-3 py-3 text-base text-ra-t1 focus:border-violet-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50" />
             </search>
-            {allSessions.length === 0 ? <div className="py-4 text-center text-xs text-ra-t4">目前沒有 session 可選</div> : visibleSessions.length === 0 ?
-              <p role="status" className="py-4 text-center text-xs text-ra-t4">沒有符合搜尋的 session</p> : (
+            {allSessions.length === 0 ? <div className="py-4 text-center text-xs text-ra-t4">目前沒有會話可選</div> : visibleSessions.length === 0 ?
+              <p role="status" className="py-4 text-center text-xs text-ra-t4">沒有符合搜尋的會話</p> : (
               <ul className="mt-2 space-y-1">
                 {visibleSessions.map((s) => {
                   const role = picked.get(s.id);

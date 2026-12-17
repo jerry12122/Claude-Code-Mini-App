@@ -16,7 +16,7 @@ function RoomMemberChip({ member, onOpen, compact = false, filter }) {
     : chip.queuePaused ? { text: '佇列已暫停', tone: 'text-amber-400' } : null;
   const label = filter
     ? `${chip.name}，${chip.agentLabel}，${chip.roleLabel}，${chip.statePrimary}。${chip.role === 'pm' ? '只看你與 PM 的對話' : '看與他有關的對話'}`
-    : `${chip.name}，${chip.agentLabel}，${chip.roleLabel}，${chip.statePrimary}。進入此 session`;
+    : `${chip.name}，${chip.agentLabel}，${chip.roleLabel}，${chip.statePrimary}。進入此會話`;
   return (
     <button
       type="button"

@@ -8,8 +8,8 @@ from playwright.sync_api import expect
 
 def create_chat(page, login):
     login()
-    page.get_by_role("button", name="建立新 Session", exact=True).click()
-    page.get_by_placeholder("Session 名稱（選填，留空自動產生）").fill("browser-" + uuid.uuid4().hex[:8])
+    page.get_by_role("button", name="建立新會話", exact=True).click()
+    page.get_by_placeholder("會話名稱（選填，留空自動產生）").fill("browser-" + uuid.uuid4().hex[:8])
     page.get_by_role("button", name="建立", exact=True).click()
     expect(page.locator("textarea[data-chat-input]")).to_be_enabled()
 
@@ -22,9 +22,9 @@ def test_login_rejection_and_reload(page, app, login):
     assert response.value.status == 401
     expect(page.get_by_role("textbox", name="密碼")).to_be_visible()
     login()
-    expect(page.get_by_role("button", name="建立新 Session", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="建立新會話", exact=True)).to_be_visible()
     page.reload()
-    expect(page.get_by_role("button", name="建立新 Session", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="建立新會話", exact=True)).to_be_visible()
     expect(page.get_by_role("textbox", name="密碼")).to_have_count(0)
 
 

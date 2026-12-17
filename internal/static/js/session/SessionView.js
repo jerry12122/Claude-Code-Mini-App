@@ -523,7 +523,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
               </span>
               {s.pinned && <span className="shrink-0 inline-flex text-ra-t4" title="已釘選" aria-description="已釘選"><RaIcon name="pin" className="w-3.5 h-3.5" /></span>}
               <button type="button" data-context-surface aria-label={`更多操作：${s.name || '未命名'}`} aria-haspopup="menu"
-                className="shrink-0 min-w-[32px] min-h-[32px] max-sm:min-h-11 max-sm:min-w-11 rounded-lg text-ra-t4 hover:bg-ra-raised hover:text-ra-t1 focus-visible:ring-2 focus-visible:ring-violet-400"
+                className="shrink-0 min-w-[32px] min-h-[32px] max-sm:min-w-11 rounded-lg text-ra-t4 hover:bg-ra-raised hover:text-ra-t1 focus-visible:ring-2 focus-visible:ring-violet-400"
                 onClick={event => { event.stopPropagation(); setSessionMenu(openContextPayload(event, { sessionId: s.id }, !isWideScreen)); }}>⋯</button>
               {statusClass ? <span className={statusClass} title={sessionStatusLabel(s)} aria-label={sessionStatusLabel(s)} /> : null}
               <ManualUnreadBadge session={s} />
@@ -651,7 +651,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
               aria-label="搜尋會話"
               value={sessionSearch}
               onChange={(e) => setSessionSearch(e.target.value)}
-              placeholder="搜尋 session…"
+              placeholder="搜尋會話…"
               autoComplete="off"
               className="flex-1 min-w-0 bg-transparent border-0 p-0 text-[13px] text-ra-t1 placeholder-ra-t5 focus:outline-none"
             />
@@ -661,8 +661,8 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
           type="button"
           data-session-navigation
           onClick={() => onCreateNew?.()}
-          aria-label="建立新 Session"
-          title="新 Session"
+          aria-label="建立新會話"
+          title="新會話"
           className="ra-touch-44 flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[oklch(0.62_0.19_275)] text-white text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
         >
           +
@@ -720,9 +720,9 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
             onReject={(message) => showToast(message || '歸類失敗', { error: true, duration: 5000 })}
           />
         ) : sessionSearchActive && displaySessions.length === 0 ? (
-          <div className="text-center text-gray-600 mt-24 text-sm px-4">沒有符合搜尋條件的 Session</div>
+          <div className="text-center text-gray-600 mt-24 text-sm px-4">沒有符合搜尋條件的會話</div>
         ) : sessions.length === 0 ? (
-          <div className="text-center text-ra-t5 mt-24 text-sm px-4">尚無 Session，點 + 建立</div>
+          <div className="text-center text-ra-t5 mt-24 text-sm px-4">尚無會話，點 + 建立</div>
         ) : (
           displaySessions.map((s) => renderSessionRow(s))
         )}
@@ -764,8 +764,8 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
         <button
           type="button"
           onClick={() => onCreateNew?.()}
-          aria-label="建立新 Session"
-          title="新 Session"
+          aria-label="建立新會話"
+          title="新會話"
           className="mb-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[oklch(0.62_0.19_275)] text-white text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
         >
           +

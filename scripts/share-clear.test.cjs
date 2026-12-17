@@ -11,7 +11,7 @@ const handler = source.slice(source.indexOf('  const clearEnded ='), source.inde
   let confirmation = true, loads = 0;
   const context = vm.createContext({
     clearing: false, loadGeneration: { current: 0 },
-    window: { confirm: () => confirmation },
+    askConfirm: async () => confirmation,
     setClearing: value => { context.clearing = value; },
     setShares: update => { rows = update(rows); },
     showToast: (message, options) => notifications.push({ message, options }),

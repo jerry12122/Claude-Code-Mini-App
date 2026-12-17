@@ -65,7 +65,7 @@ function expandMentionPrompt(text, self, mentionedSessions) {
 function MentionChips({ items, onRemove }) {
   if (!Array.isArray(items) || items.length === 0) return null;
   return (
-    <div className="flex flex-wrap gap-1.5 mb-2" aria-label="已標記要詢問的 session">
+    <div className="flex flex-wrap gap-1.5 mb-2" aria-label="已標記要詢問的會話">
       {items.map((s) => {
         const shortDir = workDirGroupShortLabel(s.work_dir);
         const displayAgent = sessionDisplayAgent(s);
@@ -114,11 +114,11 @@ function MentionMenu({ items, activeIndex, onSelect }) {
     <div
       ref={listRef}
       role="listbox"
-      aria-label="提及 session"
+      aria-label="提及會話"
       className="absolute bottom-full left-0 right-0 z-20 mb-1 max-h-[min(50vh,16rem)] overflow-y-auto app-scroll rounded-lg border border-gray-700 bg-ra-card/95 py-1 shadow-lg backdrop-blur-sm"
     >
       {items.length === 0 ? (
-        <div className="px-3 py-2 text-xs text-gray-500">沒有可標記的 session</div>
+        <div className="px-3 py-2 text-xs text-gray-500">沒有可標記的會話</div>
       ) : items.map((s, i) => {
         const shortDir = workDirGroupShortLabel(s.work_dir);
         const name = s.name || '未命名';

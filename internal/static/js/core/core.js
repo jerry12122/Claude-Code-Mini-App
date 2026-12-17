@@ -68,7 +68,7 @@ const registerGuestEndedHandler = (fn) => { onGuestEnded = fn; };
 
 /** 桌面版側欄寬度（localStorage，px；與原 max-w-[48vw] 上限一致） */
 const SIDEBAR_WIDTH_STORAGE_KEY = 'cc_sidebar_width_px';
-const SIDEBAR_WIDTH_DEFAULT = 340;
+const SIDEBAR_WIDTH_DEFAULT = 280;
 const SIDEBAR_WIDTH_MIN = 260;
 /** 收合後的 icon rail 寬度（px） */
 const SIDEBAR_RAIL_WIDTH = 56;

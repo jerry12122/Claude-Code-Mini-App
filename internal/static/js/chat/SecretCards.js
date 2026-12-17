@@ -45,7 +45,7 @@ function SecretPromptCard({ prompt, error, connected, send }) {
       <div className="text-gray-100 whitespace-pre-wrap break-words">{prompt.description || prompt.secret_id}</div>
       <div className="text-xs text-gray-400 mb-2">
         名稱 <code>{prompt.secret_id}</code>
-        {prompt.requester_session_id && <>　請求者 session（自報）<code>{prompt.requester_session_id}</code></>}
+        {prompt.requester_session_id && <>　請求者會話（自報）<code>{prompt.requester_session_id}</code></>}
       </div>
       {degraded ? (
         <div role="note" className="rounded border border-red-700 bg-red-950/40 p-2 mb-2 text-xs text-red-200">

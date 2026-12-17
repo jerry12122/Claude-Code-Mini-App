@@ -244,13 +244,13 @@ function SessionDirectoryGroups({
             <RaIcon name={dirKey === CATEGORY_PIN_GROUP ? 'pin' : 'folder'} className="w-3.5 h-3.5 text-ra-t4" />
             <span className="min-w-0 flex-1 truncate text-[12.5px] text-ra-t3 font-bold" title={dirKey + (expanded ? '' : `（${dirSessions.length}）`)}>{shortLabel}</span>
           </button>
-          {dirBranch ? <span className="ra-mono shrink-0 max-w-[8rem] truncate text-[11px] text-ra-t5" title={dirBranch}>{dirBranch}</span> : null}
+          {dirBranch && isWideScreen ? <span className="ra-mono shrink-0 max-w-[8rem] truncate text-[11px] text-ra-t5" title={dirBranch}>{dirBranch}</span> : null}
           {!virtual && (
             <button
               type="button"
               aria-label={`管理 ${dirKey} 的分類`}
               title="管理分類"
-              className="session-org-hit inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-1.5 text-[15px] leading-none font-semibold text-violet-300 hover:bg-violet-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50"
+              className="session-org-hit inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-1.5 text-[15px] leading-none font-semibold text-violet-300 hover:bg-violet-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50 sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:[@media(hover:hover)_and_(pointer:fine)]:group-hover/dir:opacity-100 focus-visible:opacity-100 transition-opacity"
               onClick={(event) => { if (recentSessionDrag()) return; onOpenDirMenu(openContextPayload(event, { dirKey }, !isWideScreen)); }}
             >⋯</button>
           )}
@@ -258,8 +258,8 @@ function SessionDirectoryGroups({
             <button
               type="button"
               onClick={() => { if (!recentSessionDrag()) onCreateInDir(dirKey); }}
-              aria-label="在此目錄建立新 Session"
-              title="在此目錄建立新 Session"
+              aria-label="在此目錄建立新會話"
+              title="在此目錄建立新會話"
               className="session-org-hit inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-1.5 text-[13px] leading-none font-semibold text-violet-400 hover:bg-violet-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50 sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:[@media(hover:hover)_and_(pointer:fine)]:group-hover/dir:opacity-100 focus-visible:opacity-100 transition-opacity"
             >＋</button>
           )}
@@ -275,7 +275,8 @@ function SessionDirectoryGroups({
                 onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOverKey(''); }}
                 onDrop={(event) => drop(event, dirKey, dropId)}
               >
-                <div data-category-header className={`session-category-row flex min-w-0 items-center gap-1 rounded-md px-1 ${active ? 'session-drop-active' : ''}`} data-category-drop={section.category ? section.category.id : 'uncategorized'} aria-label={`放到${section.label}`}>
+                {/* 這個目錄沒有任何具名分類時，不顯示孤零零的「未分類」標題。 */}
+                {(section.category || sections.length > 1) && <div data-category-header className={`session-category-row flex min-w-0 items-center gap-1 rounded-md px-1 ${active ? 'session-drop-active' : ''}`} data-category-drop={section.category ? section.category.id : 'uncategorized'} aria-label={`放到${section.label}`}>
                   <span data-category-label={section.label} className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ra-t4">{section.label}</span>
                   {section.category && (
                     <button
@@ -288,7 +289,7 @@ function SessionDirectoryGroups({
                       }}
                     >⋯</button>
                   )}
-                </div>
+                </div>}
                 {section.sessions.map((s) => renderSession(s))}
               </div>
               );

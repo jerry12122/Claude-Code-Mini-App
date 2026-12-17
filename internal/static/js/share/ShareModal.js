@@ -102,7 +102,7 @@ function ShareRow({ share, onRevoke, onClear = null, clearing = false, showSessi
         <span className={settings ? 'shrink-0 text-[13px] text-ra-t3' : 'text-[11px] text-ra-t4'}>{info.label}</span>
         {showSession && (
           onJump ? (
-            <button type="button" onClick={() => onJump(share.session_id)} title="跳到這個聊天室"
+            <button type="button" onClick={() => onJump(share.session_id)} title="跳到這個會話"
               className={settings ? 'min-w-0 flex-1 truncate text-left text-sm text-ra-accent-text hover:underline' : 'min-w-0 truncate text-xs text-violet-300 hover:underline'}>
               {share.session_name || share.session_id}
             </button>
@@ -115,6 +115,8 @@ function ShareRow({ share, onRevoke, onClear = null, clearing = false, showSessi
         </span>
       </div>
 
+      {/* 已結束或已到期的分享只留狀態列與「清除紀錄」，連結與 PIN 已無用。 */}
+      {info.key !== 'ended' && <>
       <div className={settings ? 'flex min-w-0 flex-wrap items-center gap-2' : 'flex items-center gap-2 min-w-0'}>
         {/* 連結欄和 PIN 旁的小動作改成圖示；只留一顆文字鈕「複製邀請」，複製帶入 PIN 的連結。 */}
         <div className={settings
@@ -146,6 +148,7 @@ function ShareRow({ share, onRevoke, onClear = null, clearing = false, showSessi
         <button type="button" className={settings ? shareIconBtnSettings : shareIconBtn} onClick={() => copy(share.pin, ' PIN')}
           aria-label="複製 PIN" title="複製 PIN"><RaIcon name="copy" /></button>
       </div>
+      </>}
 
       <div className={settings ? 'flex min-w-0 flex-wrap items-center gap-2 text-sm text-ra-t3' : 'flex items-center gap-2 text-xs text-ra-t4'}>
         <span className="min-w-0 truncate">
@@ -154,7 +157,7 @@ function ShareRow({ share, onRevoke, onClear = null, clearing = false, showSessi
         </span>
         {info.key === 'ended' && onClear && (
           <button type="button" onClick={() => onClear(share)} disabled={clearing}
-            className={settings ? `${rowBtn} ml-auto` : `${shareBtnCls} ml-auto shrink-0`} title="清除這筆分享紀錄，保留聊天室內容">
+            className={settings ? `${rowBtn} ml-auto` : `${shareBtnCls} ml-auto shrink-0`} title="清除這筆分享紀錄，保留會話內容">
             清除紀錄
           </button>
         )}
@@ -236,7 +239,7 @@ function ShareModal({ session, onClose }) {
   };
 
   const revoke = async (s) => {
-    if (!window.confirm('結束這個分享？目前在線的訪客會立刻被踢出。')) return;
+    if (!(await askConfirm({ title: '結束這個分享？', description: '目前在線的訪客會立刻被踢出。', confirmLabel: '結束分享' }))) return;
     try {
       const res = await apiFetch(`/shares/${s.id}`, { method: 'DELETE' });
       if (!res.ok && res.status !== 204) {
@@ -251,7 +254,7 @@ function ShareModal({ session, onClose }) {
   };
 
   const active = shares.filter((s) => s.status === 'active');
-  const optBtn = (on) => `flex-1 rounded-lg border px-3 py-2 text-left text-xs transition-colors ${on
+  const optBtn = (on) => `flex-1 rounded-lg border px-3 py-2 text-center text-xs font-semibold transition-colors ${on
     ? 'border-violet-500/70 bg-violet-500/15 text-violet-100'
     : 'border-ra-line bg-ra-card text-ra-t3 hover:border-ra-line-strong'}`;
 
@@ -259,7 +262,7 @@ function ShareModal({ session, onClose }) {
     <dialog
       ref={dialogRef}
       className="ra-dialog ra-dialog-share overflow-hidden rounded-2xl border border-ra-line bg-ra-bg shadow-2xl shadow-black/50"
-      aria-label="分享聊天室"
+      aria-label="分享會話"
       onClose={onClose}
       onClick={(e) => {
         // 點 backdrop 時 target 也是 <dialog>（它的 padding 與子元素間隙同理），所以測指標位置而不是 target
@@ -270,7 +273,7 @@ function ShareModal({ session, onClose }) {
     >
       <div className="shrink-0 flex items-center justify-between px-5 pt-4 pb-3">
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-ra-t1">分享聊天室</div>
+          <div className="text-sm font-semibold text-ra-t1">分享會話</div>
           <div className="text-xs text-ra-t4 truncate">{session.name || '未命名'}</div>
         </div>
         {/* 走原生 close()，onClose 由 close 事件觸發，瀏覽器才會把焦點還給開啟者 */}
@@ -282,36 +285,27 @@ function ShareModal({ session, onClose }) {
             <div>
               <div className="mb-1.5 text-xs text-ra-t4">對方的權限</div>
               <div className="flex gap-2">
-                <button type="button" className={optBtn(role === 'viewer')} onClick={() => pickRole('viewer')}>
-                  <div className="font-semibold">僅檢視</div>
-                  <div className="opacity-70">只能看，不能送出任何指令</div>
-                </button>
-                <button type="button" className={optBtn(role === 'editor')} onClick={() => pickRole('editor')}>
-                  <div className="font-semibold">可編輯</div>
-                  <div className="opacity-70">可送訊息、回應授權，等同代你操作</div>
-                </button>
+                <button type="button" className={optBtn(role === 'viewer')} aria-pressed={role === 'viewer'} onClick={() => pickRole('viewer')}>僅檢視</button>
+                <button type="button" className={optBtn(role === 'editor')} aria-pressed={role === 'editor'} onClick={() => pickRole('editor')}>可編輯</button>
               </div>
+              {/* 長說明只顯示目前選的那一項，放在整組下方。 */}
+              <div className="mt-1.5 text-xs text-ra-t4">{role === 'editor' ? '可送訊息、回應授權，等同代你操作' : '只能看，不能送出任何指令'}</div>
             </div>
             <div>
               <div className="mb-1.5 text-xs text-ra-t4">內容</div>
               <div className="flex gap-2">
-                <button type="button" className={optBtn(mode === 'live')} onClick={() => setMode('live')}>
-                  <div className="font-semibold">即時</div>
-                  <div className="opacity-70">看到之後的新訊息與進度</div>
-                </button>
+                <button type="button" className={optBtn(mode === 'live')} aria-pressed={mode === 'live'} onClick={() => setMode('live')}>即時</button>
                 <button type="button" className={`${optBtn(mode === 'snapshot')} ${role === 'editor' ? 'opacity-40 cursor-not-allowed' : ''}`}
-                  disabled={role === 'editor'} onClick={() => setMode('snapshot')}
-                  title={role === 'editor' ? '可編輯必須是即時' : ''}>
-                  <div className="font-semibold">快照</div>
-                  <div className="opacity-70">只看現在為止的內容，不會更新</div>
-                </button>
+                  aria-pressed={mode === 'snapshot'} disabled={role === 'editor'} onClick={() => setMode('snapshot')}
+                  title={role === 'editor' ? '可編輯必須是即時' : ''}>快照</button>
               </div>
+              <div className="mt-1.5 text-xs text-ra-t4">{mode === 'snapshot' ? '只看現在為止的內容，不會更新' : '看到之後的新訊息與進度'}</div>
             </div>
             <div>
               <div className="mb-1.5 text-xs text-ra-t4">有效時間</div>
               <div className="flex flex-wrap gap-1.5">
                 {SHARE_TTL_OPTIONS.map((o) => (
-                  <button key={o.sec} type="button"
+                  <button key={o.sec} type="button" aria-pressed={ttl === o.sec}
                     className={`rounded-md border px-2.5 py-1 text-xs ${ttl === o.sec ? 'border-violet-500/70 bg-violet-500/15 text-violet-100' : 'border-ra-line text-ra-t3 hover:border-ra-line-strong'}`}
                     onClick={() => setTtl(o.sec)}>
                     {o.label}
