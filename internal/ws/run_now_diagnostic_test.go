@@ -93,7 +93,7 @@ func logRunNowTimeout(t *testing.T, p *runNowTurn, waitStarted time.Time) {
 	snapshot["waiting_test"] = t.Name()
 	snapshot["wait_start_ns"] = waitStarted.Sub(p.diagnostic.owner.start).Nanoseconds()
 	snapshot["wait_elapsed_ns"] = time.Since(waitStarted).Nanoseconds()
-	snapshot["deadline_ns"] = int64(time.Second)
+	snapshot["deadline_ns"] = int64(runNowWaitLimit)
 	data, err := json.Marshal(snapshot)
 	if err != nil {
 		t.Logf("RUN_NOW_DIAGNOSTIC marshal_error=%T", err)
@@ -133,7 +133,7 @@ func TestRunNowDiagnosticPhases(t *testing.T) {
 			} else {
 				select {
 				case <-entered:
-				case <-time.After(time.Second):
+				case <-time.After(runNowWaitLimit):
 					t.Fatal("可控 callback 未進入")
 				}
 			}

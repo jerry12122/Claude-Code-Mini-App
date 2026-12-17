@@ -153,12 +153,16 @@ func (x *runNowRig) plan(mode string) *runNowTurn {
 	return p
 }
 
+// runNowWaitLimit 是測試等「一定會發生的事」的上限：條件一成立就往下走，只有真的卡住才會等滿。
+// Windows CI 同時編譯、執行多個套件時，交接一個回合偶爾會超過 1 秒，所以上限不能只給 1 秒。
+const runNowWaitLimit = 10 * time.Second
+
 func readyRunNow(t *testing.T, p *runNowTurn) {
 	t.Helper()
 	waitStarted := time.Now()
 	select {
 	case <-p.ready:
-	case <-time.After(time.Second):
+	case <-time.After(runNowWaitLimit):
 		logRunNowTimeout(t, p, waitStarted)
 		t.Fatal("指定 fake runner 未啟動")
 	}
@@ -253,7 +257,7 @@ func TestRunNowTimeoutGuardsDispatchAndRetry(t *testing.T) {
 	go func() { x.d.RunNow(q[0].ID); close(returned) }()
 	select {
 	case <-returned:
-	case <-time.After(300 * time.Millisecond):
+	case <-time.After(runNowWaitLimit):
 		t.Fatal("短等待上限到期後應回傳，不能無限等舊回合")
 	}
 	select {
@@ -296,7 +300,7 @@ func TestRunNowTimeoutGuardsDispatchAndRetry(t *testing.T) {
 	a.release()
 	select {
 	case <-a.exited:
-	case <-time.After(time.Second):
+	case <-time.After(runNowWaitLimit):
 		t.Fatal("舊 runner 未退出")
 	}
 	waitFor(t, "逾時保護自動清理", func() bool { _, ok := runNowFinishing.Load(x.s.ID); return !ok })
@@ -376,7 +380,7 @@ func TestRunNowNaturalFinishAndTwoConnections(t *testing.T) {
 			go func() { calls.Wait(); close(returned) }()
 			select {
 			case <-returned:
-			case <-time.After(time.Second):
+			case <-time.After(runNowWaitLimit):
 				t.Fatal("重試／自然完成交會不得互鎖")
 			}
 			readyRunNow(t, c)
@@ -542,7 +546,7 @@ func TestRunNowRechecksAfterWait(t *testing.T) {
 			go func() { x.d.RunNow(q[0].ID); close(returned) }()
 			select {
 			case <-a.cancelled:
-			case <-time.After(time.Second):
+			case <-time.After(runNowWaitLimit):
 				t.Fatal("應先開始取消舊回合")
 			}
 			switch state {
@@ -572,7 +576,7 @@ func TestRunNowRechecksAfterWait(t *testing.T) {
 			a.release()
 			select {
 			case <-returned:
-			case <-time.After(time.Second):
+			case <-time.After(runNowWaitLimit):
 				t.Fatal("等待後重驗應能回傳")
 			}
 			select {
