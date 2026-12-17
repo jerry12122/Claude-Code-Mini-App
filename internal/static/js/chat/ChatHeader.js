@@ -91,13 +91,9 @@ function ShareButton({ onClick }) {
       onClick={onClick}
       title="分享這個聊天室"
       aria-label="分享這個聊天室"
-      className="ra-share-btn shrink-0 inline-flex items-center gap-1 h-8 px-2 rounded-md text-xs text-ra-t3 hover:text-violet-300 hover:bg-ra-card"
+      className="ra-share-btn shrink-0 inline-flex items-center justify-center h-8 min-w-8 px-1.5 rounded-md text-ra-t3 hover:text-violet-300 hover:bg-ra-card"
     >
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
-        <path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
-      </svg>
-      分享
+      <RaIcon name="share" className="w-[15px] h-[15px]" />
     </button>
   );
 }

@@ -23,7 +23,7 @@ const files = [
   'hooks/replyOptions.js',
   'hooks/messageRows.js',
   'hooks/rooms.js',
-  'ui/uiAtoms.js',
+  'ui/icons.js', 'ui/uiAtoms.js',
   'chat/AttachmentCards.js',
   'session/RoomMessageBubble.js',
 ].filter((file) => fs.existsSync(path.join(root, file)));

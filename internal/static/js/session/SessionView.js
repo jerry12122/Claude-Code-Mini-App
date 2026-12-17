@@ -521,7 +521,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
               >
                 {s.name || '未命名'}
               </span>
-              {s.pinned && <span className="shrink-0 text-[13px] leading-none" title="已釘選" aria-description="已釘選">📌</span>}
+              {s.pinned && <span className="shrink-0 inline-flex text-ra-t4" title="已釘選" aria-description="已釘選"><RaIcon name="pin" className="w-3.5 h-3.5" /></span>}
               <button type="button" data-context-surface aria-label={`更多操作：${s.name || '未命名'}`} aria-haspopup="menu"
                 className="shrink-0 min-w-[32px] min-h-[32px] max-sm:min-h-11 max-sm:min-w-11 rounded-lg text-ra-t4 hover:bg-ra-raised hover:text-ra-t1 focus-visible:ring-2 focus-visible:ring-violet-400"
                 onClick={event => { event.stopPropagation(); setSessionMenu(openContextPayload(event, { sessionId: s.id }, !isWideScreen)); }}>⋯</button>
@@ -644,7 +644,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
       <div className="px-5 pb-3 shrink-0 flex gap-2 min-w-0 items-center">
         {sessions.length > 0 && (
           <div className="h-9 flex-1 min-w-0 flex items-center gap-1.5 bg-ra-card border border-ra-line rounded-[9px] px-2.5">
-            <span className="text-ra-t5 text-sm shrink-0" aria-hidden>⌕</span>
+            <RaIcon name="search" className="w-3.5 h-3.5 text-ra-t5" />
             <input
               type="search"
               data-session-navigation
@@ -779,7 +779,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
                 title={workDirGroupShortLabel(dirKey) + '（' + dirKey + '）'}
                 aria-hidden
               >
-                {dirKey === PIN_GROUP ? '📌' : '📁'}
+                <RaIcon name={dirKey === PIN_GROUP ? 'pin' : 'folder'} className="w-3.5 h-3.5" />
               </span>
               {dirSessions.map((s) => {
                 const active = activeSessionId != null && s.id === activeSessionId;

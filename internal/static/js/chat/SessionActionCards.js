@@ -153,7 +153,7 @@ function SessionActionCards({ socket, canAct = true, isGuest = false }) {
             <div className="text-amber-400 font-semibold mb-2">⚠️ 即將執行 Shell 指令</div>
             <div className="text-gray-400 text-xs mb-1">Shell：{shellPendingCmd.shell_type || shellType}</div>
             {shellPendingCmd.work_dir && (
-              <div className="text-gray-400 text-xs mb-2">目錄：<span className="font-mono text-gray-300">{shellPendingCmd.work_dir}</span></div>
+              <div className="text-gray-400 text-xs mb-2">目錄：<span className="font-mono text-gray-300 break-all">{shellPendingCmd.work_dir}</span></div>
             )}
             <pre className="bg-gray-900/60 rounded px-3 py-2 text-xs font-mono text-gray-200 mb-3 whitespace-pre-wrap break-words">{shellPendingCmd.command}</pre>
             <div className="flex flex-wrap gap-2">

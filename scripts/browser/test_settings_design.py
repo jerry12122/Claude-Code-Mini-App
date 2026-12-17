@@ -452,7 +452,7 @@ def test_settings_real_shares(page, login):
               const dialog = document.querySelector('dialog.ra-dialog-settings');
               const d = dialog.getBoundingClientRect();
               return [...dialog.querySelectorAll('[data-share-id]')].map((row) => {
-                const copy = [...row.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === '複製連結');
+                const copy = row.querySelector('button[aria-label="複製連結"]');
                 copy.scrollIntoView({block: 'nearest', inline: 'nearest'});
                 const b = copy.getBoundingClientRect();
                 const r = row.getBoundingClientRect();
