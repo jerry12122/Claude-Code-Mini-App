@@ -29,6 +29,8 @@ function wsSend(socket, text) {
   const head = payload.length < 126
     ? Buffer.from([0x81, payload.length])
     : Buffer.from([0x81, 126, payload.length >> 8, payload.length & 255]);
+  // 瀏覽器可能已關掉這條連線（重新掛載、換頁），關掉後就不必再送。
+  if (socket.destroyed || !socket.writable) return;
   socket.write(Buffer.concat([head, payload]));
 }
 function consumeFrames(socket, url) {
@@ -114,6 +116,8 @@ const server = http.createServer((req, res) => {
 server.on('upgrade', (req, socket) => {
   const key = req.headers['sec-websocket-key'];
   if (!key) { socket.destroy(); return; }
+  // 瀏覽器關掉連線時，寫入會收到 ECONNABORTED／ECONNRESET；沒有 error 監聽會讓整支測試當掉。
+  socket.on('error', () => {});
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + wsAccept(key) + '\r\n\r\n');
   consumeFrames(socket, req.url);
   wsSend(socket, JSON.stringify({ type: 'sync', value: 'IDLE', messages: history, history_has_more: false, input_mode: 'agent' }));
