@@ -6,7 +6,8 @@ const SPLIT_RATIO_MIN = 0.2;
 const SPLIT_RATIO_MAX = 0.8;
 const SPLIT_RATIO_DEFAULT = 0.5;
 
-/** 可拖曳之分割分隔條（支援垂直左右與水平上下雙向） */
+/** 可拖曳之分割分隔條（支援垂直左右與水平上下雙向）。
+ *  拖曳中只改容器上的 --ra-split-ratio，不更新 React 狀態（不重繪整個 App、不每步寫 localStorage）；放開才回報一次。 */
 function SplitDivider({ containerRef, ratio, onRatioChange, onReset, orientation = 'horizontal' }) {
   const isVertical = orientation === 'vertical';
 
@@ -18,6 +19,7 @@ function SplitDivider({ containerRef, ratio, onRatioChange, onReset, orientation
     if (!container) return;
 
     const rect = container.getBoundingClientRect();
+    let pending = null;
 
     let minRatio, maxRatio;
     if (isVertical) {
@@ -46,7 +48,8 @@ function SplitDivider({ containerRef, ratio, onRatioChange, onReset, orientation
       }
       newRatio = Math.max(minRatio, Math.min(maxRatio, newRatio));
       newRatio = Math.max(SPLIT_RATIO_MIN, Math.min(SPLIT_RATIO_MAX, newRatio));
-      onRatioChange(newRatio);
+      pending = newRatio;
+      container.style.setProperty('--ra-split-ratio', String(newRatio));
     };
 
     const onUp = () => {
@@ -57,6 +60,7 @@ function SplitDivider({ containerRef, ratio, onRatioChange, onReset, orientation
       document.removeEventListener('touchcancel', onUp);
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
+      if (pending !== null) onRatioChange(pending);
     };
 
     if (e.type === 'touchstart') {
@@ -211,8 +215,8 @@ function SplitChatContainer({
   }
 
   const isVertical = orientation === 'vertical';
-  const firstDim = `calc(${splitRatio * 100}% - 3px)`;
-  const secondDim = `calc(${(1 - splitRatio) * 100}% - 3px)`;
+  const firstDim = 'calc(var(--ra-split-ratio) * 100% - 3px)';
+  const secondDim = 'calc((1 - var(--ra-split-ratio)) * 100% - 3px)';
 
   const primaryStyle = isVertical
     ? { height: firstDim, minHeight: `${SPLIT_MIN_PANE_HEIGHT_PX}px`, width: '100%' }
@@ -225,6 +229,7 @@ function SplitChatContainer({
   return (
     <div
       ref={containerRef}
+      style={{ '--ra-split-ratio': String(splitRatio) }}
       className={`h-full w-full min-w-0 min-h-0 flex ${
         isVertical ? 'flex-col' : 'flex-row'
       } overflow-hidden relative bg-ra-bg`}
@@ -233,13 +238,11 @@ function SplitChatContainer({
       <div
         style={primaryStyle}
         onClickCapture={() => onFocusPane?.('primary')}
-        className={`flex flex-col min-w-0 min-h-0 relative transition-all duration-75 ${
-          activePane === 'primary' ? '' : 'opacity-95'
-        }`}
+        className="flex flex-col min-w-0 min-h-0 relative"
       >
         {primaryContent}
-        {/* 外框用覆蓋層畫在內容之上，inset ring 會被子元素背景蓋住 */}
-        {activePane === 'primary' && <div aria-hidden="true" className="absolute inset-0 z-20 pointer-events-none ring-2 ring-inset ring-violet-400/70" />}
+        {/* 焦點靠分頁上緣色條和變暗的非焦點分頁列分辨；這裡只畫 1px 細框。外框用覆蓋層畫在內容之上，inset ring 會被子元素背景蓋住 */}
+        {activePane === 'primary' && <div aria-hidden="true" className="absolute inset-0 z-20 pointer-events-none ring-1 ring-inset ring-violet-400/45" />}
       </div>
 
       {/* 可拖曳分隔線 */}
@@ -255,13 +258,11 @@ function SplitChatContainer({
       <div
         style={secondaryStyle}
         onClickCapture={() => onFocusPane?.('secondary')}
-        className={`flex flex-col min-w-0 min-h-0 relative transition-all duration-75 ${
-          activePane === 'secondary' ? '' : 'opacity-95'
-        }`}
+        className="flex flex-col min-w-0 min-h-0 relative"
       >
         {secondaryContent}
         {/* 外框用覆蓋層畫在內容之上，inset ring 會被子元素背景蓋住 */}
-        {activePane === 'secondary' && <div aria-hidden="true" className="absolute inset-0 z-20 pointer-events-none ring-2 ring-inset ring-violet-400/70" />}
+        {activePane === 'secondary' && <div aria-hidden="true" className="absolute inset-0 z-20 pointer-events-none ring-1 ring-inset ring-violet-400/45" />}
       </div>
     </div>
   );
