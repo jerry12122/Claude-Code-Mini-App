@@ -1,4 +1,4 @@
-"""展開側欄的釘選列使用既有📌，不啟服務、不打外網。
+"""展開側欄的釘選列使用釘選圖示（SVG），不啟服務、不打外網。
 
 執行：python scripts/sidebar-pin-marker.test.py
 產物預設在系統暫存；SIDEBAR_PIN_ARTIFACTS 可改路徑。
@@ -99,7 +99,8 @@ def main():
         marker = card_a.locator('[title="已釘選"]')
         page.screenshot(path=str(out / f"{phase}-pinned.png"))
         expect(marker).to_have_count(1)
-        assert marker.inner_text().strip() == "📌", marker.inner_text()
+        assert marker.inner_text().strip() == "", marker.inner_text()
+        expect(marker.locator("svg")).to_have_count(1)
         assert "釘選" not in marker.inner_text()
         expect(marker).to_have_attribute("title", "已釘選")
         description = marker.get_attribute("aria-description") or ""
@@ -163,7 +164,7 @@ def main():
         snap = page.evaluate("() => pinSnapshot()")
         assert snap["enters"] == ["A"], snap
         assert all(not item.startswith("PATCH") for item in snap["requests"]), snap["requests"]
-        expect(card_a.locator('[title="已釘選"]')).to_have_text("📌")
+        expect(card_a.locator('[title="已釘選"] svg')).to_have_count(1)
         expect(card_a).to_have_class(re.compile(r"\bactive\b"))
         page.locator('button[aria-label="更多操作：會話A"]').click()
         page.get_by_role("menuitem", name="取消釘選").click()
