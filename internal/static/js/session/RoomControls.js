@@ -56,7 +56,9 @@ function RoomQueuePanel({ roomId, queue, paused, delivery = 'each', canResume, c
     <div className="flex flex-wrap items-center justify-between gap-2 text-ra-t3">
       <span>{queueStatusLabel(queue, paused, delivery)}</span>
       <div className="flex items-center gap-1.5">
-        <button type="button" onClick={onRefresh} disabled={anyBusy || refreshing} aria-busy={refreshing ? 'true' : undefined} className="room-queue-btn px-2">{refreshing ? '重新同步中' : '重新同步'}</button>
+        <button type="button" onClick={onRefresh} disabled={anyBusy || refreshing} aria-busy={refreshing ? 'true' : undefined}
+          aria-label={refreshing ? '重新同步中' : '重新同步'} title={refreshing ? '重新同步中' : '重新同步'}
+          className="room-queue-btn inline-flex items-center justify-center px-2"><RaIcon name="refresh" className={`w-3.5 h-3.5${refreshing ? ' motion-safe:animate-spin' : ''}`} /></button>
         {roomBatch ? <button type="button" disabled={anyBusy || isEditing || !ready} onClick={() => onBatch(roomBatch)} className="room-queue-btn px-2">取消批次</button> : !anyBatch && roomUserItems.length >= 2 && batchReady === true ?
           <button type="button" disabled={anyBusy || isEditing || !ready} onClick={() => onBatch('')} className="room-queue-btn px-2">一起送</button> : blocked ?
           <button type="button" aria-disabled="true" aria-describedby={reasonId} className="room-queue-btn px-2"

@@ -155,11 +155,13 @@ function LogsSection() {
             className={`${logControlCls} w-full`}
           />
         </div>
-        <button type="button" onClick={() => setFrozen(frozen ? null : entries)} className={logBtnCls}>
-          {frozen ? `繼續${entries.length > frozen.length ? `（+${entries.length - frozen.length}）` : ''}` : '暫停'}
+        <button type="button" onClick={() => setFrozen(frozen ? null : entries)} className={`${logBtnCls} gap-1`}
+          aria-label={frozen ? (entries.length > frozen.length ? `繼續（另有 ${entries.length - frozen.length} 筆新日誌）` : '繼續') : '暫停'} title={frozen ? '繼續' : '暫停'}>
+          <RaIcon name={frozen ? 'play' : 'pause'} className="w-4 h-4" />
+          {frozen && entries.length > frozen.length ? <span className="tabular-nums" aria-hidden="true">+{entries.length - frozen.length}</span> : null}
         </button>
-        <button type="button" onClick={() => { setEntries([]); setFrozen(null); }} className={logBtnCls}>清除</button>
-        <button type="button" onClick={copyShown} className={logBtnCls}>複製</button>
+        <button type="button" onClick={() => { setEntries([]); setFrozen(null); }} className={logBtnCls} aria-label="清除" title="清除"><RaIcon name="trash" className="w-4 h-4" /></button>
+        <button type="button" onClick={copyShown} className={logBtnCls} aria-label="複製" title="複製"><RaIcon name="copy" className="w-4 h-4" /></button>
       </div>
 
       <div

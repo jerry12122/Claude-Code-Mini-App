@@ -103,7 +103,13 @@ function SetupWizard({ status }) {
             <ul className="space-y-2 text-sm text-gray-300">
               {tools.map((tool) => (
                 <li key={tool.agent_type || tool.command}>
-                  {(tool.label || tool.command) + '：' + (tool.found ? (tool.version || '已找到') : '未安裝')}
+                  <span className="inline-flex items-center gap-1.5">
+                    {tool.found
+                      ? <RaIcon name="check" className="w-4 h-4 text-emerald-400" label="已找到" />
+                      : <RaIcon name="close" className="w-4 h-4 text-gray-500" label="未安裝" />}
+                    {tool.label || tool.command}
+                    {tool.found && tool.version ? <span className="text-gray-500 ra-mono text-xs">{tool.version}</span> : null}
+                  </span>
                   {tool.install_url && <a className="ml-2 text-violet-400 underline" href={tool.install_url} target="_blank" rel="noreferrer">安裝說明</a>}
                   {tool.note && <span className="block text-gray-500 text-xs">{tool.note}</span>}
                 </li>
