@@ -13,18 +13,45 @@ function scrollSessionTabIntoView(tab, options = {}) {
   scroller.scrollTo({ left: scroller.scrollLeft + delta, behavior: options.behavior || 'auto' });
 }
 
-function revealSessionTab(sessionId) {
+function sessionTabElement(sessionId) {
+  return Array.from(document.querySelectorAll('[data-session-tab-id]'))
+    .find(element => element.dataset.sessionTabId === sessionId) || null;
+}
+
+/** 分頁是否整個落在分頁列可見範圍內（沒有分頁列容器時視為可見）。 */
+function sessionTabFullyVisible(tab) {
+  const scroller = tab?.closest?.('[data-tab-zone]');
+  if (!tab || !scroller) return !!tab;
+  const rect = tab.getBoundingClientRect();
+  const viewport = scroller.getBoundingClientRect();
+  return rect.left >= viewport.left - 1 && rect.right <= viewport.right + 1;
+}
+
+/**
+ * 捲到分頁並視情況提示位置。
+ * focus='composer'（從側欄點會話）：焦點給聊天輸入框，只有新開或原本在畫面外的分頁才發光；
+ * focus='tab'（分頁自己的操作，例如釘選）：維持把焦點放回分頁。
+ */
+function revealSessionTab(sessionId, { focus = 'tab', isNew = false } = {}) {
+  const wasVisible = focus === 'composer' && sessionTabFullyVisible(sessionTabElement(sessionId));
   requestAnimationFrame(() => {
-    const tab = Array.from(document.querySelectorAll('[data-session-tab-id]'))
-      .find(element => element.dataset.sessionTabId === sessionId);
+    const tab = sessionTabElement(sessionId);
     if (!tab) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    tab.querySelector('[role="tab"]')?.focus({ preventScroll: true });
+    if (focus === 'composer') {
+      // 只在有滑鼠時搶焦點，避免平板一點會話就跳出鍵盤。
+      if (window.matchMedia('(pointer: fine)').matches) {
+        document.querySelector('[data-chat-focused="true"] textarea[data-chat-input]:not(:disabled)')?.focus({ preventScroll: true });
+      }
+    } else {
+      tab.querySelector('[role="tab"]')?.focus({ preventScroll: true });
+    }
     scrollSessionTabIntoView(tab, { inline: 'center', behavior: reduced ? 'auto' : 'smooth' });
-    if (!reduced) tab.animate?.([
+    const glow = focus !== 'composer' || isNew || !wasVisible;
+    if (glow && !reduced) tab.animate?.([
       { boxShadow: 'inset 0 0 0 2px oklch(var(--ra-accent-text) / 0.85)' },
       { boxShadow: 'inset 0 0 0 2px transparent' },
-    ], { duration: 1200 });
+    ], { duration: 600 });
   });
 }
 

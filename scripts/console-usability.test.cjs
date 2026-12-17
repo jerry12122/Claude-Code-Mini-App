@@ -83,13 +83,18 @@ const sessionSource = fs.readFileSync(path.join(root, 'js/session/SessionView.js
 const sidebarActions = [];
 const sidebarContext = vm.createContext({
   onEnter: session => sidebarActions.push(['open', session.id]),
-  isWideScreen: true, revealSessionTab: id => sidebarActions.push(['reveal', id]),
+  isWideScreen: true, revealSessionTab: (id, opts) => sidebarActions.push(['reveal', id, opts]),
+  sessionTabElement: id => (id === 'already-open' ? {} : null),
 });
 vm.runInContext(fs.readFileSync(path.join(root, 'js/hooks/messageRows.js'), 'utf8'), sidebarContext);
 const enterStart = sessionSource.indexOf('  const handleEnter =');
 vm.runInContext(sessionSource.slice(enterStart, sessionSource.indexOf('  const listStatus =', enterStart)) + '\nthis.enter = handleEnter;', sidebarContext);
 sidebarContext.enter({ id: 'secondary-hidden' });
-assert.deepEqual(sidebarActions, [['open', 'secondary-hidden'], ['reveal', 'secondary-hidden']], 'reveal only after selecting the actual session/pane');
+// vm 內建立的物件原型不同，用 JSON 比對內容。
+assert.equal(JSON.stringify(sidebarActions), JSON.stringify([['open', 'secondary-hidden'], ['reveal', 'secondary-hidden', { focus: 'composer', isNew: true }]]), 'reveal only after selecting the actual session/pane');
+sidebarActions.length = 0;
+sidebarContext.enter({ id: 'already-open' });
+assert.equal(JSON.stringify(sidebarActions[1]), JSON.stringify(['reveal', 'already-open', { focus: 'composer', isNew: false }]), '已開的分頁不算新開，焦點給輸入框');
 sidebarContext.setSessions = () => { throw new Error('Navigation alone must not acknowledge unread results'); };
 assert.doesNotThrow(() => sidebarContext.enter({ id: 'unread', unread_count: 1 }), 'wait for the visible chat to acknowledge loaded results');
 sidebarContext.sessions = [{ id: 'current', unread_count: 1 }];
