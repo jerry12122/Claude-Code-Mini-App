@@ -491,7 +491,7 @@ function RoomComposer({ roomId, pm, members, sessions, onAccepted, onDelivery, o
               onKeyDown={(event) => {
                 const action = roomComposerEnterAction({
                   key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode,
-                }, { open: mentionOpen, count: mentionItems.length });
+                }, { open: mentionOpen, count: mentionItems.length }, !!window.matchMedia?.('(hover: none) and (pointer: coarse)').matches);
                 if (action === 'ime' || action === 'type') return;
                 event.preventDefault();
                 if (action === 'next') setMentionActive((index) => Math.min(index + 1, Math.max(mentionItems.length - 1, 0)));

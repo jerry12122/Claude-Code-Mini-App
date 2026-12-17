@@ -512,7 +512,8 @@ function roomMentionBody(text, pm, mentions) {
   return expandMentionPrompt(String(text || ''), self, mentions);
 }
 
-function roomComposerEnterAction(event, mention) {
+// touch 為 true（手機、平板）時 Enter 是換行，送出改按送出鍵，跟對話輸入框一致。
+function roomComposerEnterAction(event, mention, touch) {
   const keyEvent = event || {};
   if (keyEvent.isComposing || keyEvent.keyCode === 229) return 'ime';
   const menu = mention || {};
@@ -522,6 +523,6 @@ function roomComposerEnterAction(event, mention) {
     if (keyEvent.key === 'Escape') return 'close';
     if (keyEvent.key === 'Enter' && !keyEvent.shiftKey) return (menu.count || 0) > 0 ? 'select' : 'hold';
   }
-  if (keyEvent.key === 'Enter' && !keyEvent.shiftKey) return 'send';
+  if (keyEvent.key === 'Enter' && !keyEvent.shiftKey) return touch ? 'type' : 'send';
   return 'type';
 }
