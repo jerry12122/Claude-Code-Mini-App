@@ -197,7 +197,7 @@ type ShellOpts struct {
 	Enabled         bool
 	Timeout         string // 例如 "60s"
 	MaxOutputBytes  int
-	AllowedCommands []string // 非空時啟用指令白名單（見 internal/shell/allowlist.go）
+	AllowedCommands []string // 免確認清單，與工作目錄記住的指令聯集（見 shell.ClassifyShellLine）
 }
 
 func NewHandler(database *db.DB, botToken string, shellCfg ShellOpts, quotaSvc *quota.Service, notifyCfg tg.NotifyConfig, opts ...HandlerOption) func(*fiberws.Conn) {

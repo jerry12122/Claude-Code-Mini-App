@@ -164,7 +164,9 @@ stateDiagram-v2
 
 ---
 
-## 8. 與現有 `ValidateAllowlist` 的關係（實作階段）
+## 8. 與舊版 `ValidateAllowlist` 的關係（已移除）
+
+舊版在清單非空時直接拒絕不在清單內的指令；改為下列流程後已無呼叫端，函式已刪除。
 
 1. 計算 `effective_allowed = union(global, db_for_work_dir)`。
 2. 若指令（第一 token）∈ `effective_allowed` → 維持現有 `containsShellChainingOrSubstitution` 檢查後執行。

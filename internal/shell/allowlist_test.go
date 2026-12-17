@@ -2,38 +2,32 @@ package shell
 
 import "testing"
 
-func TestCommandAllowed_EmptyAllowlist(t *testing.T) {
-	if !CommandAllowed("rm -rf /", nil) {
-		t.Fatal("empty allowlist should allow")
-	}
-	if !CommandAllowed("rm -rf /", []string{}) {
-		t.Fatal("empty slice should allow")
-	}
-}
-
-func TestCommandAllowed_FirstToken(t *testing.T) {
+func TestTokenMatchesAllowlist_FirstToken(t *testing.T) {
 	list := []string{"git", "ls"}
-	if !CommandAllowed("git status", list) {
+	if !tokenMatchesAllowlist("git status", list) {
 		t.Fatal("git should match")
 	}
-	if !CommandAllowed("GIT status", list) {
+	if !tokenMatchesAllowlist("GIT status", list) {
 		t.Fatal("case insensitive")
 	}
-	if !CommandAllowed("ls -la", list) {
+	if !tokenMatchesAllowlist("ls -la", list) {
 		t.Fatal("ls should match")
 	}
-	if CommandAllowed("rm -f", list) {
+	if tokenMatchesAllowlist("rm -f", list) {
 		t.Fatal("rm should not match")
 	}
 }
 
-func TestCommandAllowed_ChainingBlocked(t *testing.T) {
+// 清單外的指令不會被拒絕，而是轉為待確認；串接字元則一律拒絕。
+func TestClassifyShellLine_OutsideListNeedsConfirm(t *testing.T) {
 	list := []string{"git"}
-	if CommandAllowed("git status && rm -rf /", list) {
-		t.Fatal("&& should be blocked")
+	if run, confirm, err := ClassifyShellLine("rm -f x", list); err != nil || run || !confirm {
+		t.Fatalf("清單外指令應待確認，得到 run=%v confirm=%v err=%v", run, confirm, err)
 	}
-	if CommandAllowed("git status | xargs rm", list) {
-		t.Fatal("pipe should be blocked")
+	for _, line := range []string{"git status && rm -rf /", "git status | xargs rm"} {
+		if _, _, err := ClassifyShellLine(line, list); err == nil {
+			t.Fatalf("%q 應被拒絕", line)
+		}
 	}
 }
 

@@ -37,7 +37,7 @@ func FirstCommandName(line string) string {
 }
 
 // ClassifyShellLine：先檢查串接字元；effective 為「允許集合」聯集（設定檔 ∪ DB）。
-// 空集合表示尚無任何允許的指令名稱 → 第一個 token 不可能屬於該集合，一律待確認（見 docs/shell-allowlist-schema.md）。
+// 空集合表示尚無任何允許的指令名稱 → 第一個 token 不可能屬於該集合，一律待確認（見 docs/spec/shell-allowlist-schema.md）。
 // 非空時：第一 token 在清單內則直接執行，否則待確認。
 func ClassifyShellLine(line string, effective []string) (runDirect bool, needConfirm bool, err error) {
 	line = strings.TrimSpace(line)
