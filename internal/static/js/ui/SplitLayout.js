@@ -197,7 +197,7 @@ function SplitChatContainer({
               onClick={onCloseSecondary}
               title="關閉分割"
               aria-label="關閉分割"
-              className="inline-flex items-center justify-center min-w-7 min-h-7 p-1 rounded-md text-gray-400 hover:text-red-400 hover:bg-gray-800"
+              className="inline-flex items-center justify-center min-w-8 min-h-8 p-1 rounded-md text-gray-400 hover:text-red-400 hover:bg-gray-800"
             >
               <RaIcon name="close" />
             </button>
