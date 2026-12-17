@@ -34,7 +34,7 @@ def test_room_draft_survives_switch_and_mention_reaches_pm(page, login):
     box = screen.locator('textarea[name="text"]')
     box.fill("房間A草稿")
     box.press_sequentially(" @" + same_name)
-    menu = screen.get_by_role("listbox", name="提及 session")
+    menu = screen.get_by_role("listbox", name="提及會話")
     expect(menu).to_be_visible()
     expect(menu.get_by_role("option")).to_have_count(2)
     page.evaluate("""() => {
@@ -44,9 +44,9 @@ def test_room_draft_survives_switch_and_mention_reaches_pm(page, login):
       Object.defineProperty(event, 'keyCode', { get: () => 229 });
       input.dispatchEvent(event);
     }""")
-    expect(screen.get_by_label("已標記要詢問的 session")).to_have_count(0)
+    expect(screen.get_by_label("已標記要詢問的會話")).to_have_count(0)
     menu.get_by_role("option").filter(has_text="alpha-" + mark).click()
-    chip = screen.get_by_label("已標記要詢問的 session")
+    chip = screen.get_by_label("已標記要詢問的會話")
     expect(chip).to_be_visible()
     assert created["alpha"]["id"] in (chip.locator("span[title]").first.get_attribute("title") or "")
     chip.get_by_role("button", name="移除 " + same_name).click()
@@ -84,7 +84,7 @@ def test_room_draft_survives_switch_and_mention_reaches_pm(page, login):
     page.locator(".room-list-card").filter(has_text="空草稿-" + mark).locator("button").first.click()
     other = page.get_by_role("region", name="工作室 空草稿-" + mark, exact=True)
     expect(other.locator('textarea[name="text"]')).to_have_value("")
-    expect(other.get_by_label("已標記要詢問的 session")).to_have_count(0)
+    expect(other.get_by_label("已標記要詢問的會話")).to_have_count(0)
     page.get_by_role("button", name="關閉工作室", exact=True).click()
     page.locator(".room-list-card").filter(has_text=room_name).locator("button").first.click()
     expect(box).to_have_value("房間A草稿 ")
@@ -93,7 +93,7 @@ def test_room_draft_survives_switch_and_mention_reaches_pm(page, login):
     page.reload()
     page.locator(".room-list-card").filter(has_text=room_name).locator("button").first.click()
     expect(box).to_have_value("房間A草稿 ")
-    expect(screen.get_by_label("已標記要詢問的 session")).to_be_visible()
+    expect(screen.get_by_label("已標記要詢問的會話")).to_be_visible()
     page.wait_for_function("""() => { const img = document.querySelector('.room-screen [aria-label="待送出的附件"] img'); return !!img && img.naturalWidth > 0; }""")
     captured = {}
 

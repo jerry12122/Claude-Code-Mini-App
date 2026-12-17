@@ -41,7 +41,7 @@ function SharesSection({ onJumpToSession = null }) {
   }, [load]);
 
   const revoke = async (s) => {
-    if (!window.confirm('結束這個分享？目前在線的訪客會立刻被踢出。')) return;
+    if (!(await askConfirm({ title: '結束這個分享？', description: '目前在線的訪客會立刻被踢出。', confirmLabel: '結束分享' }))) return;
     try {
       const res = await apiFetch(`/shares/${s.id}`, { method: 'DELETE' });
       if (!res.ok && res.status !== 204) {
@@ -56,7 +56,7 @@ function SharesSection({ onJumpToSession = null }) {
   };
 
   const revokeAll = async () => {
-    if (!window.confirm('結束全部有效的分享？所有在線訪客會立刻被踢出。')) return;
+    if (!(await askConfirm({ title: '結束全部有效的分享？', description: '所有在線訪客會立刻被踢出。', confirmLabel: '全部結束' }))) return;
     try {
       const res = await apiFetch('/shares', { method: 'DELETE' });
       if (!res.ok) {
@@ -73,7 +73,7 @@ function SharesSection({ onJumpToSession = null }) {
 
   const clearEnded = async (share = null) => {
     if (clearing) return;
-    if (!share && !window.confirm('清除全部已結束或已到期的分享紀錄？聊天室內容會保留。')) return;
+    if (!share && !(await askConfirm({ title: '清除全部已結束或已到期的分享紀錄？', description: '會話內容會保留。', confirmLabel: '清除紀錄' }))) return;
     setClearing(true);
     try {
       const res = await apiFetch(share ? `/shares/ended/${share.id}` : '/shares/ended', { method: 'DELETE' });
@@ -102,7 +102,7 @@ function SharesSection({ onJumpToSession = null }) {
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-col gap-2">
         <h3 className="text-[15px] font-medium leading-6 text-ra-t1">分享</h3>
-        <p className="text-[13px] leading-5 text-ra-t3">管理連結與 PIN。結束分享會立刻請訪客離開；清除紀錄不會刪聊天室。</p>
+        <p className="text-[13px] leading-5 text-ra-t3">管理連結與 PIN。結束分享會立刻請訪客離開；清除紀錄不會刪會話。</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <div className="inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-ra-line bg-ra-sunken p-1" role="group" aria-label="分享狀態">
@@ -129,7 +129,7 @@ function SharesSection({ onJumpToSession = null }) {
         <p className="text-[13px] leading-5 text-ra-t3">載入中…</p>
       ) : visible.length === 0 ? (
         <p className="py-6 text-[13px] leading-5 text-ra-t3">
-          {filter === 'active' ? '沒有進行中的分享。在聊天室頂欄按「分享」建立。' : '沒有符合的分享。'}
+          {filter === 'active' ? '沒有進行中的分享。在會話頂欄按「分享」建立。' : '沒有符合的分享。'}
         </p>
       ) : (
         <div className="flex min-w-0 flex-col gap-3">

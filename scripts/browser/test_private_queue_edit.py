@@ -79,8 +79,8 @@ def test_private_queue_edit_dom(page, login):
     OUT.mkdir(parents=True, exist_ok=True)
     login()
     name = "private-queue-edit-" + uuid.uuid4().hex[:8]
-    page.get_by_role("button", name="建立新 Session", exact=True).click()
-    page.get_by_placeholder("Session 名稱（選填，留空自動產生）").fill(name)
+    page.get_by_role("button", name="建立新會話", exact=True).click()
+    page.get_by_placeholder("會話名稱（選填，留空自動產生）").fill(name)
     page.get_by_role("button", name="建立", exact=True).click()
     draft = page.locator("textarea[data-chat-input]")
     expect(draft).to_be_enabled()
@@ -191,8 +191,8 @@ def test_private_queue_edit_sync_lock_and_conflict(page, login):
     OUT.mkdir(parents=True, exist_ok=True)
     login()
     name = "private-queue-lock-" + uuid.uuid4().hex[:8]
-    page.get_by_role("button", name="建立新 Session", exact=True).click()
-    page.get_by_placeholder("Session 名稱（選填，留空自動產生）").fill(name)
+    page.get_by_role("button", name="建立新會話", exact=True).click()
+    page.get_by_placeholder("會話名稱（選填，留空自動產生）").fill(name)
     page.get_by_role("button", name="建立", exact=True).click()
     draft = page.locator("textarea[data-chat-input]")
     expect(draft).to_be_enabled()
@@ -315,8 +315,8 @@ def test_private_queue_edit_dequeued_retention(page, login):
     OUT.mkdir(parents=True, exist_ok=True)
     login()
     name = "private-queue-dequeue-" + uuid.uuid4().hex[:8]
-    page.get_by_role("button", name="建立新 Session", exact=True).click()
-    page.get_by_placeholder("Session 名稱（選填，留空自動產生）").fill(name)
+    page.get_by_role("button", name="建立新會話", exact=True).click()
+    page.get_by_placeholder("會話名稱（選填，留空自動產生）").fill(name)
     page.get_by_role("button", name="建立", exact=True).click()
     draft = page.locator("textarea[data-chat-input]")
     expect(draft).to_be_enabled()

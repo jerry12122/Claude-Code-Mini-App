@@ -258,8 +258,8 @@ function SessionDirectoryGroups({
             <button
               type="button"
               onClick={() => { if (!recentSessionDrag()) onCreateInDir(dirKey); }}
-              aria-label="在此目錄建立新 Session"
-              title="在此目錄建立新 Session"
+              aria-label="在此目錄建立新會話"
+              title="在此目錄建立新會話"
               className="session-org-hit inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-1.5 text-[13px] leading-none font-semibold text-violet-400 hover:bg-violet-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50 sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:[@media(hover:hover)_and_(pointer:fine)]:group-hover/dir:opacity-100 focus-visible:opacity-100 transition-opacity"
             >＋</button>
           )}

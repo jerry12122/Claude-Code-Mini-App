@@ -9,7 +9,7 @@ function RoomMemberChip({ member, onOpen, compact = false, filter }) {
   const dotClass = chip.attention || chip.queuePaused ? 'ra-status-dot bg-amber-400' : (sessionStatusDotClass({ status: chip.status }) || 'ra-status-dot bg-ra-t5');
   const label = filter
     ? `${chip.name}，${chip.agentLabel}，${chip.roleLabel}，${chip.statePrimary}。${chip.role === 'pm' ? '只看你與 PM 的對話' : '看與他有關的對話'}`
-    : `${chip.name}，${chip.agentLabel}，${chip.roleLabel}，${chip.statePrimary}。進入此 session`;
+    : `${chip.name}，${chip.agentLabel}，${chip.roleLabel}，${chip.statePrimary}。進入此會話`;
   return (
     <button
       type="button"

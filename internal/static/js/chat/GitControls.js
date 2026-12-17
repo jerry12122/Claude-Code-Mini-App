@@ -9,7 +9,7 @@ function GitControls({ session, state, git }) {
   const [open, setOpen] = useState(false);
   const [branchOpen, setBranchOpen] = useState(false);
   const busy = session.status !== 'idle' || state !== 'IDLE';
-  const reason = busy ? 'session 閒置後才能執行' : action ? 'Git 操作進行中' : '';
+  const reason = busy ? '會話閒置後才能執行' : action ? 'Git 操作進行中' : '';
   const disabled = busy || !!action;
   const current = status?.branch || session.git_branch;
   const local = branches.includes(current) ? branches : [current, ...branches].filter(Boolean);

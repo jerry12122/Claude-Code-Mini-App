@@ -185,26 +185,39 @@ function MessageAttachmentCard({ attachment: a, onPreview }) {
     <div ref={cardRef} className="rounded-lg border border-white/20 bg-black/10 p-2 min-w-0 max-w-full" onPointerDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()} onClick={e => e.stopPropagation()} onContextMenu={e => e.stopPropagation()}>
       {isImage && localPreview && (
         a.preview_url
-          ? <img src={a.preview_url} alt={a.name} onError={() => setError('圖片無法預覽')} className="mb-2 max-h-48 max-w-full rounded-md object-contain" />
-          : <div className="mb-2 flex h-24 items-center justify-center rounded-md bg-white/5 text-xs text-white/70">圖片無法預覽</div>
+          ? <img src={a.preview_url} alt={a.name} onError={() => setError('圖片無法預覽')} className="max-h-48 max-w-full rounded-md object-contain" />
+          : <div className="flex h-24 items-center justify-center rounded-md bg-white/5 text-xs text-white/70">圖片無法預覽</div>
       )}
       {isImage && !localPreview && (
-        <button type="button" onClick={() => preview && onPreview(preview)} disabled={!preview} aria-label={`放大 ${a.name}`} className="mb-2 block w-full text-left disabled:cursor-default">
-          {preview ? <img src={preview} alt={a.name} onError={() => setError('圖片無法預覽，仍可嘗試下載')} className="max-h-48 max-w-full rounded-md object-contain" /> : <div className="flex h-24 items-center justify-center rounded-md bg-white/5 text-xs text-white/70">{error || '載入圖片…'}</div>}
-        </button>
-      )}
-      <div className="flex items-center gap-2 min-w-0">
-        {!isImage && <AttachmentFileIcon name={a.name} />}
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-xs font-medium" title={a.name}>{a.name}</div>
-          <div className="mt-0.5 text-[11px] text-white/70">{a.legacy ? '舊附件 · 原始檔名未保存' : attachmentSize(a.size)}</div>
+        // 圖片附件：檔名與大小不另列，下載與詳細資訊改成縮圖右上角的小圖示。
+        <div className="relative inline-block max-w-full align-top">
+          <button type="button" onClick={() => preview && onPreview(preview)} disabled={!preview} aria-label={`放大 ${a.name}`} title={a.name} className="block max-w-full text-left disabled:cursor-default">
+            {preview ? <img src={preview} alt={a.name} onError={() => setError('圖片無法預覽，仍可嘗試下載')} className="max-h-48 max-w-full rounded-md object-contain" /> : <div className="flex h-24 w-40 max-w-full items-center justify-center rounded-md bg-white/5 text-xs text-white/70">{error || '載入圖片…'}</div>}
+          </button>
+          <div className="absolute right-1 top-1 flex gap-1">
+            {!a.legacy && <button type="button" onClick={download} disabled={busy} aria-label={busy ? '讀取中' : `下載 ${a.name}`} title="下載"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-black/55 text-white/90 hover:bg-black/75 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><RaIcon name="download" /></button>}
+            {!isGuestMode && <button type="button" onClick={showDetails} disabled={busy} aria-label={details ? '收起詳細資訊' : '附件詳細資訊'} aria-expanded={!!details} title={details ? '收起詳細資訊' : '附件詳細資訊'}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-black/55 text-white/90 hover:bg-black/75 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><RaIcon name="info" /></button>}
+          </div>
         </div>
-      </div>
-      <div className="mt-2 flex flex-wrap gap-3 text-[11px]">
-        {!localPreview && !a.legacy && <button type="button" onClick={download} disabled={busy} className="hover:underline disabled:opacity-40">{busy ? '讀取中…' : '下載'}</button>}
-        {!localPreview && !isGuestMode && <button type="button" onClick={showDetails} disabled={busy} className="text-white/70 hover:underline disabled:opacity-40">{details ? '收起詳細資訊' : '附件詳細資訊'}</button>}
-        {error && isImage && <button type="button" onClick={() => { setError(''); setRetry(n => n + 1); }} className="hover:underline">重試預覽</button>}
-      </div>
+      )}
+      {!isImage && (
+        <>
+          <div className="flex items-center gap-2 min-w-0">
+            <AttachmentFileIcon name={a.name} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-medium" title={a.name}>{a.name}</div>
+              <div className="mt-0.5 text-[11px] text-white/70">{a.legacy ? '舊附件 · 原始檔名未保存' : attachmentSize(a.size)}</div>
+            </div>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-3 text-[11px]">
+            {!localPreview && !a.legacy && <button type="button" onClick={download} disabled={busy} className="hover:underline disabled:opacity-40">{busy ? '讀取中…' : '下載'}</button>}
+            {!localPreview && !isGuestMode && <button type="button" onClick={showDetails} disabled={busy} className="text-white/70 hover:underline disabled:opacity-40">{details ? '收起詳細資訊' : '附件詳細資訊'}</button>}
+          </div>
+        </>
+      )}
+      {error && isImage && !localPreview && <button type="button" onClick={() => { setError(''); setRetry(n => n + 1); }} className="mt-1 text-[11px] hover:underline">重試預覽</button>}
       {error && <div role="status" className="mt-1 text-[11px] text-red-200">{error}</div>}
       {details && <div className="mt-2 break-all text-[11px] text-white/70 select-text">{details}</div>}
     </div>

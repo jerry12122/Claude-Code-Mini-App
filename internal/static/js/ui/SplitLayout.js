@@ -116,8 +116,8 @@ function SplitChatContainer({
   isNarrow = false,
   mobileActivePane: mobileActivePaneProp,
   onMobileActivePaneChange,
-  primarySessionName = '主聊天室',
-  secondarySessionName = '副聊天室',
+  primarySessionName = '主會話',
+  secondarySessionName = '副會話',
   onCloseSecondary,
 }) {
   const containerRef = useRef(null);

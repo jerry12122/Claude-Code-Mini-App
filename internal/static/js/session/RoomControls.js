@@ -319,7 +319,7 @@ function RoomComposer({ roomId, pm, members, sessions, onAccepted, onDelivery, o
     if ((!text && !files.length && !mentions.length) || operation.current) return;
     const cursor = inputRef.current ? inputRef.current.selectionStart : draft.length;
     if (mentionQueryAtCursor(draft, cursor)) {
-      setFeedback({ error: true, text: '請先選擇要標記的 session，或刪掉 @' });
+      setFeedback({ error: true, text: '請先選擇要標記的會話，或刪掉 @' });
       return;
     }
     const controller = new AbortController();
@@ -456,7 +456,7 @@ function RoomComposer({ roomId, pm, members, sessions, onAccepted, onDelivery, o
           {mentionOpen ? <MentionMenu items={mentionItems} activeIndex={mentionActive} onSelect={selectMention} /> : null}
         <div className="ra-cmd-bar">
           <div className="ra-composer-input relative flex w-full min-w-0 flex-col">
-            <textarea id={labelId} ref={inputRef} name="text" rows={1} value={draft} readOnly={sending} placeholder="輸入訊息，@ 可標記 session"
+            <textarea id={labelId} ref={inputRef} name="text" rows={1} value={draft} readOnly={sending} placeholder="輸入訊息，@ 可標記會話"
               onPaste={pasteFiles}
               onInput={(e) => {
                 const el = e.target;
