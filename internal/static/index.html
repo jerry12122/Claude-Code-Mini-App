@@ -931,6 +931,9 @@
     html[data-theme="light"] .ra-agent-glyph {
       filter: brightness(0.55) saturate(1.6);
     }
+    /* 手機分割：最上方的分頁切換列已讓出上方安全區域，下面的聊天標題不再重複讓。 */
+    .ra-split-narrow .ra-chat-header { padding-top: 0 !important; }
+    .ra-split-narrow [data-chat-pane]:has(> .ra-tg-floating-header) { --ra-tg-chrome-top: 0px; }
     /* TG 行動端只在安全內容區浮動；不占用原生 Close/More，也不要求 fullscreen。 */
     @media (max-width: 639px), (max-width: 1023px) and (max-height: 500px) and (pointer: coarse) {
       [data-chat-pane]:has(> .ra-tg-floating-header) {
