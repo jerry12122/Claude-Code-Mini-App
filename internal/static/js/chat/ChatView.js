@@ -466,7 +466,10 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     }
     lastKeyRef.current = lastKey;
     if (chatNearBottomRef.current && (!isTGChat || appended)) {
-      bottomRef.current?.scrollIntoView({ behavior: messages.length > 200 && !showAllMessages ? 'auto' : 'smooth' });
+      // 串流中的訊息每段都會觸發這裡；只有新增一則訊息才平滑捲動，持續長大的那則直接跟到底，
+      // 不然每個 chunk 都重新起一段 smooth 動畫，畫面會一直抖。
+      const smooth = appended && !(messages.length > 200 && !showAllMessages);
+      bottomRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
     }
     let id2;
     const id1 = requestAnimationFrame(() => {
@@ -1102,6 +1105,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
         onToggleSplitOrientation={onToggleSplitOrientation}
         isSecondaryPane={isSecondaryPane}
         onClosePane={onClosePane}
+        permMode={showPermModeSelect && !isGuest ? mode : null}
       />
 
       <ShareStatusBar guest={guest} online={online} remainingMs={shareRemainingMs} ended={shareOver} endReason={shareEnded} />
@@ -1190,7 +1194,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             className={`flex w-full min-w-0 ${m.role === 'user' ? 'justify-end' : 'justify-start'} ${m.role === 'claude' || m.role === 'shell' ? 'group' : ''}`}
           >
             <div
-              className={`flex flex-col min-w-0 ${lpText ? 'msg-lp' : ''} ${m.role === 'user' ? 'items-end max-w-[60%]' : m.role === 'shell' ? 'items-start max-w-[85%]' : 'items-start max-w-[78%]'}`}
+              className={`ra-msg-col ra-msg-${m.role === 'user' ? 'user' : m.role === 'shell' ? 'shell' : 'claude'} flex flex-col min-w-0 ${lpText ? 'msg-lp' : ''} ${m.role === 'user' ? 'items-end max-w-[60%]' : m.role === 'shell' ? 'items-start max-w-[85%]' : 'items-start max-w-[78%]'}`}
               tabIndex={lpText ? 0 : undefined}
               {...(lpText ? bindLongPress({
                 text: lpText,

@@ -130,6 +130,7 @@ function ChatSessionHeader({
   onToggleSplitOrientation = null,
   isSecondaryPane = false,
   onClosePane = null,
+  permMode = null,
 }) {
   const isGuest = !!guest;
   const floatingTG = !isGuest && isTMA && ['ios', 'android'].includes(tgApp.platform);
@@ -150,6 +151,12 @@ function ChatSessionHeader({
     modelOk ? modelLabel : null,
   ].filter(Boolean);
   const subLine = subParts.join(' · ');
+  // 手機標題列只在權限不是預設時才顯示，讓人一眼看出「現在會自動放行」
+  const permOpt = permMode && permMode !== 'default'
+    ? permModeOptionsFor(agentType).find((o) => o.value === permMode)
+    : null;
+  const permDanger = permMode === 'bypassPermissions' || permMode === 'yolo';
+  const permLabel = permOpt ? permOpt.label.replace(/\s*⚠️\s*$/, '') : '';
 
   // tailwind-keep: gap-x-4 gap-y-2 min-w-[7rem] gap-y-1 px-7 lg:block
   return (
@@ -167,7 +174,14 @@ function ChatSessionHeader({
         )}
         <details key={session.id} className="ra-mobile-session-details min-w-0 flex-1">
           <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400" title="會話資訊與操作" aria-label={floatingTG ? `會話資訊與操作：${session.name || '未命名'}` : undefined}>
+            <AgentIconChip agentType={displayAgent} className="ra-mobile-header-agent" />
             <span className="ra-mobile-header-name min-w-0 flex-1 truncate text-sm font-semibold text-ra-t1" title={session.name || '未命名'}>{session.name || '未命名'}</span>
+            {permLabel && (
+              <span className={`ra-mobile-header-perm shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md ${permDanger ? 'bg-amber-500/20 text-ra-warn' : 'bg-violet-500/15 text-violet-200'}`}
+                title={`權限模式：${permLabel}`} aria-label={`權限模式：${permLabel}`}>
+                {permDanger ? '⚠ ' : ''}{permLabel}
+              </span>
+            )}
             <SessionStateChip state={state} className="ra-mobile-header-state shrink-0" />
             {isGuest && <GuestRoleChip guest={guest} />}
             <svg className="ra-mobile-header-chevron shrink-0 text-ra-t4" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -175,8 +189,7 @@ function ChatSessionHeader({
             </svg>
           </summary>
           <div className="pb-2 pt-1 text-xs text-ra-t3">
-            <div className="break-words font-medium text-ra-t2">{session.name || '未命名'}</div>
-            {!isGuest && session.work_dir && <div className="mt-1 break-all ra-mono text-ra-t4">{session.work_dir}</div>}
+            {!isGuest && session.work_dir && <div className="break-all ra-mono text-ra-t4">{session.work_dir}</div>}
             {modelOk && <div className="mt-1 break-words">{modelLabel}</div>}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className={`inline-flex items-center gap-1 text-[11.5px] font-semibold px-2 py-1 rounded-md ${getAgentBadgeClass(displayAgent, session)}`}>
