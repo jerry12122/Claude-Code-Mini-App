@@ -1,10 +1,10 @@
 // ── 桌面更新區塊（設定頁「更新」分類；系統匣「檢查更新」開啟的也是同一區）────
-// 只在桌面 bridge 存在時由 SettingsModal 渲染。其他文字以 React 文字節點呈現；release notes 是唯一用
+// 桌面 bridge 存在，或瀏覽器／Telegram 連到的主機是桌面版（remote）時由 SettingsModal 渲染。其他文字以 React 文字節點呈現；release notes 是唯一用
 // innerHTML 的地方，且只吃 desktopUpdateRenderNotes 的輸出：使用者文字先逐字跳脫、標籤只由程式產生
 // （白名單與屬性見 desktopUpdate.js，另有不變量測試），所以 notes 內的 HTML／script 只會顯示成文字。
 // 純邏輯（狀態文字、動作模型、notes 渲染）在 desktopUpdate.js。
 
-function DesktopUpdateSection({ status, laterVersion = '', request, later, showOffer }) {
+function DesktopUpdateSection({ status, laterVersion = '', request, later, showOffer, remote = false, hostUpdated = false }) {
   const st = status || { state: 'idle' };
   const view = desktopUpdateView(st, laterVersion);
   const percent = desktopUpdateProgressPercent(st.downloadedBytes, st.totalBytes);
@@ -39,11 +39,24 @@ function DesktopUpdateSection({ status, laterVersion = '', request, later, showO
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h3 className="text-[15px] font-medium leading-6 text-ra-t1">桌面程式更新</h3>
+        <h3 className="text-[15px] font-medium leading-6 text-ra-t1">{remote ? '主機桌面程式更新' : '桌面程式更新'}</h3>
         <p className="mt-1 text-[13px] leading-5 text-ra-t3 ra-mono">
           目前版本 v{st.currentVersion || '—'} · SHA {desktopUpdateShortSha(st.currentSha)}
         </p>
       </div>
+
+      {hostUpdated ? (
+        <div role="status" className="rounded-lg border border-ra-line bg-ra-sunken px-4 py-3 text-sm leading-6 text-ra-t1">
+          <p>主機已更新到 v{st.currentVersion || '—'}。草稿會保留，重新整理就會載入新版。</p>
+          <button type="button" onClick={() => window.location.reload()} className={updatePrimaryCls + ' mt-2'}>
+            重新整理
+          </button>
+        </div>
+      ) : null}
+
+      {remote && st.state === 'restarting' ? (
+        <p className="text-[13px] leading-5 text-ra-t3">主機正在重新啟動，這個頁面會暫時斷線，回來後會自動顯示新版本。</p>
+      ) : null}
 
       <p className="text-sm leading-6 text-ra-t2">
         狀態：{view.stateLabel}
@@ -93,7 +106,7 @@ function DesktopUpdateSection({ status, laterVersion = '', request, later, showO
 
       {showConfirm ? (
         <div className="rounded-lg border border-ra-line bg-ra-sunken px-4 py-4 text-sm leading-6 text-ra-t1">
-          <p>確定要關閉桌面程式並套用更新嗎？</p>
+          <p>{remote ? '確定要讓主機的桌面程式關閉並套用更新嗎？這個頁面會暫時斷線。' : '確定要關閉桌面程式並套用更新嗎？'}</p>
           <p className="mt-1 text-[13px] leading-5 text-ra-t3">
             只有在沒有進行中的工作時才會套用；若仍有工作，更新會被拒絕並保留，之後可再試。
           </p>
@@ -111,7 +124,7 @@ function DesktopUpdateSection({ status, laterVersion = '', request, later, showO
   );
 }
 
-// Browser/Telegram deliberately have no install, download or restart controls.
+// 主機不是桌面版（或訪客）時只顯示版本資訊；有安裝、下載與重新啟動的是上面的 DesktopUpdateSection。
 function WebUpdateSection({ status }) {
   const st = status || {};
   const newer = st.availableVersion;

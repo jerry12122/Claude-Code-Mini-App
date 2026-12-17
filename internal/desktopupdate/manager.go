@@ -311,6 +311,9 @@ func (m *Manager) Status() Status {
 	return m.st
 }
 
+// Snapshot 與 Status 相同，回傳型別為 any，讓 HTTP 端（server.DesktopUpdater）不必 import 本套件。
+func (m *Manager) Snapshot() any { return m.Status() }
+
 // Check 向固定來源查詢候選版本；不下載。ready/下載中/已有操作時回傳 ErrBusy 且不發出網路請求。
 func (m *Manager) Check(ctx context.Context) error {
 	if !m.opMu.TryLock() {

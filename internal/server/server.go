@@ -188,6 +188,7 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	sh := registerSessionRoutes(app, authMiddleware, database, assets)
 	sh.SyncModelOptions = func() []string { return syncModelOptions(database) }
 	registerSettingsRoutes(app, authMiddleware, database, cfg, authH)
+	registerDesktopUpdateRoutes(app, authMiddleware)
 	registerWorkspaceRoutes(app, authMiddleware, database)
 
 	quotaSvc := quota.NewService()
