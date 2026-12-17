@@ -167,7 +167,7 @@ function App() {
   const closeComposer = useCallback(() => setCreating(false), []);
   const openRoom = useCallback((id) => { setCreating(false); setMobileSessionList(false); setOpenRoomId(id); }, []);
   const closeRoom = useCallback(() => { setOpenRoomId(null); setMobileSessionList(true); }, []);
-
+  useMobileBackNav(creating ? 'composer' : openRoomId ? 'room' : (session && !mobileSessionList) ? 'chat' : 'list', { composer: closeComposer, room: closeRoom, chat: () => selectSession(null) }, authed && !isWideScreen); // 手機返回鍵回上一層；畫面判斷同 renderAuthedLayout 窄螢幕分支
   const handleCreated = useCallback((s) => {
     setCreating(false);
     setOpenRoomId(null);

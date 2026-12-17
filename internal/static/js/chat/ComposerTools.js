@@ -262,7 +262,7 @@ function ComposerTools({ open, setOpen, enabled, children }) {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
       </button>
       {ReactDOM.createPortal(
-        <dialog ref={dialogRef} id={titleId + '-dialog'} className="ra-composer-sheet" aria-labelledby={titleId}
+        <dialog ref={dialogRef} id={titleId + '-dialog'} data-own-back className="ra-composer-sheet" aria-labelledby={titleId}
           onCancel={event => { event.preventDefault(); back(); }}
           onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); back(); } }}
           onClick={event => {
