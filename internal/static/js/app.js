@@ -359,14 +359,8 @@ function App() {
   // 非 TMA 環境：mount 時試探 cookie 是否仍有效
   const [checking, setChecking] = useState(true);
 
-  const [sidebarWidthPx, setSidebarWidthPx] = useState(() =>
-    typeof window !== 'undefined' ? clampSidebarWidthPx(readStoredSidebarWidthPx()) : SIDEBAR_WIDTH_DEFAULT
-  );
-  const lastSidebarWidthRef = useRef(sidebarWidthPx);
-
-  useEffect(() => {
-    lastSidebarWidthRef.current = sidebarWidthPx;
-  }, [sidebarWidthPx]);
+  const sidebarAsideRef = useRef(null);
+  const { sidebarWidthPx, handleSidebarResizeStart } = useSidebarResize(sidebarAsideRef);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readStoredSidebarCollapsed);
 
@@ -376,57 +370,6 @@ function App() {
       try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0'); } catch (_) {}
       return next;
     });
-  }, []);
-
-  useEffect(() => {
-    const onResize = () => {
-      setSidebarWidthPx((w) => clampSidebarWidthPx(w));
-    };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  const handleSidebarResizeStart = useCallback((e) => {
-    if (e.button !== undefined && e.button !== 0) return;
-    e.preventDefault();
-    const getX = (ev) => {
-      if (ev.touches && ev.touches.length) return ev.touches[0].clientX;
-      return ev.clientX;
-    };
-    const startX = getX(e);
-    const startW = lastSidebarWidthRef.current;
-
-    const onMove = (ev) => {
-      ev.preventDefault();
-      const x = getX(ev);
-      const next = clampSidebarWidthPx(startW + (x - startX));
-      setSidebarWidthPx(next);
-      lastSidebarWidthRef.current = next;
-    };
-
-    const onUp = () => {
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-      document.removeEventListener('touchmove', onMove);
-      document.removeEventListener('touchend', onUp);
-      document.removeEventListener('touchcancel', onUp);
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-      try {
-        localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(lastSidebarWidthRef.current));
-      } catch (_) {}
-    };
-
-    if (e.type === 'touchstart') {
-      document.addEventListener('touchmove', onMove, { passive: false });
-      document.addEventListener('touchend', onUp);
-      document.addEventListener('touchcancel', onUp);
-    } else {
-      document.addEventListener('mousemove', onMove);
-      document.addEventListener('mouseup', onUp);
-      document.body.style.cursor = 'col-resize';
-      document.body.style.userSelect = 'none';
-    }
   }, []);
 
   /** 側欄輪詢 /sessions 時同步目前聊天室 Session 的 git_branch、work_dir，並執行 prune */
@@ -616,6 +559,7 @@ function App() {
     return (
       <div className="ra-desktop-shell h-app flex bg-ra-bg min-w-0 relative overflow-hidden">
         <aside
+          ref={sidebarAsideRef}
           style={{ width: sidebarCollapsed ? SIDEBAR_RAIL_WIDTH : sidebarWidthPx, flexShrink: 0 }}
           className="min-w-0 bg-ra-sunken border-r border-ra-line-soft flex flex-col"
         >
