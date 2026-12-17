@@ -329,6 +329,10 @@ func (c *acpClient) readLoop() {
 	}
 }
 
+// acpWriteSettleGrace 是 ctx 取消時，等進行中的 stdin 寫入完成的上限；
+// 管線卡住時才會等滿，之後照舊當成寫到一半而關閉傳輸。
+const acpWriteSettleGrace = time.Second
+
 func (c *acpClient) write(ctx context.Context, msg any) error {
 	payload, err := json.Marshal(msg)
 	if err != nil {
@@ -347,14 +351,29 @@ func (c *acpClient) write(ctx context.Context, msg any) error {
 		_, err := c.stdin.Write(append(payload, '\n'))
 		written <- err
 	}()
-	select {
-	case err := <-written:
+	writeResult := func(err error) error {
 		if err != nil {
 			c.fail(errors.New("antigravity ACP stdin write failed"))
 			return c.failure()
 		}
 		return nil
+	}
+	select {
+	case err := <-written:
+		return writeResult(err)
 	case <-ctx.Done():
+		// 寫入通常已完成或即將完成，只是 ctx 剛好同時取消（例如這行送出後對方立刻回事件、
+		// 回呼裡就取消了）。這時若直接當成寫到一半而 fail，會關掉 done，
+		// 讓隨後的 session/cancel 通知送不出去。先給寫入一小段時間收尾。
+		grace := time.NewTimer(acpWriteSettleGrace)
+		defer grace.Stop()
+		select {
+		case err := <-written:
+			return writeResult(err)
+		case <-c.done:
+			return c.failure()
+		case <-grace.C:
+		}
 		// A partial line cannot be reused safely by a later request.
 		c.fail(ctx.Err())
 		return ctx.Err()
