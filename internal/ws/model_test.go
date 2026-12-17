@@ -89,7 +89,9 @@ func TestAntigravityModelUpdatesAndReconnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	readModel(conn, "model_update", "selected-model")
-	waitFor(t, "model run complete", func() bool { return lastReply(database, sess.ID) == "ok:go" && !taskIsActive(sess.ID) })
+	waitFor(t, "model run complete", func() bool {
+		return lastReply(database, sess.ID) == "ok:"+replyOptionsRule+"\n\ngo" && !taskIsActive(sess.ID)
+	})
 	conn.Close()
 	reconnected, _, err := websocket.DefaultDialer.Dial(wsURL(sess.ID), nil)
 	if err != nil {

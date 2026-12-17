@@ -191,8 +191,10 @@ func TestCodexPlanWSFakeCLI(t *testing.T) {
 	if !slices.Equal(methods, []string{"initialize", "initialized", "thread/start", "turn/start", "turn/interrupt", "initialize", "initialized", "thread/resume", "turn/start", "", "initialize", "initialized", "thread/resume", "thread/settings/update"}) {
 		t.Fatalf("unexpected protocol sequence: %v", methods)
 	}
+	// 回到 exec 後，回覆選項規則走 developer_instructions（與 codex runner 的引號方式相同）。
+	rule, _ := json.Marshal(replyOptionsRule)
 	if len(starts) != 4 || !slices.Equal(starts[0], []string{"app-server"}) || !slices.Equal(starts[1], []string{"app-server"}) || !slices.Equal(starts[2], []string{"app-server"}) ||
-		!slices.Equal(starts[3], []string{"exec", "resume", "thr_plan_new_1", "--json", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", "-m", "fixture-model", "-c", "model_reasoning_effort=high", "synthetic exec continuation"}) {
+		!slices.Equal(starts[3], []string{"exec", "resume", "thr_plan_new_1", "--json", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", "-m", "fixture-model", "-c", "model_reasoning_effort=high", "-c", "developer_instructions=" + string(rule), "synthetic exec continuation"}) {
 		t.Fatalf("unexpected child argv: %v", starts)
 	}
 	t.Logf("SameFile confirmed, isolated cwd/HOME/USERPROFILE/CODEX_HOME, steps=%v, children exited=%d, owned_processes_left=0", methods, len(starts))
