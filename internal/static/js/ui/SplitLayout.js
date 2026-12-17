@@ -162,7 +162,7 @@ function SplitChatContainer({
     return (
       <div className="ra-split-narrow h-full w-full min-w-0 min-h-0 flex flex-col bg-ra-bg">
         {/* 窄螢幕分頁切換列：在最上方，所以由它讓出瀏海與 Telegram 標題列的高度，下面聊天標題就不再重複讓。 */}
-        <div className="shrink-0 flex items-center justify-between border-b border-ra-line-soft bg-ra-sunken px-3 py-1.5 gap-2"
+        <div className="ra-split-switcher shrink-0 flex items-center justify-between border-b border-ra-line-soft bg-ra-sunken px-3 py-1.5 gap-2"
           style={{ paddingTop: 'calc(6px + env(safe-area-inset-top, 0px) + var(--tg-content-safe-top, 0px))' }}>
           <div className="flex items-center gap-1 min-w-0 flex-1">
             <button
