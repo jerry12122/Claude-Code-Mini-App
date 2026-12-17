@@ -40,129 +40,6 @@ func FormatDisplay(model string) string {
 	return m
 }
 
-// ExtractFromClaudeLines 從 claude stream-json NDJSON 行擷取 model。
-// 優先序：system/init.model → result.modelUsage 第一個 key → cliFlag → ~/.claude/settings.json model。
-func ExtractFromClaudeLines(lines []string, cliFlag string) Info {
-	out := Info{Provider: "claude"}
-
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var obj struct {
-			Type       string                     `json:"type"`
-			Subtype    string                     `json:"subtype"`
-			Model      string                     `json:"model"`
-			ModelUsage map[string]json.RawMessage `json:"modelUsage"`
-		}
-		if json.Unmarshal([]byte(line), &obj) != nil {
-			continue
-		}
-		if obj.Type == "system" && obj.Subtype == "init" && strings.TrimSpace(obj.Model) != "" {
-			out.Model = strings.TrimSpace(obj.Model)
-			out.Source = SourceInitEvent
-			out.RawDetail = "system/subtype=init.model"
-			out.Ok = true
-			out.DisplayText = FormatDisplay(out.Model)
-			return out
-		}
-	}
-
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var obj struct {
-			Type       string                     `json:"type"`
-			ModelUsage map[string]json.RawMessage `json:"modelUsage"`
-		}
-		if json.Unmarshal([]byte(line), &obj) != nil || obj.Type != "result" {
-			continue
-		}
-		for k := range obj.ModelUsage {
-			k = strings.TrimSpace(k)
-			if k != "" {
-				out.Model = k
-				out.Source = SourceResultEvent
-				out.RawDetail = "result.modelUsage key"
-				out.Ok = true
-				out.DisplayText = FormatDisplay(out.Model)
-				return out
-			}
-		}
-	}
-
-	if m := strings.TrimSpace(cliFlag); m != "" {
-		out.Model = m
-		out.Source = SourceCliFlag
-		out.RawDetail = "--model flag"
-		out.Ok = true
-		out.DisplayText = FormatDisplay(out.Model)
-		return out
-	}
-
-	if m := readClaudeSettingsModel(); m != "" {
-		out.Model = m
-		out.Source = SourceGlobalConfig
-		out.RawDetail = "~/.claude/settings.json model"
-		out.Ok = true
-		out.DisplayText = FormatDisplay(out.Model)
-		return out
-	}
-
-	out.Error = "stream 無 model，且無 CLI / 全域設定 fallback"
-	out.Source = SourceUnknown
-	out.DisplayText = "—"
-	return out
-}
-
-// ExtractFromCursorLines 從 cursor-agent stream-json 擷取 model。
-// 優先序：system/init.model → --model flag → 預設 "auto"。
-func ExtractFromCursorLines(lines []string, cliFlag string) Info {
-	out := Info{Provider: "cursor"}
-
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var obj struct {
-			Type    string `json:"type"`
-			Subtype string `json:"subtype"`
-			Model   string `json:"model"`
-		}
-		if json.Unmarshal([]byte(line), &obj) != nil {
-			continue
-		}
-		if obj.Type == "system" && obj.Subtype == "init" && strings.TrimSpace(obj.Model) != "" {
-			out.Model = strings.TrimSpace(obj.Model)
-			out.Source = SourceInitEvent
-			out.RawDetail = "system/subtype=init.model"
-			out.Ok = true
-			out.DisplayText = FormatDisplay(out.Model)
-			return out
-		}
-	}
-
-	if m := strings.TrimSpace(cliFlag); m != "" {
-		out.Model = m
-		out.Source = SourceCliFlag
-		out.RawDetail = "--model flag"
-		out.Ok = true
-		out.DisplayText = FormatDisplay(out.Model)
-		return out
-	}
-
-	out.Model = "auto"
-	out.Source = SourceGlobalConfig
-	out.RawDetail = "cursor-agent 帳戶預設（agent models 標示 auto 為 default）"
-	out.Ok = true
-	out.DisplayText = FormatDisplay(out.Model)
-	return out
-}
-
 // ExtractFromAntigravityLines 從 agy/gemini stream-json 擷取 model。
 // 優先序：init.model / result.model → result.stats.models key → --model flag → 預設 gemini-3.8-flash-high。
 func ExtractFromAntigravityLines(lines []string, cliFlag string) Info {
@@ -297,62 +174,6 @@ func ExtractFromCodexLines(lines []string, cliFlag string) Info {
 	return out
 }
 
-// ExtractFromKiro 從 kiro headless 設定擷取 model（stdout 無 model）。
-// 優先序：--model flag → settings.defaultModel → list-models default。
-func ExtractFromKiro(cliFlag string, listModelsText string) Info {
-	return ResolveKiroWithListModels(cliFlag, listModelsText)
-}
-
-func ResolveKiroWithListModels(cliFlag string, listModelsJSON string) Info {
-	if m := strings.TrimSpace(cliFlag); m != "" {
-		return Info{
-			Provider:    "kiro",
-			Model:       m,
-			DisplayText: FormatDisplay(m),
-			Source:      SourceCliFlag,
-			RawDetail:   "--model flag",
-			Ok:          true,
-		}
-	}
-	if m := readKiroSettingsModel(); m != "" {
-		return Info{
-			Provider:    "kiro",
-			Model:       m,
-			DisplayText: FormatDisplay(m),
-			Source:      SourceGlobalConfig,
-			RawDetail:   "~/.kiro/settings/cli.json chat.defaultModel",
-			Ok:          true,
-		}
-	}
-	if m := parseKiroListModelsJSON(listModelsJSON); m != "" {
-		return Info{
-			Provider:    "kiro",
-			Model:       m,
-			DisplayText: FormatDisplay(m),
-			Source:      SourceListModels,
-			RawDetail:   "kiro-cli --list-models default_model",
-			Ok:          true,
-		}
-	}
-	if m := parseKiroDefaultModel(listModelsJSON); m != "" {
-		return Info{
-			Provider:    "kiro",
-			Model:       m,
-			DisplayText: FormatDisplay(m),
-			Source:      SourceListModels,
-			RawDetail:   "kiro-cli --list-models 預設（*）",
-			Ok:          true,
-		}
-	}
-
-	return Info{
-		Provider:    "kiro",
-		Error:       "kiro headless 輸出無 model；需 --model 或 settings fallback",
-		Source:      SourceUnknown,
-		DisplayText: "—",
-	}
-}
-
 func readKiroSettingsModel() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -374,20 +195,6 @@ func readKiroSettingsModel() string {
 func readKiroListModelsDefault() string {
 	// 無 exec 時無法 live 查；由 ResolveKiro 走 settings 即可。
 	return ""
-}
-
-func parseKiroListModelsJSON(text string) string {
-	text = strings.TrimSpace(text)
-	if text == "" || text[0] != '{' {
-		return ""
-	}
-	var obj struct {
-		DefaultModel string `json:"default_model"`
-	}
-	if json.Unmarshal([]byte(text), &obj) != nil {
-		return ""
-	}
-	return strings.TrimSpace(obj.DefaultModel)
 }
 
 func readClaudeSettingsModel() string {
@@ -426,13 +233,6 @@ func readCodexConfigModel() string {
 }
 
 var kiroDefaultRe = regexp.MustCompile(`(?m)^\*\s+(\S+)`)
-
-func parseKiroDefaultModel(text string) string {
-	if m := kiroDefaultRe.FindStringSubmatch(text); len(m) > 1 {
-		return strings.TrimSpace(m[1])
-	}
-	return ""
-}
 
 // ParseModelFromCliArgs 從 cli_extra_args（或 argv 切片）取出 --model / -m 值。
 func ParseModelFromCliArgs(args []string) string {

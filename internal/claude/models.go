@@ -149,8 +149,3 @@ func ModelOptions() []ModelEntry {
 		{"claude-sonnet-4-5", "Sonnet 4.5"},
 	}
 }
-
-// EffortOptions 回傳 --effort 支援的等級。
-func EffortOptions() []string {
-	return []string{"low", "medium", "high", "xhigh", "max"}
-}

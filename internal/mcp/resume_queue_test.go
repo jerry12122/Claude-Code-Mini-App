@@ -58,7 +58,7 @@ func TestRegistryResumeQueue_DoesNotAlterTurnState(t *testing.T) {
 	srv, frames := recordingSessionWS(t)
 	reg := NewRegistry(func(string) string { return "ws" + strings.TrimPrefix(srv.URL, "http") }, http.Header{})
 
-	res, err := reg.Ask(context.Background(), "s1", "boom", 3*time.Second)
+	res, err := reg.AskFrom(context.Background(), "s1", "boom", "", 3*time.Second)
 	if err != nil || res.TimedOut || res.Error != "usage limit reached" {
 		t.Fatalf("前置：失敗 run 應帶出錯誤: %+v err=%v", res, err)
 	}

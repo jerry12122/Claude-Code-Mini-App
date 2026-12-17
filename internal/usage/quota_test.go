@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"bytes"
 	"math"
 	"os"
 	"path/filepath"
@@ -139,4 +140,13 @@ func TestQuotaFixtureSamplesIfPresent(t *testing.T) {
 	if q, err := FromCursorPeriodUsageJSON(cursorJSON); err != nil || len(q.Windows) == 0 {
 		t.Fatalf("cursor fixture: err=%v windows=%+v", err, q)
 	}
+}
+
+// readFixture 讀取樣本檔並去掉 UTF-8 BOM。
+func readFixture(path string) ([]byte, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF}), nil
 }

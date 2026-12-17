@@ -247,3 +247,8 @@ func TestSupportsRunNow(t *testing.T) {
 		})
 	}
 }
+
+// taskStart 是測試用的登記捷徑；正式碼都要拿 taskStartWithDone 回傳的 done 通道。
+func taskStart(sessionID string, cancel context.CancelFunc, msgID int64) {
+	taskStartWithDone(sessionID, cancel, msgID)
+}

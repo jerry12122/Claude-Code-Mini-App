@@ -92,10 +92,6 @@ func permResolve(sessionID string, allow bool) bool {
 	return true
 }
 
-func taskStart(sessionID string, cancel context.CancelFunc, msgID int64) {
-	taskStartWithDone(sessionID, cancel, msgID)
-}
-
 // taskStartWithDone 在同一次登記內保留通知，避免中斷先移除 entry 後取不到舊通道。
 func taskStartWithDone(sessionID string, cancel context.CancelFunc, msgID int64) chan struct{} {
 	taskManager.mu.Lock()

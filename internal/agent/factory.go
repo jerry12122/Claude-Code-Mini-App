@@ -88,10 +88,3 @@ func NewRunner(agentType string) (Runner, error) {
 	}
 	return b(), nil
 }
-
-// IsRegistered 檢查某個 agent type 是否已註冊（有對應實作）。
-func IsRegistered(agentType string) bool {
-	agentType = normalizeAgentType(agentType)
-	_, ok := registry[agentType]
-	return ok
-}

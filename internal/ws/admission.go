@@ -33,15 +33,6 @@ func (e *BusyError) Error() string {
 
 func (e *BusyError) Unwrap() error { return ErrUpdateBusy }
 
-// BusyReason 回傳 err 的原因分類；非 BusyError 回傳空字串。
-func BusyReason(err error) string {
-	var be *BusyError
-	if errors.As(err, &be) {
-		return be.Reason
-	}
-	return ""
-}
-
 // admissionGate 是「工作閘門」。
 //
 //   - inflight：已登記、尚未真正返回的工作數。登記從「第一個取消或副作用」之前開始，

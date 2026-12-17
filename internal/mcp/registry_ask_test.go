@@ -60,7 +60,7 @@ func TestRegistryAsk(t *testing.T) {
 	reg := NewRegistry(func(string) string { return "ws" + strings.TrimPrefix(srv.URL, "http") }, http.Header{})
 	ctx := context.Background()
 
-	res, err := reg.Ask(ctx, "s1", "hello", 3*time.Second)
+	res, err := reg.AskFrom(ctx, "s1", "hello", "", 3*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestRegistryAsk(t *testing.T) {
 		t.Fatalf("完成應回全文: %+v", res)
 	}
 
-	res, err = reg.Ask(ctx, "s1", "perm", 3*time.Second)
+	res, err = reg.AskFrom(ctx, "s1", "perm", "", 3*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,12 +76,12 @@ func TestRegistryAsk(t *testing.T) {
 		t.Fatalf("等授權應立即回傳: %+v", res)
 	}
 
-	res, err = reg.Ask(ctx, "s1", "question", 3*time.Second)
+	res, err = reg.AskFrom(ctx, "s1", "question", "", 3*time.Second)
 	if err != nil || res.TimedOut || res.State != StateAwaitingInput || len(res.PendingQuestion) == 0 || len(res.PendingPermission) != 0 {
 		t.Fatalf("question must return promptly as awaiting_input: %+v %v", res, err)
 	}
 	start := time.Now()
-	res, err = reg.Ask(ctx, "s1", "slow", 200*time.Millisecond)
+	res, err = reg.AskFrom(ctx, "s1", "slow", "", 200*time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,13 +94,13 @@ func TestRegistryAsk(t *testing.T) {
 
 	cctx, cancel := context.WithCancel(ctx)
 	go func() { time.Sleep(50 * time.Millisecond); cancel() }()
-	if _, err := reg.Ask(cctx, "s2", "slow", 5*time.Second); err == nil {
+	if _, err := reg.AskFrom(cctx, "s2", "slow", "", 5*time.Second); err == nil {
 		t.Fatal("ctx 取消應回錯誤")
 	}
 
 	// 等待中被同 session 的其他 send 取代：不可假裝成功，要帶錯誤說明。
 	go func() { time.Sleep(50 * time.Millisecond); _ = reg.SetModel("s3", "x") }()
-	res, err = reg.Ask(ctx, "s3", "slow", 5*time.Second)
+	res, err = reg.AskFrom(ctx, "s3", "slow", "", 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -32,7 +32,7 @@ func TestPMConcurrentRequestCannotOverwriteExpectedImage(t *testing.T) {
 			t.Fatal(err)
 		}
 		os.WriteFile(file, blue, 0600)
-		if err := verifyExistingImages(d.db, s.ID, []string{a.ID}); err != nil {
+		if err := fillImageSums(d.db, s.ID, []string{a.ID}, map[string]string{}); err != nil {
 			t.Fatal(err)
 		}
 	}
