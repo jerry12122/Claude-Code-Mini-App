@@ -100,7 +100,8 @@ function FileBrowserModal({ session, onClose }) {
           <div className="p-4">
             <div className="mb-2 flex items-center gap-2">
               <button type="button" onClick={() => { ++previewGen.current; setPreview(null); }}
-                className="px-2.5 py-1 rounded-lg text-xs border border-ra-line-strong bg-ra-raised text-ra-t1">返回清單</button>
+                aria-label="返回清單" title="返回清單"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-ra-line-strong bg-ra-raised text-ra-t1 hover:bg-ra-active"><RaIcon name="back" className="w-4 h-4" /></button>
               <div className="min-w-0 flex-1 truncate text-xs text-ra-t2 ra-mono" title={preview.path}>{preview.name}</div>
               {preview.size != null && <div className="shrink-0 text-[11px] text-ra-t5">{fileBrowserSize(preview.size)}</div>}
             </div>
@@ -121,8 +122,9 @@ function FileBrowserModal({ session, onClose }) {
                   <button type="button" onClick={() => openEntry(e)} disabled={e.protected}
                     title={e.protected ? '受保護的檔案，不提供內容' : undefined}
                     className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm hover:bg-ra-raised disabled:opacity-50 disabled:hover:bg-transparent">
-                    <span className={`min-w-0 flex-1 truncate ra-mono ${e.is_dir ? 'text-violet-300' : 'text-ra-t1'}`}>{e.name}{e.is_dir ? '/' : ''}</span>
-                    {e.protected ? <span className="shrink-0 text-[11px] text-amber-400">受保護</span> : null}
+                    <RaIcon name={e.is_dir ? 'folder' : 'file'} className={`w-4 h-4 ${e.is_dir ? 'text-violet-300' : 'text-ra-t5'}`} />
+                    <span className={`min-w-0 flex-1 truncate ra-mono ${e.is_dir ? 'text-violet-300' : 'text-ra-t1'}`}>{e.name}<span className="sr-only">{e.is_dir ? '（資料夾）' : ''}</span></span>
+                    {e.protected ? <RaIcon name="lock" className="w-3.5 h-3.5 text-amber-400" label="受保護" /> : null}
                     {!e.is_dir ? <span className="shrink-0 text-[11px] text-ra-t5">{fileBrowserSize(e.size)}</span> : null}
                   </button>
                 </li>

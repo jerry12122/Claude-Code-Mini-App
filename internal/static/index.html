@@ -734,6 +734,10 @@
         justify-content: center;
       }
     }
+    /* 只給觸控看的按鈕文字（例如選字後的「引言」）：有滑鼠時只留圖示，靠 title 說明。 */
+    @media (hover: hover) and (pointer: fine) {
+      .ra-touch-label { display: none; }
+    }
     @media (max-width: 639px), (max-width: 1023px) and (max-height: 500px) and (pointer: coarse) {
       body .ra-chat-header.bg-ra-bg,
       body section[aria-label="即時執行狀態"].bg-ra-bg,
@@ -1026,6 +1030,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/useRoomTimeline.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/useRoomApproval.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/forwardPrompt.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/ui/icons.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/uiAtoms.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/ErrorBoundary.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/ContextMenu.js"></script>

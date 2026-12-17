@@ -65,6 +65,9 @@ async function readApiError(res, fallback) {
 }
 
 const shareBtnCls = 'px-2 py-1 rounded-md text-xs bg-ra-raised hover:bg-ra-raised text-ra-t2 border border-ra-line disabled:opacity-40';
+// 欄位旁的圖示鈕（複製、顯示 PIN）；設定頁手機上維持 48px 觸控高度。
+const shareIconBtn = 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ra-t3 hover:bg-ra-raised hover:text-ra-t1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text';
+const shareIconBtnSettings = 'inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg text-ra-t3 hover:bg-ra-raised hover:text-ra-t1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text sm:min-h-10 sm:min-w-10';
 
 /**
  * 單一分享的資訊卡：連結／PIN（可複製）、剩餘時間、線上名單、結束分享。
@@ -113,26 +116,35 @@ function ShareRow({ share, onRevoke, onClear = null, clearing = false, showSessi
       </div>
 
       <div className={settings ? 'flex min-w-0 flex-wrap items-center gap-2' : 'flex items-center gap-2 min-w-0'}>
-        <input
-          readOnly
-          value={link}
-          onFocus={(e) => e.target.select()}
-          aria-label="分享連結"
-          className={settings
-            ? 'min-h-12 w-full min-w-0 basis-full rounded-lg border border-ra-line bg-ra-sunken px-3 text-base ra-mono text-ra-t2 sm:min-h-10 sm:w-auto sm:flex-1 sm:basis-0'
-            : 'flex-1 min-w-0 rounded-md bg-ra-sunken border border-ra-line px-2 py-1 text-xs ra-mono text-ra-t2'}
-        />
-        <button type="button" className={rowBtn} onClick={() => copy(link, '連結')}>複製連結</button>
-        <button type="button" className={rowBtn} onClick={() => copy(shareLinkWithPin(share), '連結（含 PIN）')}
-          title="連結已帶入 PIN，對方開啟後只需輸入暱稱">複製連結＋PIN</button>
+        {/* 連結欄和 PIN 旁的小動作改成圖示；只留一顆文字鈕「複製邀請」，複製帶入 PIN 的連結。 */}
+        <div className={settings
+          ? 'flex min-h-12 w-full min-w-0 basis-full items-center rounded-lg border border-ra-line bg-ra-sunken sm:min-h-10 sm:w-auto sm:flex-1 sm:basis-0'
+          : 'flex flex-1 min-w-0 items-center rounded-md bg-ra-sunken border border-ra-line'}>
+          <input
+            readOnly
+            value={link}
+            onFocus={(e) => e.target.select()}
+            aria-label="分享連結"
+            className={settings
+              ? 'min-w-0 flex-1 bg-transparent px-3 text-base ra-mono text-ra-t2 focus:outline-none'
+              : 'min-w-0 flex-1 bg-transparent px-2 py-1 text-xs ra-mono text-ra-t2 focus:outline-none'}
+          />
+          <button type="button" className={settings ? shareIconBtnSettings : shareIconBtn} onClick={() => copy(link, '連結')}
+            aria-label="複製連結" title="複製連結"><RaIcon name="copy" /></button>
+        </div>
+        <button type="button" className={rowBtn} onClick={() => copy(shareLinkWithPin(share), '邀請連結（含 PIN）')}
+          title="連結已帶入 PIN，對方開啟後只需輸入暱稱">複製邀請</button>
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-xs text-ra-t4">PIN</span>
+      <div className="flex items-center gap-1 flex-wrap">
+        <span className="text-xs text-ra-t4 mr-1">PIN</span>
         <span className="ra-mono text-base tracking-[0.25em] text-ra-t1 select-all">{showPin ? share.pin : '••••••'}</span>
-        <button type="button" className={rowBtn} onClick={() => setShowPin(!showPin)}>{showPin ? '隱藏' : '顯示'}</button>
-        <button type="button" className={rowBtn} onClick={() => copy(share.pin, ' PIN')}>複製 PIN</button>
-        <button type="button" className={rowBtn} onClick={() => copy(`${link}\nPIN：${share.pin}`, '連結與 PIN')}>複製全部</button>
+        <button type="button" className={settings ? shareIconBtnSettings : shareIconBtn} onClick={() => setShowPin(!showPin)}
+          aria-label={showPin ? '隱藏 PIN' : '顯示 PIN'} aria-pressed={showPin} title={showPin ? '隱藏 PIN' : '顯示 PIN'}>
+          <RaIcon name={showPin ? 'eyeOff' : 'eye'} />
+        </button>
+        <button type="button" className={settings ? shareIconBtnSettings : shareIconBtn} onClick={() => copy(share.pin, ' PIN')}
+          aria-label="複製 PIN" title="複製 PIN"><RaIcon name="copy" /></button>
       </div>
 
       <div className={settings ? 'flex min-w-0 flex-wrap items-center gap-2 text-sm text-ra-t3' : 'flex items-center gap-2 text-xs text-ra-t4'}>
