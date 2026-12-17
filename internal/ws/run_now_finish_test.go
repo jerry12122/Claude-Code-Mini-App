@@ -147,7 +147,7 @@ func TestRunNowFinish(t *testing.T) {
 			h.runAgent("old turn", nil, 0, nil)
 			select {
 			case <-r.started:
-			case <-time.After(time.Second):
+			case <-time.After(runNowWaitLimit):
 				t.Fatal("fake runner 未啟動")
 			}
 			taskManager.mu.Lock()
@@ -172,7 +172,7 @@ func TestRunNowFinish(t *testing.T) {
 				close(r.finish)
 				select {
 				case <-bodyEnded:
-				case <-time.After(time.Second):
+				case <-time.After(runNowWaitLimit):
 					t.Fatal("自然完成尚未到收尾交會點")
 				}
 			}
@@ -200,7 +200,7 @@ func TestRunNowFinish(t *testing.T) {
 			}
 			select {
 			case <-done:
-			case <-time.After(time.Second):
+			case <-time.After(runNowWaitLimit):
 				t.Fatal("持 dispatchLock 等待 done 不得卡在 Drain 或漏關通知")
 			}
 			select {
@@ -226,7 +226,7 @@ func TestRunNowFinish(t *testing.T) {
 			if tc.mode == "success" {
 				select {
 				case <-drainEntered:
-				case <-time.After(time.Second):
+				case <-time.After(runNowWaitLimit):
 					t.Fatal("自然成功應進入 Drain")
 				}
 				select {

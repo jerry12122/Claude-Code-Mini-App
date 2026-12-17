@@ -3,7 +3,8 @@ function SessionStateChip({ state, className = '' }) {
   const label = SESSION_STATE_LABEL[state] || state;
   const dot =
     state === 'IDLE' || state === 'SHELL_IDLE' ? 'bg-[oklch(0.7_0.15_155)]' :
-    state === 'THINKING' || state === 'STREAMING' || state === 'SHELL_EXEC' || state === 'SHELL_RUNNING' ? 'bg-[oklch(0.75_0.15_70)]' :
+    // 執行中用藍點，琥珀留給 Shell 與「等你處理」
+    state === 'THINKING' || state === 'STREAMING' ? 'ra-state-dot-running' :
     'bg-[oklch(0.75_0.15_70)]';
   return (
     <span

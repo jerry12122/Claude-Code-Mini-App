@@ -397,6 +397,8 @@
       background: transparent; padding: 0; border-radius: 0; font-size: 0.92em;
       color: var(--md-code-color);
     }
+    /* 長網址、路徑、雜湊不撐破訊息欄（pre 自己水平捲動，不受影響） */
+    .prose, .bubble-user, .bubble-shell { overflow-wrap: anywhere; }
     .prose p { margin: 0.5em 0; line-height: 1.8; }
     .prose ul, .prose ol { padding-left: 1.5em; margin: 0.5em 0; }
     .prose h1,.prose h2,.prose h3 { font-weight: 700; margin: 0.75em 0 0.25em; color: var(--md-heading-color); }
@@ -424,6 +426,11 @@
       border-radius: 0;
       overflow: hidden; min-width: 0;
       padding: 0 !important;
+    }
+    /* 手機上 60%／78% 太窄，放寬到幾乎整欄 */
+    @media (max-width: 639px) {
+      .ra-msg-col.ra-msg-user { max-width: 85%; }
+      .ra-msg-col.ra-msg-claude, .ra-msg-col.ra-msg-shell { max-width: 100%; }
     }
     .bubble-user {
       background: color-mix(in oklab, oklch(0.62 0.19 275), black 10%);
@@ -469,16 +476,16 @@
        視覺（圓角、邊框、底色、陰影）仍由各元件的 class 決定。 */
     .ra-dialog { max-width: none; max-height: none; margin: auto; padding: 0; border: 0; color: inherit; }
     .ra-dialog::backdrop { background: #0009; backdrop-filter: blur(2px); }
-    .ra-dialog-forward { width: min(42rem, calc(100vw - 2rem)); max-height: min(92vh, 48rem); }
+    .ra-dialog-forward { width: min(42rem, calc(100vw - 2rem)); max-height: min(92dvh, 48rem); }
     .ra-dialog-forward[open] { display: block; }
-    .ra-dialog-share { width: min(32rem, calc(100vw - 2rem)); max-height: 88vh; }
+    .ra-dialog-share { width: min(32rem, calc(100vw - 2rem)); max-height: 88dvh; }
     .ra-dialog-share[open] { display: flex; flex-direction: column; }
-    .ra-dialog-settings { width: min(64rem, calc(100vw - 2rem)); height: min(85vh, 44rem); }
+    .ra-dialog-settings { width: min(64rem, calc(100vw - 2rem)); height: min(85dvh, 44rem); }
     .ra-dialog-settings[open] { display: flex; }
     /* 手機版設定佔滿視窗（原本是 inset-0 的全螢幕容器） */
-    .ra-dialog-files { width: min(48rem, calc(100vw - 1rem)); height: min(80vh, 40rem); }
+    .ra-dialog-files { width: min(48rem, calc(100vw - 1rem)); height: min(80dvh, 40rem); }
     .ra-dialog-files[open] { display: flex; flex-direction: column; }
-    .ra-dialog-room { width: min(34rem, calc(100vw - 1rem)); max-height: min(88vh, 40rem); }
+    .ra-dialog-room { width: min(34rem, calc(100vw - 1rem)); max-height: min(88dvh, 40rem); }
     .ra-dialog-room[open] { display: flex; flex-direction: column; }
     .ra-dialog-confirm { width: min(24rem, calc(100vw - 2rem)); }
     /* 共用按鈕：主要用強調紫、刪除用同一種紅、次要只有框線。各對話框統一用這幾種，不再各自配色。 */
@@ -553,6 +560,17 @@
       .ra-set-seg > button { min-height: 38px; }
     }
     .ra-dialog-settings.mobile { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+    /* 軟鍵盤打開時（ra-kb-open，見頁尾腳本）iOS 不縮版面，對話框要自己縮到可見範圍並貼齊上緣，
+       否則底部的送出／取消鈕會被鍵盤蓋住。 */
+    html.ra-kb-open :is(.ra-dialog-forward, .ra-dialog-share, .ra-dialog-room) {
+      max-height: calc(var(--ra-vvh, 100dvh) - 16px);
+      margin-top: calc(var(--ra-vvt, 0px) + 8px); margin-bottom: auto;
+    }
+    html.ra-kb-open :is(.ra-dialog-settings, .ra-dialog-files) {
+      max-height: calc(var(--ra-vvh, 100dvh) - 16px);
+      margin-top: calc(var(--ra-vvt, 0px) + 8px); margin-bottom: auto;
+    }
+    html.ra-kb-open .ra-dialog-settings.mobile { height: var(--ra-vvh, 100dvh); max-height: var(--ra-vvh, 100dvh); margin-top: var(--ra-vvt, 0px); }
     .ra-composer-plus, .ra-tools-icon { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex-shrink: 0; border: 0; border-radius: 12px; background: transparent; color: oklch(var(--ra-t3)); cursor: pointer; }
     .ra-composer-plus { grid-column: 1; grid-row: 1; align-self: end; }
     .ra-chat-composer .ra-cmd-bar:has(> .ra-composer-plus) { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: end; border-radius: 16px; gap: 0 4px; padding: 4px; }
@@ -609,6 +627,16 @@
     .ra-tool-row:has(input:checked) { background: oklch(var(--ra-accent-text) / .1); }
     .ra-tool-row:has(input:focus-visible) { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: -2px; }
     .ra-select-label { display: none; }
+    /* 桌面輸入列：下拉選單前面加上「權限／模型／思考強度」，不然一排「預設▾」看不出是什麼 */
+    @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+      .ra-composer-tools .ra-select-label {
+        display: block;
+        font-size: 11px;
+        line-height: 1.25;
+        color: oklch(var(--ra-t3));
+      }
+      .ra-composer-tools > div:has(> .ra-select-label) { display: flex; align-items: center; gap: 6px; }
+    }
     /* ponytail: opt in only on Telegram desktop fullscreen; other layouts keep their existing rules. */
     @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
       html[data-tg-desktop-fullscreen="true"] .ra-desktop-shell {
@@ -651,13 +679,6 @@
         background: oklch(var(--ra-card) / 0.96);
       }
       html[data-tg-desktop-fullscreen="true"] .ra-desktop-shell .ra-chat-empty :is(.text-ra-t4, .text-ra-t5) { color: oklch(var(--ra-t3)); }
-      html[data-tg-desktop-fullscreen="true"] .ra-desktop-shell .ra-composer-tools .ra-select-label {
-        display: block;
-        font-size: 11px;
-        line-height: 1.25;
-        color: oklch(var(--ra-t3));
-      }
-      html[data-tg-desktop-fullscreen="true"] .ra-desktop-shell .ra-composer-tools > div { display: flex; align-items: center; gap: 6px; }
     }
     /* 保留 32px 點擊區，避免更多操作按鈕把會話列從 38px 撐成 48px。 */
     .ra-session-card button[aria-haspopup="menu"] { position: relative; height: 22px; min-height: 22px; line-height: 22px; }
@@ -665,6 +686,7 @@
     .ra-mobile-session-details > summary { list-style: none; }
     .ra-mobile-session-details > summary::-webkit-details-marker { display: none; }
     .ra-mobile-session-details[open] .ra-mobile-header-chevron { transform: rotate(180deg); }
+    .ra-mobile-session-details[open] .ra-mobile-header-name { white-space: normal; overflow-wrap: anywhere; }
     .ra-chat-header { overscroll-behavior: none; }
     .ra-chat-header-desktop {
       display: none;
@@ -821,7 +843,9 @@
       top: auto; right: -4px; bottom: -4px; left: auto;
       inset-block-start: auto; inset-inline-end: -4px; inset-block-end: -4px;
     }
-    .ra-status-dot.running { background: oklch(0.75 0.15 70); }
+    /* 執行中用藍色，琥珀色留給「等你處理」（ra-status-ask） */
+    .ra-status-dot.running { background: oklch(0.72 0.13 235); }
+    .ra-state-dot-running { background: oklch(0.72 0.13 235); }
     .ra-status-ask {
       display: inline-flex; align-items: center; justify-content: center;
       width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0;

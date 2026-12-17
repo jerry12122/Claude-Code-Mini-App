@@ -212,11 +212,11 @@ function SplitChatContainer({
 
   const primaryStyle = isVertical
     ? { height: firstDim, minHeight: `${SPLIT_MIN_PANE_HEIGHT_PX}px`, width: '100%' }
-    : { width: firstDim, minWidth: `${SPLIT_MIN_PANE_WIDTH_PX}px`, height: '100%' };
+    : { width: firstDim, minWidth: `min(${SPLIT_MIN_PANE_WIDTH_PX}px, calc(50% - 3px))`, height: '100%' };
 
   const secondaryStyle = isVertical
     ? { height: secondDim, minHeight: `${SPLIT_MIN_PANE_HEIGHT_PX}px`, width: '100%' }
-    : { width: secondDim, minWidth: `${SPLIT_MIN_PANE_WIDTH_PX}px`, height: '100%' };
+    : { width: secondDim, minWidth: `min(${SPLIT_MIN_PANE_WIDTH_PX}px, calc(50% - 3px))`, height: '100%' };
 
   return (
     <div
