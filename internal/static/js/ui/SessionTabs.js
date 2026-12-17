@@ -65,6 +65,31 @@ function focusSessionTabAfterClose(tabBarRef) {
   });
 }
 
+/** 分頁區還能往左／右捲時，在那一端加 data-fade-start／data-fade-end，CSS 畫漸隱，看得出還有更多分頁。 */
+function useTabZoneFade(tabBarRef, deps) {
+  useEffect(() => {
+    const bar = tabBarRef.current;
+    if (!bar) return undefined;
+    const zones = Array.from(bar.querySelectorAll('[data-tab-zone]'));
+    const update = (zone) => {
+      const max = zone.scrollWidth - zone.clientWidth;
+      zone.toggleAttribute('data-fade-start', zone.scrollLeft > 1);
+      zone.toggleAttribute('data-fade-end', max - zone.scrollLeft > 1);
+    };
+    const onScroll = (e) => update(e.currentTarget);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => zones.forEach(update)) : null;
+    zones.forEach((zone) => {
+      update(zone);
+      zone.addEventListener('scroll', onScroll, { passive: true });
+      ro?.observe(zone);
+    });
+    return () => {
+      zones.forEach((zone) => zone.removeEventListener('scroll', onScroll));
+      ro?.disconnect();
+    };
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 function idleSessionTabIds(tabs, sessionMap) {
   // ponytail: 只關閉明確閒置的分頁；缺少或未知狀態一律保留。
   return tabs.filter(id => {
@@ -152,6 +177,7 @@ function SessionTabBar({
       .find(element => element.dataset.sessionTabId === activeTab);
     if (tab) scrollSessionTabIntoView(tab);
   }, [activeTab, tabs, pinnedTabs]);
+  useTabZoneFade(tabBarRef, [tabs, pinnedTabs]);
 
   const idleTabs = idleSessionTabIds(regularIds, sessionMap);
   const otherTabs = contextTabCloseIds(tabs, tabMenu?.sessionId, 'others').filter(id => !pinnedTabs.includes(id));
@@ -196,7 +222,7 @@ function SessionTabBar({
       ref={tabBarRef}
       role="tablist"
       aria-label={`會話分頁列 ${groupIndex + 1}`}
-      className="session-tab-bar group/tabbar shrink-0 min-w-0 flex items-stretch flex-nowrap bg-ra-sunken border-b border-ra-line-soft px-1.5 pt-1.5 gap-1 select-none relative"
+      className={`session-tab-bar${groupCount > 1 && !isFocused ? ' ra-tabbar-dim' : ''} group/tabbar shrink-0 min-w-0 flex items-stretch flex-nowrap bg-ra-sunken border-b border-ra-line-soft px-1.5 pt-1.5 gap-1 select-none relative`}
       onDragOver={(e) => {
         if (!isSessionDragTypes(e.dataTransfer.types)) return;
         e.preventDefault();
