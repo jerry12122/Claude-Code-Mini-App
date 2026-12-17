@@ -112,6 +112,16 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   useEffect(() => () => { clearQueueRunNow(); }, []);
   const [queuePaused, setQueuePaused] = useState(false);
   const [queueDelivery, setQueueDelivery] = useState('each');
+  // 回覆選項保底：伺服器說這個會話適用（sync 帶 reply_options）且設定開著，才補「好／先不要」。設定頁存檔時跟著更新。
+  const [replyFallback, setReplyFallback] = useState(false);
+  const replyEligibleRef = useRef(false);
+  useEffect(() => {
+    const onGeneral = (e) => {
+      if (replyEligibleRef.current && e.detail) setReplyFallback(!e.detail.replyOptionsDisabled);
+    };
+    window.addEventListener('miniapp:general-settings', onGeneral);
+    return () => window.removeEventListener('miniapp:general-settings', onGeneral);
+  }, []);
   const [quotaResume, setQuotaResume] = useState(() => emptyQuotaResume());
   /** status 已 IDLE 但後端任務程序仍活著（等喚醒中）：後端視為忙碌，需顯示中斷鈕 */
   const [lingering, setLingering] = useState(false);
@@ -579,6 +589,8 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           setQueueDelivery(msg.queue_delivery === 'batch' ? 'batch' : 'each');
           setQuotaResume((prev) => reduceQuotaResume(prev, msg));
           setLingering(!!msg.lingering);
+          replyEligibleRef.current = typeof msg.reply_options === 'boolean';
+          setReplyFallback(msg.reply_options === true);
           return;
         }
 
@@ -1261,7 +1273,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     sessionModel,
     liveActivity,
     runStartedAt,
-    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering,
+    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback,
     send,
     submitInput,
     editQueuedMessage, changeQueueBatch, queueBatching, queueOperationPending,

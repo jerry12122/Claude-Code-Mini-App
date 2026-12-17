@@ -253,6 +253,8 @@ function GeneralSection({ part = 'general' } = {}) {
     const settled = await settleGeneralSave(previous, next, putGeneralSettings);
     setGeneral(settled.general);
     setError(settled.error);
+    // 已開著的聊天頁跟著更新回覆選項保底按鈕。
+    if (!settled.error) window.dispatchEvent(new CustomEvent('miniapp:general-settings', { detail: settled.general }));
     setSaving(false);
   };
 

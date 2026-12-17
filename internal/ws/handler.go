@@ -160,6 +160,8 @@ type serverMsg struct {
 	Queue         []db.QueuedMessage `json:"queue,omitempty"`
 	QueuePaused   bool               `json:"queue_paused,omitempty"`
 	QueueDelivery string             `json:"queue_delivery,omitempty"`
+	// sync：這個會話能不能有回覆選項。nil＝不適用；false＝設定關掉。前端據此決定要不要補「好／先不要」保底按鈕。
+	ReplyOptions *bool `json:"reply_options,omitempty"`
 	// sync 與 queue_update 才帶這兩欄。指標讓 none 也能送出空的時間，清掉畫面舊狀態。
 	QuotaResumeState *string            `json:"quota_resume_state,omitempty"`
 	QuotaResumeAt    *string            `json:"quota_resume_at,omitempty"`
