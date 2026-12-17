@@ -9,7 +9,7 @@ function SessionStateChip({ state, className = '' }) {
   return (
     <span
       title={state}
-      className={'inline-flex items-center gap-1.5 shrink-0 text-[11px] px-[7px] py-[3px] rounded-md font-semibold ' + sessionStateChipClass(state) + ' ' + className}
+      className={'ra-state-chip inline-flex items-center gap-1.5 shrink-0 text-[11px] px-[7px] py-[3px] rounded-md font-semibold ' + sessionStateChipClass(state) + ' ' + className}
     >
       <span className={'w-1.5 h-1.5 rounded-full shrink-0 ' + dot} aria-hidden />
       {label}

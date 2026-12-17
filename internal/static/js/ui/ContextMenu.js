@@ -106,7 +106,7 @@ function ContextMenu({ menu, items, onClose, label = '操作選單' }) {
     <>
       {menu.touch && <div className="fixed inset-0 z-[149] bg-black/40" aria-hidden="true" />}
       <div ref={ref} role="menu" aria-label={label}
-        className="fixed z-[150] w-[240px] max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-auto app-scroll rounded-xl border border-ra-line-strong bg-ra-raised p-1 shadow-xl text-ra-t1"
+        className="ra-pop-in fixed z-[150] w-[240px] max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-auto app-scroll rounded-xl border border-ra-line-strong bg-ra-raised p-1 shadow-xl text-ra-t1"
         style={{ left: position?.left ?? menu.x, top: position?.top ?? menu.y, visibility: position ? 'visible' : 'hidden' }}
         onClick={event => event.stopPropagation()} onContextMenu={event => event.preventDefault()}
         onKeyDown={event => {

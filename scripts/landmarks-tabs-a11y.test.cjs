@@ -15,6 +15,6 @@ test('分頁列：tablist 子層只有 tab，關閉鈕僅供指標，鍵盤改�
 
 test('手機版聊天畫面外層有 main 地標，寬螢幕沿用自己的 main', () => {
   const app = read('app.js');
-  assert.match(app, /isWideScreen \? renderAuthedLayout\(\) : <main className="h-app">\{renderAuthedLayout\(\)\}<\/main>/);
+  assert.match(app, /isWideScreen \? renderAuthedLayout\(\) : <main className="h-app" data-view=\{mobileView\}>\{renderAuthedLayout\(\)\}<\/main>/);
   assert.equal((app.match(/<main\b/g) || []).length, 3, '登入頁、桌面版、手機版各一個 main');
 });

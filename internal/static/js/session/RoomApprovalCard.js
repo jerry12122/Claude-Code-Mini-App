@@ -10,7 +10,7 @@ function RoomApprovalCard({ approval, busy, error, onAnswer }) {
   if (!approval) return null;
   const label = ROOM_APPROVAL_LABELS[approval.action] || approval.action;
   const targets = approval.targets || [];
-  return <section role="region" aria-label="待你確認的操作" className="shrink-0 border-t border-ra-line-soft bg-ra-card px-3 py-2 text-xs" style={{ maxHeight: '50vh', overflowY: 'auto' }}>
+  return <section role="region" aria-label="待你確認的操作" className="ra-enter-up shrink-0 border-t border-ra-line-soft bg-ra-card px-3 py-2 text-xs" style={{ maxHeight: '50vh', overflowY: 'auto' }}>
     <p role="alert" className="font-semibold text-ra-t1">PM 要求：{label}（{targets.length} 項），需要你批准；五分鐘內有效</p>
     <ul className="my-1 text-ra-t2">{targets.map(t => <li key={t.id} className="truncate" title={t.id}>{t.name || t.id}</li>)}</ul>
     <p className="text-ra-t3">{approval.consequence}</p>

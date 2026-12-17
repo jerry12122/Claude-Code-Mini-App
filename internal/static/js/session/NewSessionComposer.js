@@ -158,7 +158,7 @@ function NewSessionComposer({ prefill, onCreated, onCancel }) {
             className="w-full flex items-center justify-between px-3 py-2 text-xs text-gray-400 hover:text-gray-200"
           >
             <span>進階設定</span>
-            <span className={`transition-transform ${advancedOpen ? 'rotate-180' : ''}`} aria-hidden>▾</span>
+            <span className={`ra-chevron ${advancedOpen ? 'rotate-180' : ''}`} aria-hidden>▾</span>
           </button>
           {advancedOpen && (
             <div className="px-3 pb-3 space-y-2.5 border-t border-ra-line-soft pt-2.5">

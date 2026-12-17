@@ -73,6 +73,7 @@ function layoutToasts() {
 function showToast(message, { error = false, action = null, duration = 1600 } = {}) {
   const el = document.createElement('div');
   el.setAttribute('role', 'status');
+  const reduceMotion = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const text = document.createElement('span');
   text.textContent = message;
   el.appendChild(text);
@@ -81,6 +82,7 @@ function showToast(message, { error = false, action = null, duration = 1600 } = 
     if (at < 0) return;
     liveToasts.splice(at, 1);
     el.style.opacity = '0';
+    if (!reduceMotion) el.style.transform = 'translateX(-50%) translateY(8px)';
     layoutToasts();
     setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 220);
   };
@@ -97,7 +99,8 @@ function showToast(message, { error = false, action = null, duration = 1600 } = 
     // popover 的 UA 樣式是 inset:0 + margin:auto（置中），要先清掉；bottom 由 layoutToasts() 依疊放順序決定
     inset: 'auto auto auto 50%',
     margin: '0',
-    transform: 'translateX(-50%)',
+    // 出現時從下方 8px 淡入上移（減少動畫時只淡入）
+    transform: reduceMotion ? 'translateX(-50%)' : 'translateX(-50%) translateY(8px)',
     maxWidth: '80vw',
     padding: '8px 14px',
     borderRadius: '12px',
@@ -109,7 +112,7 @@ function showToast(message, { error = false, action = null, duration = 1600 } = 
     boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
     pointerEvents: action ? 'auto' : 'none',
     opacity: '0',
-    transition: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'opacity 0.18s' : 'opacity 0.18s, bottom 0.18s',
+    transition: reduceMotion ? 'opacity 0.18s' : 'opacity 0.18s, bottom 0.18s, transform 0.18s cubic-bezier(.22, 1, .36, 1)',
   });
   // popover="manual" 讓 toast 進入 top layer，蓋在原生 modal 之上（modern-web-guidance「persistent-toast-notifications」）。
   // 兩個實測過的限制：
@@ -130,7 +133,7 @@ function showToast(message, { error = false, action = null, duration = 1600 } = 
   show();
   liveToasts.push(el);
   layoutToasts();
-  requestAnimationFrame(() => { el.style.opacity = '1'; });
+  requestAnimationFrame(() => { el.style.opacity = '1'; el.style.transform = 'translateX(-50%)'; });
   setTimeout(dismiss, duration);
 }
 

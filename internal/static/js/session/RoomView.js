@@ -581,7 +581,7 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
             ) : null}
             {showJump ? (
               <button type="button" onClick={jumpToBottom}
-                className="absolute bottom-3 left-1/2 min-h-11 -translate-x-1/2 rounded-full border border-ra-line bg-ra-card px-3 text-xs font-semibold text-ra-t1 shadow-lg hover:bg-ra-raised">
+                className="ra-enter-up-fast absolute bottom-3 left-1/2 min-h-11 -translate-x-1/2 rounded-full border border-ra-line bg-ra-card px-3 text-xs font-semibold text-ra-t1 shadow-lg hover:bg-ra-raised">
                 有新訊息 ↓
               </button>
             ) : null}
