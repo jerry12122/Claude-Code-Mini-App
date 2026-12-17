@@ -115,7 +115,7 @@ function SharesSection({ onJumpToSession = null }) {
           ))}
         </div>
         <button type="button" onClick={revokeAll} disabled={activeCount === 0}
-          className="min-h-12 rounded-lg bg-red-900/60 px-3 text-sm text-red-200 hover:bg-red-800 disabled:opacity-30 sm:min-h-10">
+          className="ra-btn ra-btn-danger">
           結束全部（{activeCount}）
         </button>
         <button type="button" onClick={() => clearEnded()} disabled={!endedCount || clearing}

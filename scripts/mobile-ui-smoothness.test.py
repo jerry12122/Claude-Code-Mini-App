@@ -880,7 +880,7 @@ def run_revisit_case(browser, origin: str, port: int, state: dict, shots: Path, 
         hot_before_logout = probe_s1_preview(before_logout[0]["content"], before_logout)
         ensure_on_session_list(page)
         page.get_by_role("button", name="設定").click()
-        page.locator("button[data-settings-section='general']").click()
+        page.locator("button[data-settings-section='account']").click()
         page.locator("#password-change-current").fill("old-pass-123")
         page.locator("#password-change-new").fill("new-pass-123")
         with page.expect_response(lambda res: urlparse(res.url).path == "/auth/logout") as logged_out:

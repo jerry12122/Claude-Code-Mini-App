@@ -101,7 +101,7 @@ The desktop window uses this same password. See the [configuration example](../c
 
 ### Change the web password
 
-While signed in with the web password, open **Settings → General → Change web password**. Enter the current and new password; symbols, Unicode and spaces are preserved within the same 8-character/72-UTF-8-byte rules. Saving stores only bcrypt and signs out every password-based device, including its open WebSockets. Sign in again with the new password. Telegram, share and MCP credentials, history and drafts are kept. A wrong current password or failed save keeps the existing login and password.
+While signed in with the web password, open **Settings → Account (帳號) → Change web password**. Enter the current and new password; symbols, Unicode and spaces are preserved within the same 8-character/72-UTF-8-byte rules. Saving stores only bcrypt and signs out every password-based device, including its open WebSockets. Sign in again with the new password. Telegram, share and MCP credentials, history and drafts are kept. A wrong current password or failed save keeps the existing login and password.
 
 ## 4. Start and sign in
 
@@ -202,7 +202,7 @@ Pasting the public URL into an ordinary browser does not supply Telegram identit
 | Telegram authentication fails | The token must belong to the bot whose menu you use; allowlist your own User ID. Close the Mini App and reopen through the bot menu |
 | No Telegram notifications | Press Start in your own bot's chat; check notification ID, allowlist, and `notify` settings. Successful replies do not notify by default |
 
-Open **設定 → 日誌** (Settings → Logs). If the UI cannot load, inspect `logs/server.log` under the installed data directory (or portable/server program directory), or launch the server build in a terminal. Include platform, agent, reproduction steps, and relevant errors when reporting a problem; redact tokens, passwords, and private content.
+Open **設定 → 系統資源與日誌 → 日誌** (Settings → System & logs → Logs). If the UI cannot load, inspect `logs/server.log` under the installed data directory (or portable/server program directory), or launch the server build in a terminal. Include platform, agent, reproduction steps, and relevant errors when reporting a problem; redact tokens, passwords, and private content.
 
 ## Building from source
 
