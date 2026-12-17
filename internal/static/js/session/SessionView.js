@@ -523,7 +523,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
               </span>
               {s.pinned && <span className="shrink-0 inline-flex text-ra-t4" title="已釘選" aria-description="已釘選"><RaIcon name="pin" className="w-3.5 h-3.5" /></span>}
               <button type="button" data-context-surface aria-label={`更多操作：${s.name || '未命名'}`} aria-haspopup="menu"
-                className="shrink-0 min-w-[32px] min-h-[32px] max-sm:min-h-11 max-sm:min-w-11 rounded-lg text-ra-t4 hover:bg-ra-raised hover:text-ra-t1 focus-visible:ring-2 focus-visible:ring-violet-400"
+                className="shrink-0 min-w-[32px] min-h-[32px] max-sm:min-w-11 rounded-lg text-ra-t4 hover:bg-ra-raised hover:text-ra-t1 focus-visible:ring-2 focus-visible:ring-violet-400"
                 onClick={event => { event.stopPropagation(); setSessionMenu(openContextPayload(event, { sessionId: s.id }, !isWideScreen)); }}>⋯</button>
               {statusClass ? <span className={statusClass} title={sessionStatusLabel(s)} aria-label={sessionStatusLabel(s)} /> : null}
               <ManualUnreadBadge session={s} />
