@@ -684,6 +684,12 @@ function queueUiChecks() {
   assert.equal(qlbl.queueIdleBatchPrefixCount([{ ...qPriv, id: -1 }, qPriv]), 0);
   assert.equal(qlbl.queueStatusLabel([{ ...qPriv, batch_id: 'b1' }, { ...qPriv, batch_id: 'b1' }, qPriv], false, 'each'), '佇列（3）· 前 2 則已安排一起送');
   assert.equal(qlbl.queueStatusLabel([qPriv, qPriv], true, 'batch'), '⏸ 佇列已暫停（2）');
+  // 一起送模式：開頭的會話批次在取出時會吸收後面可併批的新訊息
+  assert.equal(qlbl.queueStatusLabel([{ ...qPriv, batch_id: 'b1' }, { ...qPriv, batch_id: 'b1' }, qPriv], false, 'batch'), '佇列（3）· 完成後一起送');
+  assert.equal(qlbl.queueStatusLabel([{ ...qPriv, batch_id: 'b1' }, { ...qPriv, batch_id: 'b1' }, qPriv, qJob], false, 'batch'), '佇列（4）· 完成後前 3 則一起送');
+  // 額度自動繼續（id <= 0）與工作室批次不吸收
+  assert.equal(qlbl.queueStatusLabel([{ ...qPriv, id: -2, batch_id: 'q' }, { ...qPriv, id: -1, batch_id: 'q' }, qPriv], false, 'batch'), '佇列（3）· 前 2 則已安排一起送');
+  assert.equal(qlbl.queueStatusLabel([{ ...qRu1, batch_id: 'r' }, { ...qRu1, batch_id: 'r' }, qPriv], false, 'batch'), '佇列（3）· 前 2 則已安排一起送');
 }
 
 (async () => {

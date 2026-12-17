@@ -327,3 +327,78 @@ func TestQuotaResumeRequeuesWholeBatch(t *testing.T) {
 		t.Fatalf("晚到的訊息不併入: %+v", left)
 	}
 }
+
+func TestIdleDeliveryAbsorbsLaterItemsIntoHeadBatch(t *testing.T) {
+	d, s := newFailureTestSession(t, t.TempDir()+"/absorb.db")
+	defer d.Close()
+	if _, err := d.PutGeneralSettings([]byte(`{"queueDelivery":"batch"}`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"一", "二"} {
+		if _, err := d.EnqueueMessage(s.ID, text, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q, _ := d.ListQueuedMessages(s.ID)
+	manual, err := d.ScheduleQueueBatch(context.Background(), "", s.ID, "manual", batchItems(q))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"三", "四"} {
+		if _, err := d.EnqueueMessage(s.ID, text, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	head, err := d.ApplyIdleDelivery(context.Background(), s.ID)
+	if err != nil || head.BatchID == "" || head.BatchID == manual || head.Content != "一" {
+		t.Fatalf("手動批次應在取出時吸收後面的新訊息: %+v %v", head, err)
+	}
+	rows, _ := d.ListQueuedMessages(s.ID)
+	if len(rows) != 4 {
+		t.Fatalf("不可消耗任何訊息: %+v", rows)
+	}
+	for _, r := range rows {
+		if r.BatchID != head.BatchID {
+			t.Fatalf("四則都應在同一批: %+v", rows)
+		}
+	}
+	if pending, _ := d.QueueBatchPending(s.ID, manual); pending {
+		t.Fatal("舊批次應改為已取消")
+	}
+	sent, err := d.PromoteQueuedBatch(context.Background(), s.ID, head)
+	if err != nil || len(sent) != 4 || sent[3].Content != "四" {
+		t.Fatalf("整批四則應一起送出: %d %v", len(sent), err)
+	}
+}
+
+func TestIdleDeliveryHeadBatchStaysWhenEachOrNothingNew(t *testing.T) {
+	d, s := newFailureTestSession(t, t.TempDir()+"/keep.db")
+	defer d.Close()
+	for _, text := range []string{"一", "二"} {
+		if _, err := d.EnqueueMessage(s.ID, text, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q, _ := d.ListQueuedMessages(s.ID)
+	manual, err := d.ScheduleQueueBatch(context.Background(), "", s.ID, "manual", batchItems(q))
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := d.ApplyIdleDelivery(context.Background(), s.ID)
+	if err != nil || head.BatchID != manual {
+		t.Fatalf("沒有新訊息時維持原批次: %+v %v", head, err)
+	}
+	if _, err := d.PutGeneralSettings([]byte(`{"queueDelivery":"each"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.EnqueueMessage(s.ID, "三", ""); err != nil {
+		t.Fatal(err)
+	}
+	head, err = d.ApplyIdleDelivery(context.Background(), s.ID)
+	if err != nil || head.BatchID != manual {
+		t.Fatalf("逐筆模式不可改動手動批次: %+v %v", head, err)
+	}
+	if rows, _ := d.ListQueuedMessages(s.ID); rows[2].BatchID != "" {
+		t.Fatalf("逐筆模式新訊息不入批: %+v", rows)
+	}
+}
