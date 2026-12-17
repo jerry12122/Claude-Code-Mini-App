@@ -49,7 +49,7 @@ type Shell struct {
 	Enabled         bool     `mapstructure:"enabled"`
 	Timeout         string   `mapstructure:"timeout"`          // 例如 "60s"
 	MaxOutputBytes  int      `mapstructure:"max_output_bytes"` // 單次輸出上限（位元組）
-	AllowedCommands []string `mapstructure:"allowed_commands"` // 非空時僅允許第一個指令名稱在白名單內；空則不限制
+	AllowedCommands []string `mapstructure:"allowed_commands"` // 與工作目錄記住的指令聯集；第一個指令名稱在聯集內可免確認直接執行，其餘要擁有者確認後才執行（不是硬性禁止）
 }
 
 type Web struct {
