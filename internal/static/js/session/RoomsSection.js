@@ -111,7 +111,7 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
                 <button type="button" onClick={() => onOpenRoom(r.id)} aria-current={active ? 'true' : undefined}
                   title={`${r.name}（${r.member_count} 位成員${statusLabel ? ' · ' + statusLabel : ''}）`}
                   className="room-list-open flex min-w-0 flex-1 items-center gap-2 px-2.5 py-[7px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400 rounded-lg">
-                  <span className="inline-flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-[6px] bg-ra-raised px-1 text-[11px] font-semibold tabular-nums text-ra-t3">{r.member_count}</span>
+                  <span className="inline-flex h-[22px] shrink-0 items-center justify-center gap-0.5 px-1 text-[11px] tabular-nums text-ra-t4" aria-label={`${r.member_count} 位成員`}><RaIcon name="users" className="w-3 h-3" />{r.member_count}</span>
                   <span className="room-list-name min-w-0 flex-1 truncate text-[13.5px] font-medium leading-snug text-ra-t3">{r.name}</span>
                   {statusClass ? (
                     <span
