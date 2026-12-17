@@ -55,13 +55,25 @@ function GitControls({ session, state, git }) {
         className="ra-git-trigger inline-flex min-h-6 min-w-6 items-center rounded-md hover:brightness-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-t3 disabled:opacity-50">
         <GitBranchBadge branch={current} compact />
       </button>
-      <span className="rounded-md bg-ra-card px-[7px] py-[3px] ra-mono text-[11px] font-semibold text-ra-t3" aria-label={status ? `上游同步：領先 ${status.ahead}，落後 ${status.behind}` : '正在取得同步狀態'}>
-        ↑{status ? status.ahead : '…'} ↓{status ? status.behind : '…'}
-      </span>
-      <span className="inline-flex gap-1.5 rounded-md bg-ra-card px-[7px] py-[3px] ra-mono text-[11px] font-semibold" title="目前工作樹相對 HEAD 的未提交增刪行數，包含未追蹤文字檔">
-        <span className="text-emerald-400">+{status?.additions ?? '…'}</span>
-        <span className="text-red-400">-{status?.deletions ?? '…'}</span>
-      </span>
+      {/* 是 0 的數字不顯示：沒有上游或已同步時不放 ↑↓；工作樹乾淨時只放 ✓。 */}
+      {!status ? (
+        <span className="rounded-md bg-ra-card px-[7px] py-[3px] ra-mono text-[11px] font-semibold text-ra-t3" aria-label="正在取得同步狀態">↑… ↓…</span>
+      ) : !noUpstream && (status.ahead > 0 || status.behind > 0) ? (
+        <span className="inline-flex gap-1 rounded-md bg-ra-card px-[7px] py-[3px] ra-mono text-[11px] font-semibold text-ra-t3" aria-label={`上游同步：領先 ${status.ahead}，落後 ${status.behind}`}>
+          {status.ahead > 0 ? <span>↑{status.ahead}</span> : null}
+          {status.behind > 0 ? <span>↓{status.behind}</span> : null}
+        </span>
+      ) : null}
+      {status && status.additions === 0 && status.deletions === 0 ? (
+        <span className="inline-flex items-center rounded-md bg-ra-card px-[7px] py-[3px] text-emerald-400" title="工作樹沒有未提交的變更" aria-label="工作樹沒有未提交的變更">
+          <RaIcon name="check" className="w-3 h-3" />
+        </span>
+      ) : (
+        <span className="inline-flex gap-1.5 rounded-md bg-ra-card px-[7px] py-[3px] ra-mono text-[11px] font-semibold" title="目前工作樹相對 HEAD 的未提交增刪行數，包含未追蹤文字檔">
+          {status?.additions == null || status.additions > 0 ? <span className="text-emerald-400">+{status?.additions ?? '…'}</span> : null}
+          {status?.deletions == null || status.deletions > 0 ? <span className="text-red-400">-{status?.deletions ?? '…'}</span> : null}
+        </span>
+      )}
       <button ref={triggerRef} type="button" popovertarget={popoverId} aria-label="Git 操作" aria-expanded={open}
         className="ra-git-trigger inline-flex min-h-6 min-w-6 items-center rounded-md text-ra-t3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-t3">
         <span className="inline-flex items-center gap-1 rounded-md bg-ra-card px-[7px] py-[3px] text-[11px] font-semibold hover:bg-ra-active" title={action ? 'Git 操作進行中…' : 'Git 操作'}>

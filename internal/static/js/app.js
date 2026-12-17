@@ -514,9 +514,8 @@ function App() {
         if (isSplit) {
           const effectiveSecondary = secondarySession || (Array.isArray(sidebarSortedSessions) ? sidebarSortedSessions.find((s) => s.id !== session.id) : null);
           if (effectiveSecondary) {
-            const isNarrowLayout = splitOrientation === 'vertical'
-              ? (typeof window !== 'undefined' ? window.innerHeight < 600 : false)
-              : (typeof window !== 'undefined' ? window.innerWidth < 900 : true);
+            // 手機寬度（< 640px）一律用分頁，不管直向或橫向分割，避免疊兩個聊天和兩個輸入框。
+            const isNarrowLayout = typeof window === 'undefined' || window.innerWidth < 640 || (splitOrientation === 'vertical' ? window.innerHeight < 600 : window.innerWidth < 900);
             return (
               <SplitChatContainer
                 isSplit={true}

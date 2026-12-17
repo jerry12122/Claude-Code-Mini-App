@@ -133,8 +133,9 @@ function SplitChatContainer({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // 垂直分割時只在高度小於 600px 才退回分頁模式；水平分割時在寬度小於 900px 時退回分頁模式
-  const isTooSmall = orientation === 'vertical' ? windowDims.h < 600 : windowDims.w < 900;
+  // 手機寬度（< 640px）一律用分頁；再寬一點時，垂直分割高度小於 600px、水平分割寬度小於 900px 才退回分頁。
+  const isPhoneWidth = windowDims.w < 640;
+  const isTooSmall = isPhoneWidth || (orientation === 'vertical' ? windowDims.h < 600 : windowDims.w < 900);
   const effectiveNarrow = isNarrow || isTooSmall;
 
   const handleResetRatio = useCallback(() => {
@@ -184,7 +185,8 @@ function SplitChatContainer({
             </button>
           </div>
           <div className="flex items-center gap-1 shrink-0">
-            {onToggleOrientation && (
+            {/* 手機寬度一律是分頁，切換方向沒有作用，不顯示。 */}
+            {onToggleOrientation && !isPhoneWidth && (
               <SplitOrientationButton
                 orientation={orientation}
                 onToggle={onToggleOrientation}
