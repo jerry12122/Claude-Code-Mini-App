@@ -111,9 +111,11 @@ func TestAskSessionEndToEnd(t *testing.T) {
 	})
 }
 
+// waitUntil 輪詢到條件成立為止。上限給 20 秒：CI 的 Windows 機器同時跑多個套件時，
+// 真實 SQLite／WS 的一輪來回曾慢到 5 秒不夠（條件一成立就返回，平常不會變慢）。
 func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		if cond() {
 			return
