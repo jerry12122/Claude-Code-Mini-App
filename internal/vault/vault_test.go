@@ -92,27 +92,6 @@ func TestSweepZeroesExpiredBytes(t *testing.T) {
 	}
 }
 
-func TestResetLifetime(t *testing.T) {
-	v, c := newTest()
-	if err := v.Put("tok", "", []byte("x"), 100, 0); err != nil {
-		t.Fatal(err)
-	}
-	c.advance(90 * time.Second) // 剩 10 秒
-	if err := v.Reset("tok", 300); err != nil {
-		t.Fatal(err)
-	}
-	info, _ := v.Info("tok")
-	if info.RemainingSeconds != 300 || info.TTLSeconds != 300 {
-		t.Fatalf("重設後應剩 300，得到 %+v", info)
-	}
-	if err := v.Reset("tok", 0); !errors.Is(err, ErrBadTTL) {
-		t.Fatalf("重設為 0 應被拒絕: %v", err)
-	}
-	if err := v.Reset("nope", 5); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("未知 id 重設應 not found: %v", err)
-	}
-}
-
 func TestSingleUse(t *testing.T) {
 	v, _ := newTest()
 	if err := v.Put("tok", "", []byte("hunter2"), 60, 1); err != nil {

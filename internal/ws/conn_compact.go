@@ -183,11 +183,6 @@ func (h *wsConn) runCompact(ctx context.Context, cancel context.CancelFunc, done
 	terminal = "已壓縮上下文"
 }
 
-// finishCompactTurn 讓既有呼叫點走同一條收尾。終端訊息由帶文字的入口送出。
-func (h *wsConn) finishCompactTurn(done chan struct{}, taskID int64, success bool) {
-	h.finishCompactLocked(done, taskID, success, "")
-}
-
 // finishCompactLocked 先關自己的 done，再拿 dispatchLock。
 // RunNow 持著這把鎖等 done，關 done 之前去等鎖會死鎖。
 // 身份、狀態、終端訊息與佇列只在這把鎖裡決定一次，不在解鎖後再讀任務補窗。

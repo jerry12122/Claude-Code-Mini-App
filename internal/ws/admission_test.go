@@ -831,3 +831,12 @@ func TestDesktopUpdateAdmission(t *testing.T) {
 		}
 	})
 }
+
+// BusyReason 取出 BusyError 的原因分類；非 BusyError 回傳空字串。
+func BusyReason(err error) string {
+	var be *BusyError
+	if errors.As(err, &be) {
+		return be.Reason
+	}
+	return ""
+}

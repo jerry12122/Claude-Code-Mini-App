@@ -8,7 +8,7 @@
 
 | 位置 | 狀態 |
 |---|---|
-| `internal/usage/usage.go` | 有單回合用量結構 `Info`（成本、credits、input／output／cache tokens、耗時）與 `FromClaudeResult`、`FromCursorResult`、`FromKiroStderr`。**這三個解析函式與 `Info` 沒有任何呼叫者**（`internal/usage` 的其他部分——`QuotaInfo`、`QuotaWindow` 等——被 `internal/quota` 大量使用，那是帳戶額度，不是單回合用量） |
+| `internal/usage/usage.go` | 有單回合用量結構 `Info`（成本、credits、input／output／cache tokens、耗時）與 `FromClaudeResult`、`FromCursorResult`、`FromKiroStderr`。**這三個解析函式與 `Info` 沒有任何呼叫者**（`internal/usage` 的其他部分——`QuotaInfo`、`QuotaWindow` 等——被 `internal/quota` 大量使用，那是帳戶額度，不是單回合用量）。2026-12-17 清死碼時已刪除，要做時可從 git 歷史取回 |
 | `internal/codex/events.go`、`internal/antigravity/events.go` | 已解析 `usage`（input／output／cached／reasoning tokens），但沒有往外傳 |
 | `agent.Event`（`internal/agent/runner.go`） | 沒有任何用量欄位，所以 runner 即使解析了也送不出去 |
 | 資料庫、WebSocket、前端 | 沒有對應欄位或顯示 |

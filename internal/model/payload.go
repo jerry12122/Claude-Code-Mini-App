@@ -27,15 +27,3 @@ func (i Info) ToPayloadAt(t time.Time) Payload {
 	}
 	return p
 }
-
-func PayloadFromStored(display, source, updatedAt string) Payload {
-	p := Payload{
-		DisplayText: display,
-		Source:      source,
-		UpdatedAt:   updatedAt,
-	}
-	if p.DisplayText == "" {
-		p.DisplayText = "—"
-	}
-	return p
-}

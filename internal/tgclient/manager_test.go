@@ -11,10 +11,6 @@ import (
 )
 
 func TestTelegramRunnerRegistered(t *testing.T) {
-	if !agent.IsRegistered(agent.TypeTelegram) {
-		t.Fatal("agent.TypeTelegram 應該已註冊")
-	}
-
 	runner, err := agent.NewRunner(agent.TypeTelegram)
 	if err != nil {
 		t.Fatalf("agent.NewRunner(telegram) 失敗: %v", err)

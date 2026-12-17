@@ -104,15 +104,6 @@ func shellTaskActive(sessionID string) bool {
 	return ok
 }
 
-func shellTaskPeekMsgID(sessionID string) int64 {
-	shellTaskManager.mu.Lock()
-	defer shellTaskManager.mu.Unlock()
-	if e := shellTaskManager.tasks[sessionID]; e != nil {
-		return e.msgID
-	}
-	return 0
-}
-
 func shellTypeString() string {
 	return string(shell.DetectType())
 }

@@ -240,13 +240,6 @@ type AskResult struct {
 	TimedOut          bool
 }
 
-// Ask 送出訊息並阻塞到該輪結束、timeout 或 ctx 取消。timeout 時回傳目前累積的部分文字。
-// ponytail: 同一目標 session 的 Ask 以 askLock 序列化，但 send_message／set_model 等其他 begin() 呼叫不受此鎖；
-// 它們會結束目前這輪，等待中的 Ask 以 Error 回報「被中斷」。要嚴格互斥就得改成依 msgID 追蹤每一輪。
-func (r *Registry) Ask(ctx context.Context, sessionID, text string, timeout time.Duration) (AskResult, error) {
-	return r.AskFrom(ctx, sessionID, text, "", timeout)
-}
-
 func (r *Registry) AskFrom(ctx context.Context, sessionID, text, sourceSessionID string, timeout time.Duration) (AskResult, error) {
 	lock := r.askLock(sessionID)
 	lock.Lock()

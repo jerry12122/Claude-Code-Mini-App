@@ -588,7 +588,7 @@ func TestPMCompactFinishCannotPauseNewlyStartedSuccessor(t *testing.T) {
 	defer func() { database.OnSessionChange = nil }()
 	go func() {
 		defer close(finished)
-		h.finishCompactTurn(done, -101, false)
+		h.finishCompactLocked(done, -101, false, "")
 	}()
 	select {
 	case <-reached:

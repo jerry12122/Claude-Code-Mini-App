@@ -173,10 +173,6 @@ func readAllowedChatImage(sess *db.Session, raw string) ([]byte, string, error) 
 	return data, imageDisplayName(filepath.Base(real)), nil
 }
 
-func verifyExistingImages(database *db.DB, sessionID string, ids []string) error {
-	return fillImageSums(database, sessionID, ids, map[string]string{})
-}
-
 func fillImageSums(database *db.DB, sessionID string, ids []string, expected map[string]string) error {
 	seen := map[string]bool{}
 	for _, id := range ids {

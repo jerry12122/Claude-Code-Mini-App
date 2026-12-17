@@ -151,22 +151,6 @@ func (v *Vault) Use(id string, fn func(secret []byte) error) error {
 	return fn(cp)
 }
 
-// Reset 把存活時間重設為 ttlSeconds（從現在起算）。
-func (v *Vault) Reset(id string, ttlSeconds int) error {
-	if !validTTL(ttlSeconds) {
-		return ErrBadTTL
-	}
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	e := v.live(id)
-	if e == nil {
-		return ErrNotFound
-	}
-	e.ttl = ttlSeconds
-	e.expires = v.now().Add(time.Duration(ttlSeconds) * time.Second)
-	return nil
-}
-
 func (v *Vault) infoLocked(id string, e *entry) Info {
 	rem := int(e.expires.Sub(v.now()).Round(time.Second) / time.Second)
 	if rem < 0 {
