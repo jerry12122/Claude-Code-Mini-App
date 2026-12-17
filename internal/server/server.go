@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -76,7 +77,8 @@ func (s *Server) EntryURL() string {
 	return s.url
 }
 
-// Shutdown 停止接受連線，並等 Listener 返回或 ctx 逾時。
+// Shutdown 停止接受連線、停掉所有進行中的 agent 與終端機任務（連同子程序），
+// 並等 Listener 返回或 ctx 逾時。
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.mu.Lock()
 	app := s.app
@@ -84,6 +86,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	var err error
 	if app != nil {
 		err = app.ShutdownWithContext(ctx)
+	}
+	if stopErr := ws.StopAllWork(ctx); stopErr != nil {
+		err = errors.Join(err, stopErr)
 	}
 	select {
 	case <-s.done:
