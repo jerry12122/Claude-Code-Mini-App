@@ -79,7 +79,7 @@ function SelectionQuotePopover({ targetRect, onQuote, onClose }) {
   return (
     <div
       ref={popoverRef}
-      className="fixed z-[120] pointer-events-auto select-none transition-transform duration-75 ra-fade-in"
+      className="fixed z-[120] pointer-events-auto select-none transition-transform duration-75"
       style={{
         left: `${pos.left}px`,
         top: `${pos.top}px`,
