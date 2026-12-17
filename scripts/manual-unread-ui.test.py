@@ -326,9 +326,10 @@ def main():
             page.get_by_role("button", name="更多操作：Zero").focus()
             page.keyboard.press("Enter")
             page.keyboard.press("End")
-            expect(page.get_by_role("menuitem", name="標示已讀")).to_be_focused()
+            expect(page.get_by_role("menuitem", name="刪除會話…")).to_be_focused()
             page.keyboard.press("ArrowUp")
-            expect(page.get_by_role("menuitem", name="標示未讀")).to_be_focused()
+            expect(page.get_by_role("menuitem", name="標示已讀")).to_be_focused()
+            expect(page.get_by_role("menuitem", name="標示未讀")).to_have_count(0)
             page.keyboard.press("Escape")
             listed = len([item for item in store["raw"] if item["method"] == "GET" and item["path"] == "/sessions"])
             store["omit_gate"] = {"omit": True, "id": "s-zero"}
