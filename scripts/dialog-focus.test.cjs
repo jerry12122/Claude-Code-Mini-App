@@ -81,4 +81,20 @@ test('modal 開著時 toast 掛進最上層 dialog，關閉後移回 body', () =
   assert.match(toast, /addEventListener\('close'/, 'modal 關閉後應把 toast 移回 body，避免跟著卸載');
 });
 
+test('確認動作用共用 ConfirmDialog，不用瀏覽器的 window.confirm', () => {
+  const dialog = code('ui/ConfirmDialog.js');
+  assert.match(dialog, /<dialog\b/);
+  assert.match(dialog, /\.showModal\(\)/);
+  assert.match(dialog, /autoFocus onClick=\{\(\) => dialogRef\.current\?\.close\(\)\}[^>]*>取消</, '預設焦點要放在「取消」');
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) return e.name === 'vendor' ? [] : walk(full);
+    return e.name.endsWith('.js') ? [full] : [];
+  });
+  for (const full of walk(JS)) {
+    const file = path.relative(JS, full);
+    assert.doesNotMatch(code(file), /window\.confirm\(/, `${file} 不可用 window.confirm`);
+  }
+});
+
 console.log('native dialog tests passed');

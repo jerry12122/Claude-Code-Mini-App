@@ -497,7 +497,7 @@ function App() {
 
   const openRoomMember = (sessionId) => {
     const s = sidebarSortedSessions.find((x) => x.id === sessionId) || knownSessionsMap[sessionId];
-    if (s) selectSession(s); else showToast('找不到這個 session（可能已被刪除）', { error: true });
+    if (s) selectSession(s); else showToast('找不到這個會話（可能已被刪除）', { error: true });
   };
   const roomScreen = openRoomId
     ? <RoomView key={openRoomId} roomId={openRoomId} sessions={sidebarSortedSessions} onClose={closeRoom} onOpenSession={openRoomMember} />
@@ -528,8 +528,8 @@ function App() {
                 onFocusPane={setActivePane}
                 mobileActivePane={mobileActivePane}
                 onMobileActivePaneChange={setMobileActivePane}
-                primarySessionName={session?.name || '主聊天室'}
-                secondarySessionName={effectiveSecondary?.name || '副聊天室'}
+                primarySessionName={session?.name || '主會話'}
+                secondarySessionName={effectiveSecondary?.name || '副會話'}
                 onCloseSecondary={closeSecondaryPane}
                 primaryContent={
                   <ChatView
@@ -670,8 +670,8 @@ function App() {
               onFocusPane={setActivePane}
               mobileActivePane={mobileActivePane}
               onMobileActivePaneChange={setMobileActivePane}
-              primarySessionName={session?.name || '主聊天室'}
-              secondarySessionName={secondarySession?.name || '副聊天室'}
+              primarySessionName={session?.name || '主會話'}
+              secondarySessionName={secondarySession?.name || '副會話'}
               onCloseSecondary={closeSecondaryPane}
               primaryContent={
                 <SessionGroupFrame
@@ -757,7 +757,7 @@ function App() {
                     />
                   ) : (
                     <div className="h-full flex flex-col items-center justify-center gap-3 bg-ra-bg p-6 text-center">
-                      <div className="text-sm text-gray-400">副聊天室尚未選取會話</div>
+                      <div className="text-sm text-gray-400">副窗格尚未選取會話</div>
                       <div className="text-xs text-gray-500 mb-2">點擊下方任一會話直接在副欄開啟：</div>
                       <div className="flex flex-wrap gap-2 justify-center max-w-md">
                         {sidebarSortedSessions.filter((s) => s.id !== session?.id).slice(0, 6).map((s) => (
@@ -776,7 +776,7 @@ function App() {
                         onClick={closeSecondaryPane}
                         className="mt-4 px-3 py-1.5 text-xs text-gray-400 hover:text-red-400 border border-gray-700 rounded-md"
                       >
-                        關閉副視窗
+                        關閉副窗格
                       </button>
                     </div>
                   )}
@@ -802,7 +802,7 @@ function App() {
               <div className="w-10 h-10 rounded-[10px] bg-gradient-to-br from-[oklch(0.62_0.19_275)] to-[oklch(0.6_0.17_300)] flex items-center justify-center opacity-80" aria-hidden>
                 <div className="w-3.5 h-3.5 rounded-[3px] bg-white" />
               </div>
-              <div className="text-ra-t5 text-sm">從左側選擇 Session，或按 + 建立新對話</div>
+              <div className="text-ra-t5 text-sm">從左側選擇會話，或按 + 建立新會話</div>
             </div>
           )}
         </main>
@@ -827,7 +827,7 @@ function App() {
         onJumpToSession={(sessionId) => {
           const hit = sidebarSortedSessions.find((x) => x.id === sessionId);
           if (!hit) {
-            showToast('找不到這個聊天室（可能已刪除）', { error: true });
+            showToast('找不到這個會話（可能已刪除）', { error: true });
             return;
           }
           setSettingsOpen(false);

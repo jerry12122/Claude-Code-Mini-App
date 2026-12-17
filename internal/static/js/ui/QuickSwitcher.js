@@ -60,7 +60,7 @@ function QuickSwitcher({ sessions, onSelect }) {
     <dialog
       ref={dialogRef}
       className="ra-quick-switcher rounded-xl border border-slate-700 bg-slate-950/95 shadow-2xl shadow-black/50 overflow-hidden"
-      aria-label="快速跳轉 Session"
+      aria-label="快速跳轉會話"
       onClose={() => setOpen(false)}
       onClick={(e) => {
         // 點 backdrop 時 target 也是 <dialog>（它的 padding 與子元素間隙同理），所以測指標位置而不是 target
@@ -74,11 +74,11 @@ function QuickSwitcher({ sessions, onSelect }) {
         value={query}
         onChange={(e) => { setQuery(e.target.value); setIdx(0); }}
         onKeyDown={onInputKey}
-        placeholder="搜尋 session（名稱 / 目錄 / 分支）"
+        placeholder="搜尋會話（名稱 / 目錄 / 分支）"
         className="w-full bg-transparent border-b border-slate-700 px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none"
       />
       <div ref={listRef} className="max-h-[50vh] overflow-y-auto app-scroll py-1">
-        {matches.length === 0 && <div className="px-4 py-3 text-xs text-slate-500">沒有符合的 session</div>}
+        {matches.length === 0 && <div className="px-4 py-3 text-xs text-slate-500">沒有符合的會話</div>}
         {matches.map((s, i) => {
           const displayAgent = sessionDisplayAgent(s);
           return (

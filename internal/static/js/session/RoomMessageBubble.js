@@ -170,7 +170,7 @@ const RoomMessageBubble = React.memo(function RoomMessageBubble({ m, grouped, so
           {meta.transfer ? <details className="mt-1">
             <summary className="room-disclosure text-xs font-semibold text-ra-t3" onClick={onReadDetails}>傳遞資訊</summary>
             <pre className="room-wrap whitespace-pre-wrap text-xs text-ra-t3">{meta.transfer}</pre>
-            {meta.sourceSessionID ? <p className="room-wrap mt-1 text-xs text-ra-t4">已記錄的來源 session：{meta.sourceSessionID}</p>
+            {meta.sourceSessionID ? <p className="room-wrap mt-1 text-xs text-ra-t4">已記錄的來源會話：{meta.sourceSessionID}</p>
               : <p className="mt-1 text-xs text-ra-t4">這段文字來自訊息原文，沒有經過驗證的來源紀錄。</p>}
           </details> : null}
           {attachments ? <div className={text ? 'mt-1' : ''}>{attachments}</div> : null}
