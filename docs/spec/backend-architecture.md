@@ -107,7 +107,7 @@ L0 套件不得 import 任何其他內部套件。
 這是系統的核心協調層，也是目前最需要拆解的地方。
 
 新增回合行為時：**先問能不能放在 `(*runTurn).applyRunEvent`（`conn_turn.go`）既有的事件套用路徑裡**，
-而不是在 `wsConn.handleMsg` 再加一個 `case` 分支，更不要把新邏輯塞進 `runAgent`；新訊息型別加一個 `onXxx` 方法（`conn_loop.go`）。
+而不是在 `wsConn.handleMsg` 再加一個 `case` 分支，更不要把新邏輯塞進 `runAgent`；新訊息型別在 `handleMsg`（`conn_dispatch.go`）加一行 `case`，邏輯寫成 `onXxx` 方法，不要寫在 `case` 裡。
 
 ### L5 `mcp`、`tgclient`
 
