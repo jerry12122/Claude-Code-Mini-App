@@ -18,7 +18,8 @@ import (
 
 // newAuthMiddleware 是受保護路由共用的驗證中介層，由 runNormal 原本的內嵌閉包原樣搬出。
 // 順序：Telegram session → initData → 訪客 token → mcp_token → 內網 IP 與 web 密碼 session。
-func newAuthMiddleware(cfg *config.Config, database *db.DB, sessions, telegramSessions *auth.Store, allowedNets []net.IPNet, sessionTTL time.Duration) fiber.Handler {
+// lock 為 nil 時不做 App 鎖定（測試用）。
+func newAuthMiddleware(cfg *config.Config, database *db.DB, sessions, telegramSessions *auth.Store, allowedNets []net.IPNet, sessionTTL time.Duration, lock *appLock) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		// 即使 no_auth 或非 loopback，也標記 agent 憑證；不可借 UI 路由代答／刪除。
 		if cfg.McpToken != "" && subtle.ConstantTimeCompare([]byte(c.Get("Authorization")), []byte("Bearer "+cfg.McpToken)) == 1 {
@@ -63,6 +64,11 @@ func newAuthMiddleware(cfg *config.Config, database *db.DB, sessions, telegramSe
 				allowed, err := database.IsUserAllowed(userID)
 				return err == nil && allowed && telegramSessions.Refresh(tgToken)
 			})
+			if lock != nil {
+				if blocked, err := lock.guard(c, telegramSessions, tgToken); blocked {
+					return err
+				}
+			}
 			return authorizedNext()
 		}
 
@@ -96,6 +102,11 @@ func newAuthMiddleware(cfg *config.Config, database *db.DB, sessions, telegramSe
 			slog.Debug("[auth] TG 驗證通過", "tg_id", user.ID, "username", user.Username)
 			c.Locals("tg_id", user.ID)
 			c.Locals("auth_expires", user.AuthDate.Add(tg.MaxInitDataAge))
+			if lock != nil {
+				if blocked, err := lock.guardInitData(c); blocked {
+					return err
+				}
+			}
 			return authorizedNext()
 		}
 
@@ -134,6 +145,11 @@ func newAuthMiddleware(cfg *config.Config, database *db.DB, sessions, telegramSe
 		c.Locals("auth_revoked", revoked)
 		if webTgID != 0 {
 			c.Locals("tg_id", webTgID)
+		}
+		if lock != nil {
+			if blocked, err := lock.guard(c, sessions, token); blocked {
+				return err
+			}
 		}
 
 		return authorizedNext()

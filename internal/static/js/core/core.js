@@ -463,6 +463,7 @@ console.log(
 // Web session 過期時統一登出（僅 Web 密碼登入，TMA 不受影響）
 let onSessionExpired = null;
 const registerSessionExpiredHandler = (fn) => { onSessionExpired = fn; };
+let onAppLocked = null; const registerAppLockedHandler = (fn) => { onAppLocked = fn; }; // App 鎖定：API 回 423 時蓋上鎖定畫面
 
 const clearWebSession = () => {
   try {
@@ -479,6 +480,7 @@ const clearWebSession = () => {
 };
 
 const handleUnauthorized = (res) => {
+  if (!isGuestMode && res.status === 423) { onAppLocked?.(); return true; }
   if (isGuestMode) {
     // 訪客：401 代表分享已結束／撤銷／到期。不可呼叫 clearWebSession（那是擁有者的登入）。
     if (res.status === 401) {
@@ -540,7 +542,7 @@ function ensureTelegramSession(invalidToken) {
       if (!res.ok) throw new Error('暫時無法連線，請稍後重試');
       const data = await res.json();
       if (!data.token) throw new Error('無法建立登入，請稍後重試');
-      telegramSessionToken = data.token;
+      telegramSessionToken = data.token; if (data.locked) queueMicrotask(() => onAppLocked?.());
       try { sessionStorage.setItem(TELEGRAM_SESSION_KEY, data.token); } catch {}
       return data.token;
     }).finally(() => { telegramAuthPromise = null; });

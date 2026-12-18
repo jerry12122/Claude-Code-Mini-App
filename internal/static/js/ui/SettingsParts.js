@@ -8,6 +8,7 @@ const SETTINGS_ICON_PATHS = {
   automation: <><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z" /><path d="m9 12 2 2 4-4" /></>,
   shares: <><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" /></>,
   account: <><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" /></>,
+  lock: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
   system: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4M7 12l3-3 2 2 4-4" /></>,
   about: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h0" /></>,
 };
@@ -63,7 +64,7 @@ function SettingSwitch({ id, checked, disabled, onChange, describedBy }) {
 // 手機第一層的分組；桌面側欄同順序，在「系統」組前加一條分隔線。
 const SETTINGS_NAV_GROUPS = [
   { title: '偏好', ids: ['general', 'appearance', 'automation'] },
-  { title: '協作與帳號', ids: ['shares', 'account'] },
+  { title: '協作與帳號', ids: ['shares', 'account', 'lock'] },
   { title: '系統', ids: ['system', 'about'] },
 ];
 

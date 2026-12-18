@@ -24,6 +24,8 @@ type AuthHandler struct {
 	allowedNets      []net.IPNet
 	// checkPassword 驗密碼，通過後在同一把鎖內呼叫 issue 發 token（server 接 webPassword.login）。
 	checkPassword func(password string, issue func() error) (bool, error)
+	// TelegramStartsLocked 回答 Mini App 新換到的登入是否要從鎖住開始（App 鎖定）；nil 表示不鎖。
+	TelegramStartsLocked func(tgID int64) bool
 }
 
 func NewAuthHandler(cfg *config.Config, database *db.DB, sessions, telegramSessions *auth.Store, allowedNets []net.IPNet, checkPassword func(string, func() error) (bool, error)) *AuthHandler {
@@ -158,8 +160,13 @@ func (h *AuthHandler) Telegram(c *fiber.Ctx) error {
 	if err != nil {
 		return fiber.ErrInternalServerError
 	}
+	// 開啟 App 鎖定時，重開 Mini App 不能拿到一個沒鎖的新登入（寬限期內除外）。
+	locked := h.TelegramStartsLocked != nil && h.TelegramStartsLocked(user.ID)
+	if locked {
+		h.telegramSessions.Lock(token)
+	}
 	c.Set("Cache-Control", "no-store")
-	return c.JSON(fiber.Map{"token": "tg_" + token})
+	return c.JSON(fiber.Map{"token": "tg_" + token, "locked": locked})
 }
 
 func (h *AuthHandler) Logout(c *fiber.Ctx) error {

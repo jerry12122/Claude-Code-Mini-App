@@ -56,6 +56,9 @@ func JoinLimiter() fiber.Handler {
 	return limitByIP(newIPRateLimiter(joinRatePerMinute, time.Minute))
 }
 
+// LocalPasswordFailed 由處理器設在 Locals，讓 LoginFailureLimiter 把非 401 的密碼錯誤（例如 App 解鎖回 403）也算進去。
+const LocalPasswordFailed = "password_failed"
+
 // LoginFailureLimiter counts only failed passwords. Blocking is per source IP,
 // lasts at most a minute, and never revokes an already authenticated session.
 // ponytail: counts are process-local; use shared storage for multiple instances.
@@ -77,7 +80,7 @@ func loginFailureLimiter(l *ipRateLimiter) fiber.Handler {
 			return jsonErr(c, 429, "登入失敗次數過多，請稍後再試")
 		}
 		err := c.Next()
-		if c.Response().StatusCode() == 401 {
+		if failed, _ := c.Locals(LocalPasswordFailed).(bool); failed || c.Response().StatusCode() == 401 {
 			l.allow(ip)
 		} else if c.Response().StatusCode() >= 200 && c.Response().StatusCode() < 300 {
 			l.mu.Lock()

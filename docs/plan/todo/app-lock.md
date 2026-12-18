@@ -1,0 +1,164 @@
+# 功能計劃：App 鎖定（用原本的 web 密碼解鎖）
+
+> 狀態：第一版已實作（2026-12-18，分支 `feat/app-lock`）；第 4 節第二期與 3.7 的 `reset-app-lock` 指令尚未做
+> 2026-12-18 使用者決定：解鎖用 miniapp 原本的 web 密碼，不另設 PIN。
+> 建立日期：2026-12-18
+> 對照程式：main `f2ff150`（v0.28.0 之後）
+> 目標：擁有者離開裝置一段時間後，miniapp 自動鎖住；要輸入原本的 web 密碼才能再看到會話、送訊息或批准授權。背景任務照跑，不受鎖定影響。
+
+---
+
+## 0. 「鎖定」指什麼
+
+「鎖定」沒有更多說明，讀程式後有三種可能：
+
+| 讀法 | 內容 | 本計劃 |
+|---|---|---|
+| A. App 鎖 | 像銀行 App：閒置或切到背景後鎖畫面，輸入 web 密碼解鎖 | **採用，下面全部在講這個** |
+| B. 緊急全部鎖住 | 手機掉了時，一鍵讓所有裝置立刻鎖住或登出 | 併入 A 的第一版（§4.5「全部鎖定」） |
+| C. 鎖會話 | 把某個會話設成唯讀、不能送訊息或刪除 | 不在本計劃；若要的是這個，另開一份 |
+
+---
+
+## 1. 現況盤點
+
+### 1.1 三個入口怎麼登入
+
+| 入口 | 登入方式 | 登入後多久有效 | 問題 |
+|---|---|---|---|
+| 瀏覽器 | web 密碼 → `auth.Store` token，前端存 `localStorage`（`core.js` `cc_web_session_token`） | `web.session_ttl` 預設 `168h`，每次請求延長（滑動） | 電腦開著分頁離開，7 天內誰都能操作 |
+| Telegram Mini App | `initData` 換 `tg_` token（`api/auth.go` `Telegram`），存 `sessionStorage` | 同上 168h 滑動 | **沒有第二道關卡**：拿到解鎖的手機、Telegram 開著，就能點進來 |
+| Wails 桌面 | 視窗開 `http://127.0.0.1:<port>`，跟瀏覽器一樣用密碼登入、存 `localStorage` | 同瀏覽器 | 電腦沒鎖屏時任何人可用；關視窗只是隱藏到系統匣 |
+
+其他身分不受本計劃影響：
+- 分享訪客（`X-Share-Token` + PIN，`api/share.go`）：本來就只看得到被分享的會話。
+- MCP token、內部 CLI bridge（loopback + 每程序密鑰）：給 agent 用，不能鎖，否則 agent 會卡住。
+- `no_auth` 模式：沒有身分可言，鎖定只能做成純前端遮罩，**不支援**（設定頁顯示原因）。
+
+### 1.2 可以沿用的零件
+
+- `auth.Store`：每個 token 已有 `exp` 與 `revoked` channel；`auth_middleware.go` 把 `auth_revoked` 放進 Locals，WebSocket 收到就斷線。鎖定可以照這個模式加一個 `locked` 訊號。
+- web 密碼本身：`server/password_change.go` 的 `webPassword`（bcrypt 驗證、與登入共用同一把鎖）。解鎖直接呼叫同一個驗證，不另存任何雜湊。設定 API 照抄它的「明確 Bearer + JSON」寫法（防 CSRF）。
+- `api/ratelimit.go` 的 `LoginFailureLimiter`、`db.TryJoin` 的 PIN 錯誤次數鎖定（分享功能），解鎖的錯誤次數上限可以沿用。
+- 前端 `visibilitychange` 已在多處使用；Telegram SDK（`vendor/telegram-web-app.js`，2026-11-05 版）已含 `BiometricManager`、`SecureStorage`、`DeviceStorage`。
+- `internal/vault`（臨時密文）：鎖定時可以選擇一起清空。
+
+### 1.3 沒有的東西
+
+- 沒有任何「閒置」概念：前端輪詢與 WebSocket 心跳都會延長 token，伺服器分不出人在不在。
+- 沒有 WebAuthn／Windows Hello。
+- 桌面程式沒有監聽 Windows 鎖屏（`WTSRegisterSessionNotification`）。
+
+---
+
+## 2. 設計原則
+
+1. **鎖在伺服器，不只是畫面**：鎖住時後端對擁有者 API 回 `423 Locked`，WebSocket 斷線。只蓋一層前端遮罩的話，開 DevTools 或直接打 API 就繞過了。
+2. **鎖人不鎖工作**：鎖定不停 agent、不停佇列、不停額度自動復原；Telegram 通知照發。等待中的授權卡（5 分鐘 TTL）解鎖後還能批准。
+3. **預設關**：既有使用者升級後沒有任何改變，要在設定頁自己打開。
+4. **每台裝置各自鎖**：手機鎖住不影響桌面；另外提供「全部鎖定」。
+5. **不新增 Go 相依**；前端照舊不用 npm。
+
+---
+
+## 3. 建議第一版
+
+### 3.1 使用者看到的樣子
+
+- 設定 → 新分頁「安全」：
+  - 「App 鎖定」開關（預設關）。打開時要輸入一次 web 密碼確認。沒設 web 密碼的舊設定（`password_hash` 為空）不能打開，設定頁說明要先設密碼。
+  - 「閒置多久後鎖定」：1／5（預設）／15／30 分鐘。
+  - 「切到背景就鎖」：立即／1 分鐘／跟閒置時間相同（預設：Mini App 立即、瀏覽器與桌面跟閒置相同）。
+  - 「全部鎖定」按鈕：所有登入中的裝置立刻鎖住。
+- 頂欄（或側欄底部）一顆鎖頭按鈕：手動立刻鎖住這台。
+- 鎖定畫面：整頁蓋住，只有密碼輸入框（可切換顯示）、錯誤剩餘次數、「忘記密碼」說明。**背景不顯示任何會話內容**（不做毛玻璃預覽，避免漏字）。
+- 解鎖後回到原本的畫面，草稿保留（草稿本來就存本機 `composerDrafts`）。
+
+### 3.2 什麼時候算「閒置」
+
+- 只把**人的操作**算活動：按鍵、點擊、捲動、觸控（前端節流，每 30 秒最多回報一次 `POST /auth/activity`）。
+- 輪詢、WebSocket 心跳、重連**不算**，但仍維持 token 有效（現有行為）。
+- 伺服器記每個 token 的 `last_activity`。任何擁有者請求進來時，若 `now - last_activity > 閒置時間`，當場把這個 token 標成鎖住並回 423。這樣電腦睡眠、手機 WebView 被凍結、前端計時器沒跑，回來第一個請求一樣會被擋。
+- 前端另外自己計時，到點就主動蓋上鎖定畫面（不必等下一個請求）。
+
+### 3.3 各入口的規則
+
+| 入口 | 新登入時 | 解鎖 |
+|---|---|---|
+| Telegram Mini App | **一律從鎖住開始**（`initData` 換到的新 token 帶 locked）。否則關掉重開 Mini App 就繞過了。解鎖後 1 分鐘內重開不用再解（寬限期，記在使用者層級） | web 密碼 |
+| 瀏覽器 | 剛用 web 密碼登入 = 已解鎖 | web 密碼 |
+| 桌面 | 同瀏覽器 | web 密碼；Windows Hello 留到第二期 |
+
+### 3.4 後端改動
+
+- `internal/auth`：
+  - `sessionEntry` 加 `locked bool`、`lastActivity time.Time`、`lockCh chan struct{}`（鎖住時 close，WebSocket 據此斷線；解鎖時換新的）。
+  - 新方法：`Lock(token)`、`LockAll()`、`Unlock(token)`、`Touch(token)`、`CheckIdle(token, idle) (locked bool)`。
+  - Telegram 的 tokens 另外依 `tg_id` 記 `unlockedUntil`（寬限期），讓同一使用者新開的 token 決定要不要從鎖住開始。
+- `internal/db`：新表 `app_lock`（單列）：`enabled`、`idle_seconds`、`background_policy`、`failed_count`、`blocked_until`。不存密碼，密碼仍只在 `config.yaml` 的 `password_hash`。設定放 DB 是因為要在設定頁改。
+- `server/auth_middleware.go`：在 TG session 與 web session 兩個分支驗證通過後，加一步鎖定檢查；鎖住回 `423 {"error":"locked","code":"app_locked"}`。白名單路由（不檢查鎖定）：`/auth/unlock`、`/auth/lock-status`、`/auth/logout`、`/config`、靜態資源。MCP、訪客、CLI bridge 分支不經過這段。
+- 新 API（`internal/api/applock.go`，全部 owner-only、明確 Bearer + JSON）：
+  - `GET /auth/lock-status`、`POST /auth/lock`、`POST /auth/lock-all`、`POST /auth/unlock`（`{password}`，上限 72 位元組，跟登入一樣）、`POST /auth/activity`。
+  - `PUT /settings/app-lock`：開關（要附 web 密碼）、閒置時間、切背景規則。
+- 密碼錯誤：同一使用者連續 5 次錯 → 15 分鐘內不接受解鎖，並發一則 Telegram 通知「有人在 <入口> 輸錯解鎖密碼 5 次」；瀏覽器／桌面的 token 直接撤銷，要重新登入。計數存 DB，重啟不歸零。解鎖和 `/auth/login` 共用同一個錯誤計數，免得鎖定畫面變成多一個猜密碼的入口。
+- 改密碼（`/auth/password`）現在會 `DeleteAll` web token；Telegram token 不受影響，但下次解鎖自然要用新密碼，不需另外處理。
+- WebSocket：`ws` 連線在 `auth_revoked` 旁邊多監聽 `lockCh`，收到就送一則 `{"type":"app_locked"}` 後關閉；前端收到就蓋上鎖定畫面，不要當成斷線重連。
+- 不開新套件：`internal/auth`（`arch_test.go` 的 L0）只放記憶體狀態，不碰 DB；鎖定設定、錯誤次數等落盤的部分放 `internal/db`，由 `internal/api`（L6）串起來，符合現有分層。
+
+### 3.5 手機上打密碼
+
+Mini App 每次重開都要解鎖，在手機上打完整 web 密碼會比 PIN 麻煩。第一版接受這點，靠兩件事減輕：
+- 1 分鐘寬限期：解鎖後 1 分鐘內重開不用再打。
+- 密碼框設 `autocomplete="current-password"`，讓 iOS／Android 的密碼管理器（Telegram WebView 支援的話）能自動填入。這點要實機確認。
+
+如果之後覺得太煩，第二期可加 Telegram 指紋／Face ID 當捷徑（§4 第 6 項），但仍以 web 密碼為主。
+
+### 3.6 前端改動
+
+- 新元件 `ui/AppLockScreen.js`：全頁覆蓋（`position:fixed; inset:0; z-index` 高於所有 dialog）、密碼輸入框、錯誤剩餘次數。鎖住時把主內容 `inert` 並移出 DOM 渲染（不只是蓋住），避免讀屏或選取漏字。
+- 新 hook `hooks/useAppLock.js`：活動偵測與節流回報、前端閒置計時、`visibilitychange` 與 Telegram `deactivated`／`activated` 事件、收到 423 或 `app_locked` 時切換狀態。
+- `core.js` 的統一 fetch：碰到 423 不當錯誤 toast，改觸發鎖定；解鎖後自動重送被擋的那一個請求（只限 GET；POST 讓使用者自己再按一次，避免重複送出訊息）。
+- 設定頁加「安全」分頁。
+- 鎖住期間停掉 30 秒輪詢與每秒 `/events` 重連，解鎖後恢復（順便省電）。
+
+### 3.7 忘記密碼
+
+跟現在忘記 web 密碼一樣：在電腦上改 `config.yaml`（或重跑設定精靈）重設密碼。另外提供 `claude-miniapp reset-app-lock` 把鎖定關掉（第一版未做：改回密碼就能解鎖，暫不需要）。兩者都要碰得到電腦本機，所以不算後門。
+
+### 3.8 測試
+
+- Go：`auth.Store` 鎖定／閒置／寬限期單元測試；middleware 423 與白名單路由；MCP／訪客不受影響；解鎖錯誤上限跨重啟、與登入共用錯誤計數；WebSocket 收到鎖定會關閉；`arch_test`。
+- 前端：`scripts/` 底下照既有瀏覽器測試寫一支 `app-lock.test.py`：閒置到點出現鎖定畫面、鎖住時 DOM 沒有會話文字、423 觸發鎖定、解鎖後草稿還在。
+- 手機實機（這裡做不到，要使用者）：iOS／Android Telegram 的密碼自動填入、切到背景再回來、關掉重開 Mini App。
+
+### 3.9 粗估
+
+後端約 1.5 天、前端約 1.5 天、測試與文件約 1 天，共 **約 4 天**。不用另存 PIN、不做生物辨識，比原本的 PIN 版本少約 1 天。
+
+---
+
+## 4. 第二期以後（可選）
+
+1. **電腦鎖屏時一起鎖**：桌面程式用 `WTSRegisterSessionNotification` 接 `WTS_SESSION_LOCK`，收到就鎖住本機桌面視窗的 token（或全部）。要用 `x/sys/windows`，不用新相依。約 1 天。也可以和 SSH 遠端授權計劃共用「電腦鎖屏中」這個狀態。
+2. **Windows Hello 解鎖桌面版**：走 WebAuthn platform authenticator。`127.0.0.1` 算安全環境，但 Wails v3 的 WebView2 是否支援 WebAuthn 要先實測；區網 `http://` 的瀏覽器不是安全環境，一定不能用。約 2 天＋實測。
+3. **鎖住時通知不帶內容**：現在 `notify.include_prompt` 預設開，Telegram 通知會帶提示詞前 120 字，鎖定時照樣出現在手機通知列。可以加「鎖定中通知只寫『有新動態』」。約半天。
+4. **鎖定時清空臨時密文**（`internal/vault`）：要不要做取決於你把秘密放進去後是否常離開。
+5. **敏感操作每次都要密碼**：例如開 Shell、批准 `rm`、建立分享連結。這跟 App 鎖是不同的東西，比較接近「二次確認」。
+6. **Telegram 指紋／Face ID 當捷徑**：用 `BiometricManager.updateBiometricToken` 在裝置安全區存一把伺服器產生的隨機金鑰（伺服器只存雜湊，綁 `tg_id` 與 `deviceId`），指紋通過才交出來換解鎖；啟用前要先用密碼解鎖一次，改密碼或「全部鎖定」時作廢。需要 Telegram 7.2 以上。約 1 天。
+
+---
+
+## 5. 待使用者決定
+
+已決定（2026-12-18）：做 §0 的 A（App 鎖），解鎖用原本的 web 密碼，不另設 PIN。
+
+還沒決定，實作前確認即可（沒回覆就照預設）：
+1. 閒置預設 5 分鐘、Mini App 一切到背景就鎖。
+2. Mini App 每次重開都要解鎖（1 分鐘寬限）。
+3. 第二期 1（電腦鎖屏時一起鎖）要不要排進第一版。
+
+## 6. 已知限制
+
+- 鎖定擋的是「拿到你已解鎖裝置的人」，擋不了已經控制你電腦的程式（它可以直接讀資料庫或設定檔）。
+- 解鎖和登入用同一組密碼：鎖定畫面被人偷看到你打密碼，等於登入密碼也外洩。這是用同一組密碼的代價。
+- 只有 Telegram 登入、沒設 web 密碼的部署不能開鎖定。

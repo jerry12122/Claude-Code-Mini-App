@@ -29,6 +29,21 @@ func (p *webPassword) login(password string, issue func() error) (bool, error) {
 	return true, issue()
 }
 
+// hasPassword 回答目前是否設有 web 密碼。
+func (p *webPassword) hasPassword() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.hash != ""
+}
+
+// check 只驗證密碼，不發登入（App 鎖定解鎖用）。
+func (p *webPassword) check(password string) bool {
+	p.mu.Lock()
+	hash := p.hash
+	p.mu.Unlock()
+	return hash != "" && config.CheckPassword(hash, password)
+}
+
 func (p *webPassword) register(app *fiber.App, cfg *config.Config, nets []net.IPNet) {
 	app.Post("/auth/password", api.JoinLimiter(), func(c *fiber.Ctx) error {
 		c.Set("Cache-Control", "no-store")

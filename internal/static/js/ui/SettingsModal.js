@@ -12,6 +12,7 @@ const SETTINGS_SECTIONS = [
   { id: 'automation', label: '權限與自動化' },
   { id: 'shares', label: '分享' },
   { id: 'account', label: '帳號' },
+  { id: 'lock', label: '鎖定' },
   { id: 'system', label: '系統資源與日誌' },
   { id: 'about', label: '關於與更新' },
 ];
@@ -746,6 +747,7 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
             {section === 'automation' && <GeneralSection part="automation" />}
             {section === 'shares' && <SharesSection onJumpToSession={onJumpToSession} />}
             {section === 'account' && <div className="ra-set-body"><PasswordSettings /></div>}
+            {section === 'lock' && <AppLockSettings />}
             {section === 'system' && <SystemLogsSection view={systemView} setView={setSystemView} />}
             {section === 'about' && <AboutSection buildInfo={buildInfo} desktopUpdate={desktopUpdate} />}
           </div>

@@ -72,6 +72,15 @@ func guardedSocket(handler func(*fiberws.Conn)) func(*fiberws.Conn) {
 		expiry, _ := c.Locals("auth_expires").(time.Time)
 		refresh, _ := c.Locals("auth_refresh").(func() bool)
 		interval, _ := c.Locals("auth_refresh_interval").(time.Duration)
+		// App 鎖定：上鎖時關閉連線；長連線期間也要定期檢查閒置，否則只開著畫面不操作永遠不會鎖。
+		lockCh, _ := c.Locals(localAppLockCh).(<-chan struct{})
+		idleCheck, _ := c.Locals(localAppLockIdleCheck).(func())
+		var idleTick <-chan time.Time
+		if idleCheck != nil {
+			ticker := time.NewTicker(appLockSocketIdleCheck)
+			defer ticker.Stop()
+			idleTick = ticker.C
+		}
 		var lastPong atomic.Int64
 		lastPong.Store(time.Now().UnixNano())
 		if refresh != nil {
@@ -98,11 +107,17 @@ func guardedSocket(handler func(*fiberws.Conn)) func(*fiberws.Conn) {
 		stopped, exited := make(chan struct{}), make(chan struct{})
 		go func() {
 			defer close(exited)
+			reason := "authentication ended"
 		watch:
 			for {
 				select {
 				case <-revoked:
 					break watch
+				case <-lockCh:
+					reason = "app locked"
+					break watch
+				case <-idleTick:
+					idleCheck()
 				case <-timeout:
 					break watch
 				case <-refreshTick:
@@ -116,7 +131,7 @@ func guardedSocket(handler func(*fiberws.Conn)) func(*fiberws.Conn) {
 					return
 				}
 			}
-			_ = c.WriteControl(fiberws.CloseMessage, fiberws.FormatCloseMessage(fiberws.ClosePolicyViolation, "authentication ended"), time.Now().Add(time.Second))
+			_ = c.WriteControl(fiberws.CloseMessage, fiberws.FormatCloseMessage(fiberws.ClosePolicyViolation, reason), time.Now().Add(time.Second))
 			// fasthttp's hijack Close is a no-op until the handler returns.
 			// Interrupt both reader and writer so the handler can actually return.
 			_ = c.NetConn().SetDeadline(time.Now())
