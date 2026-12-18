@@ -1,9 +1,10 @@
-# 功能計劃：App 鎖定（PIN／生物辨識）
+# 功能計劃：App 鎖定（用原本的 web 密碼解鎖）
 
 > 狀態：規劃草案，未實作（使用者規則：開發任務先規劃不實作）
+> 2026-12-18 使用者決定：解鎖用 miniapp 原本的 web 密碼，不另設 PIN。
 > 建立日期：2026-12-18
 > 對照程式：main `f2ff150`（v0.28.0 之後）
-> 目標：擁有者離開裝置一段時間後，miniapp 自動鎖住；要輸入 PIN 或用指紋／Face ID 才能再看到會話、送訊息或批准授權。背景任務照跑，不受鎖定影響。
+> 目標：擁有者離開裝置一段時間後，miniapp 自動鎖住；要輸入原本的 web 密碼才能再看到會話、送訊息或批准授權。背景任務照跑，不受鎖定影響。
 
 ---
 
@@ -13,7 +14,7 @@
 
 | 讀法 | 內容 | 本計劃 |
 |---|---|---|
-| A. App 鎖 | 像銀行 App：閒置或切到背景後鎖畫面，PIN／生物辨識解鎖 | **採用，下面全部在講這個** |
+| A. App 鎖 | 像銀行 App：閒置或切到背景後鎖畫面，輸入 web 密碼解鎖 | **採用，下面全部在講這個** |
 | B. 緊急全部鎖住 | 手機掉了時，一鍵讓所有裝置立刻鎖住或登出 | 併入 A 的第一版（§4.5「全部鎖定」） |
 | C. 鎖會話 | 把某個會話設成唯讀、不能送訊息或刪除 | 不在本計劃；若要的是這個，另開一份 |
 
@@ -37,8 +38,8 @@
 ### 1.2 可以沿用的零件
 
 - `auth.Store`：每個 token 已有 `exp` 與 `revoked` channel；`auth_middleware.go` 把 `auth_revoked` 放進 Locals，WebSocket 收到就斷線。鎖定可以照這個模式加一個 `locked` 訊號。
-- web 密碼的 bcrypt 與 `password_change.go` 的「明確 Bearer + JSON」寫法（防 CSRF），PIN 設定 API 照抄。
-- `api/ratelimit.go` 的 `LoginFailureLimiter`、`db.TryJoin` 的 PIN 錯誤次數鎖定（分享功能），可以參考做 PIN 錯誤上限。
+- web 密碼本身：`server/password_change.go` 的 `webPassword`（bcrypt 驗證、與登入共用同一把鎖）。解鎖直接呼叫同一個驗證，不另存任何雜湊。設定 API 照抄它的「明確 Bearer + JSON」寫法（防 CSRF）。
+- `api/ratelimit.go` 的 `LoginFailureLimiter`、`db.TryJoin` 的 PIN 錯誤次數鎖定（分享功能），解鎖的錯誤次數上限可以沿用。
 - 前端 `visibilitychange` 已在多處使用；Telegram SDK（`vendor/telegram-web-app.js`，2026-11-05 版）已含 `BiometricManager`、`SecureStorage`、`DeviceStorage`。
 - `internal/vault`（臨時密文）：鎖定時可以選擇一起清空。
 
@@ -65,13 +66,12 @@
 ### 3.1 使用者看到的樣子
 
 - 設定 → 新分頁「安全」：
-  - 「App 鎖定」開關（預設關）。打開時要先設 4–8 位數 PIN（輸入兩次）。
+  - 「App 鎖定」開關（預設關）。打開時要輸入一次 web 密碼確認。沒設 web 密碼的舊設定（`password_hash` 為空）不能打開，設定頁說明要先設密碼。
   - 「閒置多久後鎖定」：1／5（預設）／15／30 分鐘。
   - 「切到背景就鎖」：立即／1 分鐘／跟閒置時間相同（預設：Mini App 立即、瀏覽器與桌面跟閒置相同）。
-  - Mini App 裡才出現：「用指紋／Face ID 解鎖」開關。
   - 「全部鎖定」按鈕：所有登入中的裝置立刻鎖住。
 - 頂欄（或側欄底部）一顆鎖頭按鈕：手動立刻鎖住這台。
-- 鎖定畫面：整頁蓋住，只有 PIN 數字鍵盤（手機）或輸入框（桌面）、生物辨識按鈕、「忘記 PIN」。**背景不顯示任何會話內容**（不做毛玻璃預覽，避免漏字）。
+- 鎖定畫面：整頁蓋住，只有密碼輸入框（可切換顯示）、錯誤剩餘次數、「忘記密碼」說明。**背景不顯示任何會話內容**（不做毛玻璃預覽，避免漏字）。
 - 解鎖後回到原本的畫面，草稿保留（草稿本來就存本機 `composerDrafts`）。
 
 ### 3.2 什麼時候算「閒置」
@@ -83,11 +83,11 @@
 
 ### 3.3 各入口的規則
 
-| 入口 | 新登入時 | 解鎖方式 |
+| 入口 | 新登入時 | 解鎖 |
 |---|---|---|
-| Telegram Mini App | **一律從鎖住開始**（`initData` 換到的新 token 帶 locked）。否則關掉重開 Mini App 就繞過了。解鎖後 1 分鐘內重開不用再解（寬限期，記在使用者層級） | PIN，或生物辨識（§3.5） |
-| 瀏覽器 | 剛用 web 密碼登入 = 已解鎖（密碼就是更強的因素） | PIN；也可以直接用 web 密碼解 |
-| 桌面 | 同瀏覽器 | 同瀏覽器；Windows Hello 留到第二期 |
+| Telegram Mini App | **一律從鎖住開始**（`initData` 換到的新 token 帶 locked）。否則關掉重開 Mini App 就繞過了。解鎖後 1 分鐘內重開不用再解（寬限期，記在使用者層級） | web 密碼 |
+| 瀏覽器 | 剛用 web 密碼登入 = 已解鎖 | web 密碼 |
+| 桌面 | 同瀏覽器 | web 密碼；Windows Hello 留到第二期 |
 
 ### 3.4 後端改動
 
@@ -95,48 +95,45 @@
   - `sessionEntry` 加 `locked bool`、`lastActivity time.Time`、`lockCh chan struct{}`（鎖住時 close，WebSocket 據此斷線；解鎖時換新的）。
   - 新方法：`Lock(token)`、`LockAll()`、`Unlock(token)`、`Touch(token)`、`CheckIdle(token, idle) (locked bool)`。
   - Telegram 的 tokens 另外依 `tg_id` 記 `unlockedUntil`（寬限期），讓同一使用者新開的 token 決定要不要從鎖住開始。
-- `internal/db`：新表 `app_lock`（單列）：`enabled`、`pin_hash`（bcrypt）、`idle_seconds`、`background_policy`、`failed_count`、`blocked_until`；新表 `biometric_keys`：`tg_id`、`device_id`、`key_hash`、`created_at`。設定用一般 migration，不放 `config.yaml`（設定頁要能改，且不該寫回含密碼雜湊的設定檔）。
+- `internal/db`：新表 `app_lock`（單列）：`enabled`、`idle_seconds`、`background_policy`、`failed_count`、`blocked_until`。不存密碼，密碼仍只在 `config.yaml` 的 `password_hash`。設定放 DB 是因為要在設定頁改。
 - `server/auth_middleware.go`：在 TG session 與 web session 兩個分支驗證通過後，加一步鎖定檢查；鎖住回 `423 {"error":"locked","code":"app_locked"}`。白名單路由（不檢查鎖定）：`/auth/unlock`、`/auth/lock-status`、`/auth/logout`、`/config`、靜態資源。MCP、訪客、CLI bridge 分支不經過這段。
 - 新 API（`internal/api/applock.go`，全部 owner-only、明確 Bearer + JSON）：
-  - `GET /auth/lock-status`、`POST /auth/lock`、`POST /auth/lock-all`、`POST /auth/unlock`（`{pin}` 或 `{biometric_key}` 或 web 的 `{password}`）、`POST /auth/activity`。
-  - `PUT /settings/app-lock`：開關、改 PIN（要先通過舊 PIN 或 web 密碼）、閒置時間。
-- PIN 錯誤：同一使用者連續 5 次錯 → 15 分鐘內不接受 PIN，並發一則 Telegram 通知「有人在 <入口> 輸錯 PIN 5 次」；瀏覽器／桌面的 token 直接撤銷，要重新用 web 密碼登入。計數存 DB，重啟不歸零。
+  - `GET /auth/lock-status`、`POST /auth/lock`、`POST /auth/lock-all`、`POST /auth/unlock`（`{password}`，上限 72 位元組，跟登入一樣）、`POST /auth/activity`。
+  - `PUT /settings/app-lock`：開關（要附 web 密碼）、閒置時間、切背景規則。
+- 密碼錯誤：同一使用者連續 5 次錯 → 15 分鐘內不接受解鎖，並發一則 Telegram 通知「有人在 <入口> 輸錯解鎖密碼 5 次」；瀏覽器／桌面的 token 直接撤銷，要重新登入。計數存 DB，重啟不歸零。這個計數和 `/auth/login` 的限流分開算，免得鎖定畫面被拿來繞過登入限流，反之亦然。
+- 改密碼（`/auth/password`）現在會 `DeleteAll` web token；Telegram token 不受影響，但下次解鎖自然要用新密碼，不需另外處理。
 - WebSocket：`ws` 連線在 `auth_revoked` 旁邊多監聽 `lockCh`，收到就送一則 `{"type":"app_locked"}` 後關閉；前端收到就蓋上鎖定畫面，不要當成斷線重連。
-- 不開新套件：`internal/auth`（`arch_test.go` 的 L0）只放記憶體狀態，不碰 DB；PIN 雜湊、錯誤次數等落盤的部分放 `internal/db`，由 `internal/api`（L6）串起來，符合現有分層。
+- 不開新套件：`internal/auth`（`arch_test.go` 的 L0）只放記憶體狀態，不碰 DB；鎖定設定、錯誤次數等落盤的部分放 `internal/db`，由 `internal/api`（L6）串起來，符合現有分層。
 
-### 3.5 Telegram 生物辨識怎麼接
+### 3.5 手機上打密碼
 
-Telegram 的 `BiometricManager`（Bot API 7.2+）不會告訴伺服器「指紋過了」，它只是在裝置的安全區存一串 token，通過指紋／Face ID 才交出來。所以：
+Mini App 每次重開都要解鎖，在手機上打完整 web 密碼會比 PIN 麻煩。第一版接受這點，靠兩件事減輕：
+- 1 分鐘寬限期：解鎖後 1 分鐘內重開不用再打。
+- 密碼框設 `autocomplete="current-password"`，讓 iOS／Android 的密碼管理器（Telegram WebView 支援的話）能自動填入。這點要實機確認。
 
-1. 使用者在 Mini App 設定裡打開「用指紋解鎖」→ 先用 PIN 解鎖一次 → 伺服器產生 32 位元組隨機 `biometric_key`，只存雜湊（綁 `tg_id` + `BiometricManager.deviceId`）並把原值回給前端。
-2. 前端呼叫 `biometricManager.updateBiometricToken(key)` 存進裝置，然後丟掉記憶體裡的值。
-3. 解鎖時 `biometricManager.authenticate({reason:"解鎖 miniapp"}, cb)`，成功會拿到 token → `POST /auth/unlock {biometric_key}`。
-4. 改 PIN、「全部鎖定」或在桌面按「移除所有生物辨識」時，伺服器刪掉雜湊；裝置上的舊值自然失效。
-5. Telegram 版本太舊（`!isVersionAtLeast('7.2')`）或 `isBiometricAvailable=false` 時不顯示這個選項。Telegram Desktop 沒有生物辨識，只能用 PIN。
+如果之後覺得太煩，第二期可加 Telegram 指紋／Face ID 當捷徑（§4 第 6 項），但仍以 web 密碼為主。
 
 ### 3.6 前端改動
 
-- 新元件 `ui/AppLockScreen.js`：全頁覆蓋（`position:fixed; inset:0; z-index` 高於所有 dialog）、PIN 鍵盤、錯誤剩餘次數、生物辨識按鈕。鎖住時把主內容 `inert` 並移出 DOM 渲染（不只是蓋住），避免讀屏或選取漏字。
+- 新元件 `ui/AppLockScreen.js`：全頁覆蓋（`position:fixed; inset:0; z-index` 高於所有 dialog）、密碼輸入框、錯誤剩餘次數。鎖住時把主內容 `inert` 並移出 DOM 渲染（不只是蓋住），避免讀屏或選取漏字。
 - 新 hook `hooks/useAppLock.js`：活動偵測與節流回報、前端閒置計時、`visibilitychange` 與 Telegram `deactivated`／`activated` 事件、收到 423 或 `app_locked` 時切換狀態。
 - `core.js` 的統一 fetch：碰到 423 不當錯誤 toast，改觸發鎖定；解鎖後自動重送被擋的那一個請求（只限 GET；POST 讓使用者自己再按一次，避免重複送出訊息）。
 - 設定頁加「安全」分頁。
 - 鎖住期間停掉 30 秒輪詢與每秒 `/events` 重連，解鎖後恢復（順便省電）。
 
-### 3.7 「忘記 PIN」
+### 3.7 忘記密碼
 
-- 瀏覽器／桌面：用 web 密碼解鎖，解開後到設定改 PIN。
-- Mini App：在鎖定畫面說明「請到電腦上用密碼登入後重設 PIN」。
-- 都沒辦法時：在電腦上執行 `claude-miniapp reset-app-lock`（或刪掉 `app_lock` 那一列）。這要能碰到電腦本機，所以不算後門。
+跟現在忘記 web 密碼一樣：在電腦上改 `config.yaml`（或重跑設定精靈）重設密碼。另外提供 `claude-miniapp reset-app-lock` 把鎖定關掉。兩者都要碰得到電腦本機，所以不算後門。
 
 ### 3.8 測試
 
-- Go：`auth.Store` 鎖定／閒置／寬限期單元測試；middleware 423 與白名單路由；MCP／訪客不受影響；PIN 錯誤上限跨重啟；WebSocket 收到鎖定會關閉；`arch_test`。
+- Go：`auth.Store` 鎖定／閒置／寬限期單元測試；middleware 423 與白名單路由；MCP／訪客不受影響；解鎖錯誤上限跨重啟、與登入限流分開計數；WebSocket 收到鎖定會關閉；`arch_test`。
 - 前端：`scripts/` 底下照既有瀏覽器測試寫一支 `app-lock.test.py`：閒置到點出現鎖定畫面、鎖住時 DOM 沒有會話文字、423 觸發鎖定、解鎖後草稿還在。
-- 手機實機（這裡做不到，要使用者）：iOS／Android Telegram 的 Face ID／指紋、切到背景再回來、關掉重開 Mini App。
+- 手機實機（這裡做不到，要使用者）：iOS／Android Telegram 的密碼自動填入、切到背景再回來、關掉重開 Mini App。
 
 ### 3.9 粗估
 
-後端約 2 天、前端約 2 天、測試與文件約 1 天，共 **約 5 天**。生物辨識那段約佔其中 1 天；第一版不做的話約 4 天。
+後端約 1.5 天、前端約 1.5 天、測試與文件約 1 天，共 **約 4 天**。不用另存 PIN、不做生物辨識，比原本的 PIN 版本少約 1 天。
 
 ---
 
@@ -146,20 +143,22 @@ Telegram 的 `BiometricManager`（Bot API 7.2+）不會告訴伺服器「指紋�
 2. **Windows Hello 解鎖桌面版**：走 WebAuthn platform authenticator。`127.0.0.1` 算安全環境，但 Wails v3 的 WebView2 是否支援 WebAuthn 要先實測；區網 `http://` 的瀏覽器不是安全環境，一定不能用。約 2 天＋實測。
 3. **鎖住時通知不帶內容**：現在 `notify.include_prompt` 預設開，Telegram 通知會帶提示詞前 120 字，鎖定時照樣出現在手機通知列。可以加「鎖定中通知只寫『有新動態』」。約半天。
 4. **鎖定時清空臨時密文**（`internal/vault`）：要不要做取決於你把秘密放進去後是否常離開。
-5. **敏感操作每次都要 PIN**：例如開 Shell、批准 `rm`、建立分享連結。這跟 App 鎖是不同的東西，比較接近「二次確認」。
+5. **敏感操作每次都要密碼**：例如開 Shell、批准 `rm`、建立分享連結。這跟 App 鎖是不同的東西，比較接近「二次確認」。
+6. **Telegram 指紋／Face ID 當捷徑**：用 `BiometricManager.updateBiometricToken` 在裝置安全區存一把伺服器產生的隨機金鑰（伺服器只存雜湊，綁 `tg_id` 與 `deviceId`），指紋通過才交出來換解鎖；啟用前要先用密碼解鎖一次，改密碼或「全部鎖定」時作廢。需要 Telegram 7.2 以上。約 1 天。
 
 ---
 
 ## 5. 待使用者決定
 
-1. 要的是不是 §0 的 A（App 鎖）？還是其實是 C（鎖會話）？
-2. 第一版要不要包含 Telegram 生物辨識（+1 天），還是先只做 PIN？
-3. 閒置預設 5 分鐘、Mini App 一切到背景就鎖，這兩個預設可以嗎？
-4. Mini App 每次重開都要解鎖（1 分鐘寬限），可以接受嗎？這是 Telegram 端要有意義的前提，但會比現在多一步。
-5. 第二期 1（電腦鎖屏時一起鎖）要不要一起排進第一版？
+已決定（2026-12-18）：做 §0 的 A（App 鎖），解鎖用原本的 web 密碼，不另設 PIN。
+
+還沒決定，實作前確認即可（沒回覆就照預設）：
+1. 閒置預設 5 分鐘、Mini App 一切到背景就鎖。
+2. Mini App 每次重開都要解鎖（1 分鐘寬限）。
+3. 第二期 1（電腦鎖屏時一起鎖）要不要排進第一版。
 
 ## 6. 已知限制
 
 - 鎖定擋的是「拿到你已解鎖裝置的人」，擋不了已經控制你電腦的程式（它可以直接讀資料庫或設定檔）。
-- PIN 只有 4–8 位數，安全性靠錯誤次數上限；伺服器上的 bcrypt 雜湊若外洩，可在短時間被窮舉，所以 PIN **不能**取代 web 密碼。
-- Telegram 生物辨識的 token 由 Telegram App 保管，安全性取決於 Telegram 的實作。
+- 解鎖和登入用同一組密碼：鎖定畫面被人偷看到你打密碼，等於登入密碼也外洩。這是用同一組密碼的代價。
+- 只有 Telegram 登入、沒設 web 密碼的部署不能開鎖定。
