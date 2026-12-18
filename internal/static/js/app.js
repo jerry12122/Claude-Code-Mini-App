@@ -107,6 +107,9 @@ function App() {
   };
   const [settingsOpen, setSettingsOpen] = useState(false);
   const lastEscTimeRef = useRef(0);
+  const appLock = useAppLock(authed);
+  const appLocked = authed && appLock.locked;
+  useEffect(() => { if (appLocked) setSettingsOpen(false); }, [appLocked]);
 
   // 桌面可更新；瀏覽器與 Telegram 只讀版本並通知。
   const desktopUpdate = useDesktopUpdate({ enabled: authed, onOpen: () => setSettingsOpen(true) });
@@ -412,7 +415,7 @@ function App() {
       return;
     }
     apiFetch('/sessions').then((res) => {
-      if (res.ok) acceptAuth();
+      if (res.ok || res.status === 423) acceptAuth(); // 423：已登入但鎖住，進入後顯示鎖定畫面
     }).catch(() => {}).finally(() => setChecking(false));
   }, []);
 
@@ -762,9 +765,10 @@ function App() {
             <p>{telegramAuthEnded ? '登入已失效，請關閉後重新開啟 Mini App；草稿會保留。' : '暫時無法連線，請稍後重試。'}</p>
             <button className="mt-4 rounded-lg px-4 py-2 bg-ra-raised" onClick={() => telegramAuthEnded ? tgApp.close() : location.reload()}>{telegramAuthEnded ? '關閉 Mini App' : '重試'}</button>
           </div> : <PasswordView onSuccess={acceptAuth} />)
+        : appLocked ? <AppLockScreen onUnlock={appLock.unlock} />
         : (isWideScreen ? renderAuthedLayout() : <main className="h-app" data-view={mobileView}>{renderAuthedLayout()}</main>)
       }
-      <SettingsModal
+      {!appLocked && <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         desktopUpdate={desktopUpdate}
@@ -777,8 +781,8 @@ function App() {
           setSettingsOpen(false);
           selectSession(hit);
         }}
-      />
-      {authed && <QuickSwitcher sessions={sidebarSortedSessions} onSelect={selectSession} />}
+      />}
+      {authed && !appLocked && <QuickSwitcher sessions={sidebarSortedSessions} onSelect={selectSession} />}
     </>
   );
 }
