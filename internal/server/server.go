@@ -179,12 +179,17 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	registerFrontend(app, assets)
 
 	authH := api.NewAuthHandler(cfg, database, sessions, telegramSessions, allowedNets, password.login)
-	app.Post("/auth/login", smallJSONBody, api.LoginFailureLimiter(), authH.Login)
+	lock := newAppLock(database, cfg, sessions, telegramSessions, password)
+	authH.TelegramStartsLocked = lock.telegramStartsLocked
+	// 登入與解鎖共用同一份錯誤計數，不能換個入口重新猜。
+	passwordLimit := api.LoginFailureLimiter()
+	app.Post("/auth/login", smallJSONBody, passwordLimit, authH.Login)
 	password.register(app, cfg, allowedNets)
 	app.Post("/auth/telegram", api.JoinLimiter(), smallJSONBody, authH.Telegram)
 	app.Post("/auth/logout", authH.Logout)
 
-	authMiddleware := newAuthMiddleware(cfg, database, sessions, telegramSessions, allowedNets, sessionTTL)
+	authMiddleware := newAuthMiddleware(cfg, database, sessions, telegramSessions, allowedNets, sessionTTL, lock)
+	lock.register(app, authMiddleware, passwordLimit)
 	sh := registerSessionRoutes(app, authMiddleware, database, assets)
 	sh.SyncModelOptions = func() []string { return syncModelOptions(database) }
 	registerSettingsRoutes(app, authMiddleware, database, cfg, authH)
