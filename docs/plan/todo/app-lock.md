@@ -100,7 +100,7 @@
 - 新 API（`internal/api/applock.go`，全部 owner-only、明確 Bearer + JSON）：
   - `GET /auth/lock-status`、`POST /auth/lock`、`POST /auth/lock-all`、`POST /auth/unlock`（`{password}`，上限 72 位元組，跟登入一樣）、`POST /auth/activity`。
   - `PUT /settings/app-lock`：開關（要附 web 密碼）、閒置時間、切背景規則。
-- 密碼錯誤：同一使用者連續 5 次錯 → 15 分鐘內不接受解鎖，並發一則 Telegram 通知「有人在 <入口> 輸錯解鎖密碼 5 次」；瀏覽器／桌面的 token 直接撤銷，要重新登入。計數存 DB，重啟不歸零。這個計數和 `/auth/login` 的限流分開算，免得鎖定畫面被拿來繞過登入限流，反之亦然。
+- 密碼錯誤：同一使用者連續 5 次錯 → 15 分鐘內不接受解鎖，並發一則 Telegram 通知「有人在 <入口> 輸錯解鎖密碼 5 次」；瀏覽器／桌面的 token 直接撤銷，要重新登入。計數存 DB，重啟不歸零。解鎖和 `/auth/login` 共用同一個錯誤計數，免得鎖定畫面變成多一個猜密碼的入口。
 - 改密碼（`/auth/password`）現在會 `DeleteAll` web token；Telegram token 不受影響，但下次解鎖自然要用新密碼，不需另外處理。
 - WebSocket：`ws` 連線在 `auth_revoked` 旁邊多監聽 `lockCh`，收到就送一則 `{"type":"app_locked"}` 後關閉；前端收到就蓋上鎖定畫面，不要當成斷線重連。
 - 不開新套件：`internal/auth`（`arch_test.go` 的 L0）只放記憶體狀態，不碰 DB；鎖定設定、錯誤次數等落盤的部分放 `internal/db`，由 `internal/api`（L6）串起來，符合現有分層。
@@ -127,7 +127,7 @@ Mini App 每次重開都要解鎖，在手機上打完整 web 密碼會比 PIN �
 
 ### 3.8 測試
 
-- Go：`auth.Store` 鎖定／閒置／寬限期單元測試；middleware 423 與白名單路由；MCP／訪客不受影響；解鎖錯誤上限跨重啟、與登入限流分開計數；WebSocket 收到鎖定會關閉；`arch_test`。
+- Go：`auth.Store` 鎖定／閒置／寬限期單元測試；middleware 423 與白名單路由；MCP／訪客不受影響；解鎖錯誤上限跨重啟、與登入共用錯誤計數；WebSocket 收到鎖定會關閉；`arch_test`。
 - 前端：`scripts/` 底下照既有瀏覽器測試寫一支 `app-lock.test.py`：閒置到點出現鎖定畫面、鎖住時 DOM 沒有會話文字、423 觸發鎖定、解鎖後草稿還在。
 - 手機實機（這裡做不到，要使用者）：iOS／Android Telegram 的密碼自動填入、切到背景再回來、關掉重開 Mini App。
 
