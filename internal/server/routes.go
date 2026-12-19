@@ -152,11 +152,11 @@ func registerSessionRoutes(app *fiber.App, authMiddleware fiber.Handler, databas
 func registerSettingsRoutes(app *fiber.App, authMiddleware fiber.Handler, database *db.DB, cfg *config.Config, authH *api.AuthHandler) {
 	sth := api.NewSettingsHandler(database, cfg.QuotaGuardPercent)
 	app.Get("/settings/appearance", authMiddleware, sth.GetAppearance)
-	app.Put("/settings/appearance", authMiddleware, sth.PutAppearance)
+	app.Put("/settings/appearance", authMiddleware, settingsOwnerOnly, sth.PutAppearance)
 	app.Get("/settings/general", authMiddleware, sth.GetGeneral)
-	app.Put("/settings/general", authMiddleware, sth.PutGeneral)
+	app.Put("/settings/general", authMiddleware, settingsOwnerOnly, sth.PutGeneral)
 	app.Get("/settings/global-instruction", authMiddleware, sth.GetGlobalInstruction)
-	app.Put("/settings/global-instruction", authMiddleware, sth.PutGlobalInstruction)
+	app.Put("/settings/global-instruction", authMiddleware, settingsOwnerOnly, sth.PutGlobalInstruction)
 
 	ph := api.NewAgentProfileHandler(database)
 	app.Get("/agent-profiles", authMiddleware, ph.List)
@@ -228,7 +228,7 @@ func registerSockets(app *fiber.App, authMiddleware fiber.Handler, database *db.
 	app.Use("/logs/ws", requireWebSocketUpgrade)
 	app.Get("/logs/ws", authMiddleware, fiberws.New(guardedSocket(ws.NewLogStreamHandler())))
 	app.Get("/logs/level", authMiddleware, api.GetLogLevel)
-	app.Put("/logs/level", authMiddleware, api.PutLogLevel)
+	app.Put("/logs/level", authMiddleware, settingsOwnerOnly, api.PutLogLevel)
 	handlerOpts := []ws.HandlerOption{
 		ws.WithQuotaGuardPercent(cfg.QuotaGuardPercent),
 		ws.WithQuotaGuardSettings(func() (bool, float64) {
