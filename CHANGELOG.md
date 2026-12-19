@@ -11,6 +11,8 @@
 - 設定新增「MCP」分頁：開關服務、產生與撤銷 token、看每把 token 最後什麼時候從哪裡用過、調互問跳數上限，並附 Claude Code、Codex 與通用 JSON 的連線設定，可一鍵複製；剛產生的 token 只顯示一次，會直接帶進連線設定
 - 設定「一般」新增 Telegram 通知（出錯、中斷、Shell 出錯、附不附提示與長度）、網頁登入時通知誰、登入有效期，原本只能改 config.yaml，現在改了立即生效。沒改過時沿用 config.yaml
 - 「系統資源與日誌」切換的 Debug 日誌會記住，重啟後不再回到 LOG_LEVEL
+- 設定新增「伺服器」分頁：只讀顯示 IP 範圍與你現在的 IP、信任的代理、bot token 有沒有設、Shell 狀態與免確認指令、訊息上限、工作室 PM 的 skill 資料夾；`no_auth` 開著時顯示紅色警告。可以檢查各 agent CLI 的實際路徑與版本
+- Windows 可以在「伺服器」分頁重新載入環境變數：改了 MCP 需要的 API key 或 PATH 後，不必重開 miniapp，下一則訊息起 agent 就讀得到。改 MCP 或 skill 的設定檔本來就不用重開
 - config.yaml 的 `mcp_token` 照舊有效，有它時 MCP 一律開著；MCP 連回自己的 WebSocket 改用每次啟動隨機產生的內部憑證，撤銷 token 不影響
 
 ### 修正

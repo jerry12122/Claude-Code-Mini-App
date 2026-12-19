@@ -5,6 +5,7 @@
 //   Agent 帳號：Claude、Codex 的多帳號（AgentProfileSettings.js）。
 //   MCP：服務開關、token、互問跳數與連線範例（MCPSettings.js）。
 //   一般 → Telegram 通知與登入有效期（RuntimePrefsSettings.js）。
+//   伺服器：只讀顯示 config 的存取、Shell 等設定，檢查 CLI 與重新載入環境變數（ServerSettings.js）。
 //   分享／帳號（伺服器允許改密碼時才出現）／系統資源與日誌／關於與更新。
 // 外觀本機 localStorage 當快取；伺服器 SQLite 為準（見 core.js putAppearance / hydrateAppearanceFromServer）。
 // 一般設定不做本機快取，見 GeneralSection。零件在 SettingsParts.js。
@@ -18,6 +19,7 @@ const SETTINGS_SECTIONS = [
   { id: 'shares', label: '分享' },
   { id: 'account', label: '帳號' },
   { id: 'lock', label: '鎖定' },
+  { id: 'server', label: '伺服器' },
   { id: 'system', label: '系統資源與日誌' },
   { id: 'about', label: '關於與更新' },
 ];
@@ -755,6 +757,7 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
             {section === 'shares' && <SharesSection onJumpToSession={onJumpToSession} />}
             {section === 'account' && <div className="ra-set-body"><PasswordSettings /></div>}
             {section === 'lock' && <AppLockSettings />}
+            {section === 'server' && <ServerSettings />}
             {section === 'system' && <SystemLogsSection view={systemView} setView={setSystemView} />}
             {section === 'about' && <AboutSection buildInfo={buildInfo} desktopUpdate={desktopUpdate} />}
           </div>

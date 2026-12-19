@@ -211,6 +211,7 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	sh.SyncModelOptions = func() []string { return syncModelOptions(database) }
 	registerSettingsRoutes(app, authMiddleware, database, cfg, authH)
 	prefs.register(app, authMiddleware)
+	registerServerSettings(app, authMiddleware, cfg)
 	registerDesktopUpdateRoutes(app, authMiddleware)
 	registerWorkspaceRoutes(app, authMiddleware, database)
 
