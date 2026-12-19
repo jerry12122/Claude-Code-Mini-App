@@ -147,6 +147,8 @@ func (t *runTurn) settleQueue() {
 		if err := releaseQuotaResumeRun(h.database, h.sessionID, t.owned, t.generation); err != nil {
 			slog.Info(fmt.Sprintf("[ws] quota resume release: %v", err))
 		}
+		// 這一輪進行中使用者按了密文卡：現在才替他叫醒 agent（會排在已排隊的訊息後面）。
+		h.sendDeferredWakes()
 		h.drainIfIdle()
 	default:
 		refreshQuota := h.ho.quotaResumeRefresh
@@ -163,6 +165,9 @@ func (t *runTurn) settleQueue() {
 			slog.Info(fmt.Sprintf("[ws] quota resume release: %v", err))
 		}
 		h.pauseQueue()
+		if t.cancelled {
+			dropDeferredWakes(h.sessionID)
+		}
 		if (t.runFailed || !t.succeeded) && !t.cancelled && t.userMsgID > 0 {
 			go h.offerAccountSwitch(100, t.userPrompt, true)
 		}
