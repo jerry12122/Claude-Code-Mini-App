@@ -108,6 +108,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     permTools, setPermTools, permRetryTools,
     question, questionError,
     codexMode, codexModePending, changeCodexMode,
+    accountOffer, setAccountOffer,
     mode, setMode,
     modelSel, setModelSel,
     effortSel, setEffortSel,
@@ -1385,6 +1386,15 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
         </button>
       )}
       </div>
+
+      {!isGuest && accountOffer && accountOffer.sessionId === session.id && (
+        <AccountSwitchCard session={session} offer={accountOffer} onDismiss={() => setAccountOffer(null)}
+          onContinue={(offer) => {
+            setAccountOffer(null);
+            if (offer.resend_text) handleSend(offer.resend_text);
+            else sendOrToast({ type: 'queue_resume' });
+          }} />
+      )}
 
       <QuotaResumeBanner
         resume={quotaResume}

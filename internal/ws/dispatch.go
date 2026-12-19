@@ -87,9 +87,11 @@ type sessionDispatcher struct {
 	broadcastQueue           func()
 	broadcast                func(serverMsg)
 	// quotaGuard 非 nil 時，伺服器自動啟動佇列下一則前先呼叫；回傳非空字串＝額度不足的原因，需暫停佇列。
-	quotaGuard     func() string
-	runNowWait     time.Duration
-	ownerQuestions bool
+	quotaGuard func() string
+	// onQuotaGuardPause 在額度守門暫停佇列後呼叫（提醒切換帳號）；nil 表示不提醒。
+	onQuotaGuardPause func()
+	runNowWait        time.Duration
+	ownerQuestions    bool
 }
 
 func (d *sessionDispatcher) busy(s *db.Session) bool {
@@ -228,6 +230,9 @@ func (d *sessionDispatcher) drainLocked(guarded bool) {
 			_ = d.database.SetQueuePaused(d.sessionID, true)
 			_ = d.database.SetSessionLastError(d.sessionID, reason)
 			d.broadcast(serverMsg{Type: "error", Content: reason})
+			if d.onQuotaGuardPause != nil {
+				d.onQuotaGuardPause()
+			}
 			return
 		}
 	}

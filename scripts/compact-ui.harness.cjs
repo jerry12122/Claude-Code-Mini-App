@@ -15,7 +15,7 @@ const files = [
   'hooks/useGitStatus.js', 'hooks/composerDrafts.js', 'hooks/cliArgs.js', 'hooks/replyOptions.js', 'hooks/messageRows.js',
   'hooks/quotaMetrics.js', 'hooks/forwardPrompt.js', 'ui/icons.js', 'ui/uiAtoms.js', 'ui/ErrorBoundary.js', 'hooks/useChatComposer.js',
   'chat/AttachmentCards.js', 'hooks/agentProfiles.js', 'ui/LaunchSettings.js', 'chat/ChatHeader.js', 'chat/ComposerTools.js', 'chat/SessionActionCards.js', 'chat/ReplyOptions.js', 'hooks/secretCrypto.js', 'hooks/secretPrompts.js', 'chat/SecretCards.js',
-  'hooks/quotaResumeBanner.js', 'chat/QuotaResumeBanner.js', 'chat/VirtualMessages.js',
+  'hooks/quotaResumeBanner.js', 'chat/QuotaResumeBanner.js', 'chat/AccountSwitchCard.js', 'chat/VirtualMessages.js',
   'hooks/useChatSocket.js', 'chat/ChatView.js',
 ].filter((file) => fs.existsSync(path.join(root, file)));
 

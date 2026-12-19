@@ -132,6 +132,8 @@ func (h *wsConn) initDispatcher() {
 		ownerQuestions: h.canUseCodexQuestions(),
 		start:          h.startInput, reply: h.send, broadcastQueue: h.broadcastQueue, broadcast: h.broadcast,
 		quotaGuard: quotaGuardFor(h.quotaSvc, h.quotaKey, h.ho.quotaGuardPercent, h.ho.quotaGuardSettings),
+		// 額度守門暫停佇列時，提醒可以切到其他帳號繼續。
+		onQuotaGuardPause: func() { go h.offerAccountSwitch(h.guardThreshold(), "", false) },
 	}
 	h.drainIfIdle = h.dispatcher.Drain
 	h.resumeQueue = h.dispatcher.Resume
