@@ -128,3 +128,18 @@ func TestPrepareConsultHopChain(t *testing.T) {
 		t.Fatal("問自己應被拒絕")
 	}
 }
+
+func TestDepsHopsReadsLiveValue(t *testing.T) {
+	limit := 2
+	d := &deps{maxHops: 9, hopsFn: func() int { return limit }}
+	if got := d.hops(); got != 2 {
+		t.Fatalf("hops=%d，應讀執行時的 2", got)
+	}
+	limit = 7
+	if got := d.hops(); got != 7 {
+		t.Fatalf("改設定後 hops=%d，應為 7", got)
+	}
+	if got := (&deps{maxHops: 4}).hops(); got != 4 {
+		t.Fatalf("沒有 hopsFn 時 hops=%d，應沿用 maxHops", got)
+	}
+}

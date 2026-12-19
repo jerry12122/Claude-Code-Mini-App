@@ -38,12 +38,14 @@ web:
 # 仍監聽所有網路介面，不會限制為 localhost；不可搭配公開 Tunnel。
 no_auth: false
 
-# 供其他 agent（MCP client）呼叫 /mcp 的固定 service token；留空則 /mcp 停用。
+# MCP（讓其他 agent 呼叫 /mcp）建議在設定頁「MCP」開啟並產生 token，改完立即生效。
+# 這裡也可以寫一把固定 token：寫了之後 MCP 一律開著，這把 token 在網頁唯讀，要改或撤銷只能改這裡並重啟。
 # 用法：Authorization: Bearer <mcp_token>
 # mcp_token: "change-me-too"
 
 # session 互問（帶 from_session_id 的 send_message / ask_session）的跳數上限，
 # 擋住 A↔B 互相轉問無限燒額度；使用者直接輸入會把計數歸零。預設 5。
+# 這個值只是「設定頁尚未儲存過」時的初始值；在設定頁儲存後以設定頁為準。
 # mcp_max_hops: 5
 
 # 額度硬守門：伺服器要「自動啟動佇列中的下一則訊息」時，若該 provider 的額度快取不是 stale、
