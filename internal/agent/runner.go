@@ -40,6 +40,8 @@ type RunOptions struct {
 	RequestPermission func(ctx context.Context, req PermissionRequest) string
 	// RequestQuestion 等待本輪的使用者回答；取消或失效時不傳答案。
 	RequestQuestion func(context.Context, []Question) (map[string][]string, error)
+	// Account 是這個會話用的 agent 帳號；nil 代表沿用伺服器自己的環境。runner 以 Account.Env 組子程序環境。
+	Account *Account
 	// OnStart 在子進程 cmd.Start() 成功後立即呼叫，帶入 PID。
 	// 供呼叫端記錄 PID 以便日後送出優雅停止信號（第一次按停止時使用）。nil 表示不需要。
 	OnStart func(pid int)

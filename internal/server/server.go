@@ -168,10 +168,15 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	telegramSessions := auth.NewStore(sessionTTL)
 	password := &webPassword{hash: cfg.Web.PasswordHash, sessions: sessions, persist: cfg.SavePasswordHash}
 
+	configAccounts, err := configAccountDefs(cfg)
+	if err != nil {
+		return nil, err
+	}
 	database, err := openNormalDB(cfg, external)
 	if err != nil {
 		return nil, err
 	}
+	ws.SetAccountSource(accountSource(configAccounts, database))
 
 	app := newNormalApp(cfg)
 	// 首頁、JS、favicon 與分享頁都來自同一個前端資源來源（static.Assets）。

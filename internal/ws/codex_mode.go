@@ -77,7 +77,13 @@ func (h *wsConn) startCodexModeExit(s *db.Session, requestID string) {
 	if resolvedModel == "" {
 		resolvedModel = model.ParseModelFromCliArgs(s.CliExtraArgs)
 	}
+	account, err := ResolveAccount(s.AgentType, s.AgentProfile)
+	if err != nil {
+		h.send(serverMsg{Type: "error", Code: "failed", RequestID: requestID, Content: err.Error()})
+		return
+	}
 	opts := agent.RunOptions{
+		Account:   account,
 		SessionID: s.AgentSessionID,
 		WorkDir:   s.WorkDir,
 		ExtraArgs: map[string]string{agent.ArgModel: resolvedModel, agent.ArgEffort: s.Effort},

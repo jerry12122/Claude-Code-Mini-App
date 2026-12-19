@@ -24,12 +24,12 @@ const (
 	appServerJobLimit          = 256
 )
 
-func startAppServerProcess(binPath, cwd string, stdin, stdout *os.File) (appServerProcess, error) {
+func startAppServerProcess(binPath, cwd string, env []string, stdin, stdout *os.File) (appServerProcess, error) {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return appServerProcess{}, err
 	}
-	process, err := launchAppServerInJob(binPath, cwd, stdin, stdout, job)
+	process, err := launchAppServerInJob(binPath, cwd, env, stdin, stdout, job)
 	if err != nil {
 		return appServerProcess{}, errors.Join(err, windows.CloseHandle(job))
 	}
@@ -44,7 +44,7 @@ func setAppServerJobLimit(job windows.Handle, limit uint32) error {
 	return err
 }
 
-func launchAppServerInJob(binPath, cwd string, stdin, stdout *os.File, job windows.Handle) (appServerProcess, error) {
+func launchAppServerInJob(binPath, cwd string, env []string, stdin, stdout *os.File, job windows.Handle) (appServerProcess, error) {
 	if err := setAppServerJobLimit(job, appServerJobLimit); err != nil {
 		return appServerProcess{}, err
 	}
@@ -103,10 +103,13 @@ func launchAppServerInJob(binPath, cwd string, stdin, stdout *os.File, job windo
 	startup.Flags = windows.STARTF_USESTDHANDLES
 	startup.StdInput, startup.StdOutput, startup.StdErr = inherited[0], inherited[1], inherited[2]
 	startup.ProcThreadAttributeList = attrs.List()
-	env := utf16.Encode([]rune(strings.Join(codexEnv(), "\x00") + "\x00\x00"))
+	if env == nil {
+		env = codexEnv(nil)
+	}
+	envBlock := utf16.Encode([]rune(strings.Join(env, "\x00") + "\x00\x00"))
 	var pi windows.ProcessInformation
 	flags := uint32(windows.EXTENDED_STARTUPINFO_PRESENT | windows.CREATE_UNICODE_ENVIRONMENT | windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP)
-	err = windows.CreateProcess(executable, argv, nil, nil, true, flags, &env[0], workDir, &startup.StartupInfo, &pi)
+	err = windows.CreateProcess(executable, argv, nil, nil, true, flags, &envBlock[0], workDir, &startup.StartupInfo, &pi)
 	runtime.KeepAlive(attrs)
 	if err != nil {
 		return appServerProcess{}, err

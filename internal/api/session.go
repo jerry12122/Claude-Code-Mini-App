@@ -164,6 +164,7 @@ func (h *SessionHandler) Create(c *fiber.Ctx) error {
 		WorkDir           string          `json:"work_dir"`
 		PermissionMode    string          `json:"permission_mode"`
 		AgentType         string          `json:"agent_type"`
+		AgentProfile      string          `json:"agent_profile"`
 		CliExtraArgs      []string        `json:"cli_extra_args"`
 		InputMode         string          `json:"input_mode"`
 		CodexMode         json.RawMessage `json:"codex_mode"`
@@ -261,10 +262,11 @@ func (h *SessionHandler) Create(c *fiber.Ctx) error {
 	}
 	s, err := ws.CreateSession(h.db, db.Session{
 		Name: body.Name, Description: body.Description, WorkDir: body.WorkDir, PermissionMode: body.PermissionMode,
-		AgentType: body.AgentType, CliExtraArgs: cliExtra, InputMode: body.InputMode, CodexMode: codexMode, DisguiseAgent: disguiseAgent,
+		AgentType: body.AgentType, AgentProfile: strings.TrimSpace(body.AgentProfile), CliExtraArgs: cliExtra, InputMode: body.InputMode, CodexMode: codexMode, DisguiseAgent: disguiseAgent,
 		SystemInstruction: instruction,
 	})
-	if errors.Is(err, ws.ErrInstructionConflict) || errors.Is(err, ws.ErrInstructionTooLong) || errors.Is(err, db.ErrInvalidCodexMode) || errors.Is(err, db.ErrCodexModeUnsupported) {
+	if errors.Is(err, ws.ErrInstructionConflict) || errors.Is(err, ws.ErrInstructionTooLong) || errors.Is(err, db.ErrInvalidCodexMode) || errors.Is(err, db.ErrCodexModeUnsupported) ||
+		errors.Is(err, ws.ErrAccountNotFound) || errors.Is(err, agent.ErrAccountsUnsupported) {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 	if err != nil {

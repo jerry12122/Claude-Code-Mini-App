@@ -32,6 +32,18 @@ type Config struct {
 	QuotaGuardPercent float64 `mapstructure:"quota_guard_percent"`
 	// TelegramClient MTProto 個人客戶端設定（api_id 與 api_hash）
 	TelegramClient TelegramClient `mapstructure:"telegram_client"`
+	// AgentProfiles 是 config.yaml 的 agent_profiles：每個 agent 一串帳號。
+	// 不交給 viper 解析，因為 viper 會把 env 的 key 轉成小寫（CLAUDE_CONFIG_DIR → claude_config_dir）。
+	AgentProfiles map[string][]AgentProfile `mapstructure:"-"`
+}
+
+// AgentProfile 是 config.yaml 裡的一個 agent 帳號。驗證與 ~ 展開在 agent.AccountDef.Resolve。
+type AgentProfile struct {
+	Name    string            `yaml:"name"`
+	Label   string            `yaml:"label"`
+	Env     map[string]string `yaml:"env"`
+	Unset   []string          `yaml:"unset"`
+	Default bool              `yaml:"default"`
 }
 
 // Notify 任務結束時的 Telegram 推播設定。
@@ -134,6 +146,9 @@ func Load() (*Config, error) {
 	var cfg Config
 	if err := v.Unmarshal(&cfg); err != nil {
 		return nil, errors.New("解析設定失敗")
+	}
+	if cfg.AgentProfiles, err = parseAgentProfiles(body); err != nil {
+		return nil, err
 	}
 	if cfg.Web.Password != "" || (cfg.Web.PasswordHash != "" && !passwordHashValid(cfg.Web.PasswordHash)) {
 		return nil, errors.New("web 密碼設定無效；請只設定有效的 web.password_hash")

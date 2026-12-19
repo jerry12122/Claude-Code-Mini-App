@@ -88,7 +88,7 @@ func startHandoff(database *db.DB, old *db.Session, lastPrompt string, cause err
 	}
 	ns, err := CreateSession(database, db.Session{
 		Name: name + "（接手）", Description: "由 " + old.ID + " 自動交接",
-		WorkDir: old.WorkDir, PermissionMode: old.PermissionMode, AgentType: old.AgentType,
+		WorkDir: old.WorkDir, PermissionMode: old.PermissionMode, AgentType: old.AgentType, AgentProfile: old.AgentProfile,
 		CliExtraArgs: old.CliExtraArgs, InputMode: "agent", SystemInstruction: old.SystemInstruction,
 	})
 	if err != nil {

@@ -18,13 +18,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func startAppServerProcess(binPath, cwd string, stdin, stdout *os.File) (appServerProcess, error) {
+func startAppServerProcess(binPath, cwd string, env []string, stdin, stdout *os.File) (appServerProcess, error) {
 	if err := checkAppServerProc(); err != nil {
 		return appServerProcess{}, err
 	}
 	cmd := exec.Command(binPath, "app-server")
 	cmd.Dir = cwd
-	cmd.Env = codexEnv()
+	cmd.Env = env
+	if env == nil {
+		cmd.Env = codexEnv(nil)
+	}
 	cmd.SysProcAttr = proc.SysProcAttr()
 	cmd.Stdin, cmd.Stdout = stdin, stdout
 	if err := cmd.Start(); err != nil {

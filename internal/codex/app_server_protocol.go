@@ -73,7 +73,7 @@ type appServerClient struct {
 	reapDone chan struct{}
 }
 
-func startAppServerClient(binPath, workDir string, onStart func(pid int)) (*appServerClient, error) {
+func startAppServerClient(binPath, workDir string, env []string, onStart func(pid int)) (*appServerClient, error) {
 	stdinR, stdinW, err := os.Pipe()
 	if err != nil {
 		return nil, fmt.Errorf("codex app-server stdin pipe: %w", err)
@@ -84,7 +84,7 @@ func startAppServerClient(binPath, workDir string, onStart func(pid int)) (*appS
 		_ = stdinW.Close()
 		return nil, fmt.Errorf("codex app-server stdout pipe: %w", err)
 	}
-	process, err := startAppServerProcess(binPath, workDir, stdinR, stdoutW)
+	process, err := startAppServerProcess(binPath, workDir, env, stdinR, stdoutW)
 	_ = stdoutW.Close()
 	if err != nil {
 		_ = stdinW.Close()

@@ -130,9 +130,15 @@ func (h *wsConn) runCompact(ctx context.Context, cancel context.CancelFunc, done
 	if len(s.CliExtraArgs) > 0 {
 		cliExtra = append([]string(nil), s.CliExtraArgs...)
 	}
+	account, err := ResolveAccount(s.AgentType, s.AgentProfile)
+	if err != nil {
+		fail(err.Error())
+		return
+	}
 	var boundary string
 	var native, resultFailed, wrong bool
 	err = runner.Run(ctx, agent.RunOptions{
+		Account:      account,
 		Prompt:       "/compact",
 		SessionID:    providerID,
 		WorkDir:      s.WorkDir,
