@@ -44,7 +44,7 @@ func (h *wsConn) sendInitialSync(entry *connEntry) bool {
 		ShellPending:   syncData.ShellPendingCmd,
 	}
 	if h.quotaSvc != nil && agent.IsEnabled(h.agentType) {
-		q := h.quotaSvc.Get(h.agentType)
+		q := h.quotaSvc.Get(h.quotaKey())
 		p := q.ToPayload()
 		syncMsg.Quota = &p
 	}
@@ -80,7 +80,7 @@ func (h *wsConn) sendInitialSync(entry *connEntry) bool {
 			}
 			p := snap.ToPayload()
 			h.broadcast(serverMsg{Type: "quota_update", Quota: &p})
-		}(h.agentType)
+		}(h.quotaKey())
 	}
 	return true
 }
@@ -131,7 +131,7 @@ func (h *wsConn) initDispatcher() {
 		database: h.database, sessionID: h.sessionID, actor: actor, author: h.author,
 		ownerQuestions: h.canUseCodexQuestions(),
 		start:          h.startInput, reply: h.send, broadcastQueue: h.broadcastQueue, broadcast: h.broadcast,
-		quotaGuard: quotaGuardFor(h.quotaSvc, h.agentType, h.ho.quotaGuardPercent, h.ho.quotaGuardSettings),
+		quotaGuard: quotaGuardFor(h.quotaSvc, h.quotaKey, h.ho.quotaGuardPercent, h.ho.quotaGuardSettings),
 	}
 	h.drainIfIdle = h.dispatcher.Drain
 	h.resumeQueue = h.dispatcher.Resume

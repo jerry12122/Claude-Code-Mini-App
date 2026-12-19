@@ -61,7 +61,7 @@ func TestCodexFetcherCockpitFallback(t *testing.T) {
 			if tc.mode == "cancelled" {
 				cancel()
 			}
-			snap, err := (&CodexFetcher{}).Fetch(ctx)
+			snap, err := (&CodexFetcher{}).Fetch(ctx, nil)
 			if tc.mode == "success" {
 				if err != nil || snap.Stale || snap.UpdatedAt.IsZero() || snap.DisplayText != "5h 2% · Week 13%" {
 					t.Fatalf("app-server 應優先：%+v %v", snap, err)

@@ -21,7 +21,7 @@ type CursorFetcher struct{}
 
 func (f *CursorFetcher) Provider() string { return agent.TypeCursor }
 
-func (f *CursorFetcher) Fetch(ctx context.Context) (Snapshot, error) {
+func (f *CursorFetcher) Fetch(ctx context.Context, _ *agent.Account) (Snapshot, error) {
 	token, err := readCursorAccessToken()
 	if err != nil {
 		return Snapshot{Provider: agent.TypeCursor}, err

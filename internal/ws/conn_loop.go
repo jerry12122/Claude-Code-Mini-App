@@ -474,5 +474,5 @@ func (h *wsConn) onRefreshQuota(msg clientMsg) {
 		snap, _ := h.quotaSvc.RefreshManual(context.Background(), at)
 		p := snap.ToPayload()
 		h.broadcast(serverMsg{Type: "quota_update", Quota: &p})
-	}(h.agentType)
+	}(h.quotaKey())
 }

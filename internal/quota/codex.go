@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -19,15 +20,20 @@ type CodexFetcher struct{}
 
 func (f *CodexFetcher) Provider() string { return agent.TypeCodex }
 
-func (f *CodexFetcher) Fetch(ctx context.Context) (Snapshot, error) {
+func (f *CodexFetcher) Fetch(ctx context.Context, account *agent.Account) (Snapshot, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	info, err := readCodexQuota(exec.CommandContext(ctx, "codex", "app-server"))
+	cmd := exec.CommandContext(ctx, "codex", "app-server")
+	if account != nil {
+		cmd.Env = account.Env(os.Environ())
+	}
+	info, err := readCodexQuota(cmd)
 	if ctx.Err() != nil {
 		err = errors.Join(ctx.Err(), err)
 	}
 	var rpcErr *codexQuotaRPCError
-	if ctx.Err() == nil && errors.As(err, &rpcErr) && rpcErr.method == "account/rateLimits/read" &&
+	// Cockpit 的歷史紀錄不分帳號，只給伺服器自己的帳號當備援。
+	if account == nil && ctx.Err() == nil && errors.As(err, &rpcErr) && rpcErr.method == "account/rateLimits/read" &&
 		(strings.EqualFold(strings.TrimSpace(rpcErr.message), "chatgpt authentication required") ||
 			strings.EqualFold(strings.TrimSpace(rpcErr.message), "chatgpt authentication required to read rate limits")) {
 		var fallbackErr error

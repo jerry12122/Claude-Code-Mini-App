@@ -202,6 +202,7 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	registerWorkspaceRoutes(app, authMiddleware, database)
 
 	quotaSvc := quota.NewService()
+	quotaSvc.SetAccountResolver(ws.QuotaAccountResolver)
 	if external.refresh == nil {
 		go quotaSvc.Warmup(context.Background())
 	} else {

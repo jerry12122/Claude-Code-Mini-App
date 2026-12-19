@@ -34,11 +34,12 @@ func WithQuotaGuardSettings(get func() (enabled bool, percent float64)) HandlerO
 
 // quotaGuardFor 以 quota 快取（不觸發刷新）建立指定 provider 的守門；沒有 quota 服務時回 nil。
 // settings 非 nil 時，閉包每次呼叫都讀設定；停用時回空字串，不把連線建立當下的百分比固定下來。
-func quotaGuardFor(svc *quota.Service, provider string, percent float64, settings func() (enabled bool, percent float64)) func() string {
+// key 每次呼叫才算，會話切換帳號後守門看的是新帳號的額度。
+func quotaGuardFor(svc *quota.Service, key func() string, percent float64, settings func() (enabled bool, percent float64)) func() string {
 	if svc == nil {
 		return nil
 	}
-	get := func() quota.Snapshot { return svc.Get(provider) }
+	get := func() quota.Snapshot { return svc.Get(key()) }
 	if settings != nil {
 		return quotaGuardFromSettings(get, settings)
 	}

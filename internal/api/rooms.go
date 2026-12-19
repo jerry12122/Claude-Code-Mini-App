@@ -15,6 +15,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/quota"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/ws"
 )
 
 const (
@@ -424,7 +425,7 @@ func (h *RoomsHandler) detail(r *db.Room) roomJSON {
 		out.Members = append(out.Members, roomMemberJSON{
 			SessionID: m.SessionID, Role: m.Role, Position: m.Position,
 			SessionName: m.SessionName, AgentType: m.AgentType, Status: m.Status,
-			Quota: h.memberQuota(m.AgentType), QueueLength: m.QueueLength, QueuePaused: m.QueuePaused,
+			Quota: h.memberQuota(ws.QuotaKey(m.AgentType, m.AgentProfile)), QueueLength: m.QueueLength, QueuePaused: m.QueuePaused,
 			LastError: m.LastError, LastErrorAt: m.LastErrorAt,
 			Attention: db.RoomAttention(m.Status, m.ShellPending, m.PendingDenials),
 		})

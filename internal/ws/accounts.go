@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/quota"
 )
 
 // agent 帳號的來源由 server 注入（config.yaml 加上設定頁存的帳號），ws 只負責查詢與套用。
@@ -77,4 +78,28 @@ func normalizeSessionAccount(agentType, name string) (string, error) {
 		return "", err
 	}
 	return name, nil
+}
+
+// QuotaKey 回傳會話的額度快取 key。帳號沒改任何環境（例如沒寫 env 的 personal）時
+// 跟伺服器自己的帳號共用 provider key，避免同一個登入抓兩份額度。
+func QuotaKey(agentType, profile string) string {
+	acc, err := ResolveAccount(agentType, profile)
+	if err != nil || acc == nil || (len(acc.Set) == 0 && len(acc.Unset) == 0) {
+		return quota.Key(agentType, "")
+	}
+	return quota.Key(agentType, acc.Name)
+}
+
+// quotaKey 以資料庫裡會話目前的帳號算額度 key；帳號可能在連線期間被切換，所以每次重讀。
+func (h *wsConn) quotaKey() string {
+	s, err := h.database.GetSession(h.sessionID)
+	if err != nil {
+		return quota.Key(h.agentType, "")
+	}
+	return QuotaKey(h.agentType, s.AgentProfile)
+}
+
+// QuotaAccountResolver 給 quota.Service 用：依 provider 與帳號名稱解析環境。
+func QuotaAccountResolver(provider, name string) (*agent.Account, error) {
+	return ResolveAccount(provider, name)
 }

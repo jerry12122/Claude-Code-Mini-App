@@ -79,7 +79,7 @@ func (r roomRuntime) resumeOne(ctx context.Context, now time.Time, item db.DueQu
 		slog.Warn("[quota-resume] session", "session", sessionID, "err", err)
 		return
 	}
-	snap, err := refresh(ctx, sess.AgentType)
+	snap, err := refresh(ctx, ws.QuotaKey(sess.AgentType, sess.AgentProfile))
 	if err != nil {
 		slog.Warn("[quota-resume] refresh", "session", sessionID, "err", err)
 		return

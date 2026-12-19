@@ -22,11 +22,11 @@ type ClaudeFetcher struct{}
 
 func (f *ClaudeFetcher) Provider() string { return agent.TypeClaude }
 
-func (f *ClaudeFetcher) Fetch(ctx context.Context) (Snapshot, error) {
-	text, _ := runClaudeUsageText(ctx)
+func (f *ClaudeFetcher) Fetch(ctx context.Context, account *agent.Account) (Snapshot, error) {
+	text, _ := runClaudeUsageText(ctx, account)
 	info := usage.FromClaudeUsageText(text)
 	if len(info.Windows) == 0 {
-		if oauthInfo, err := fetchClaudeOAuth(ctx); err == nil && oauthInfo != nil {
+		if oauthInfo, err := fetchClaudeOAuth(ctx, account); err == nil && oauthInfo != nil {
 			info = oauthInfo
 		}
 	}
@@ -37,8 +37,11 @@ func (f *ClaudeFetcher) Fetch(ctx context.Context) (Snapshot, error) {
 	return snap, nil
 }
 
-func runClaudeUsageText(ctx context.Context) (string, error) {
+func runClaudeUsageText(ctx context.Context, account *agent.Account) (string, error) {
 	cmd := exec.CommandContext(ctx, "claude", "-p", "/usage")
+	if account != nil {
+		cmd.Env = account.Env(os.Environ())
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -72,12 +75,24 @@ func claudeUserAgent() string {
 	return claudeUA
 }
 
-func fetchClaudeOAuth(ctx context.Context) (*usage.QuotaInfo, error) {
+// claudeConfigDir 回傳帳號實際用的 Claude 設定目錄；沒設 CLAUDE_CONFIG_DIR 時是 ~/.claude。
+func claudeConfigDir(account *agent.Account) (string, error) {
+	if dir := strings.TrimSpace(account.Lookup("CLAUDE_CONFIG_DIR", nil)); dir != "" {
+		return dir, nil
+	}
 	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".claude"), nil
+}
+
+func fetchClaudeOAuth(ctx context.Context, account *agent.Account) (*usage.QuotaInfo, error) {
+	dir, err := claudeConfigDir(account)
 	if err != nil {
 		return nil, err
 	}
-	credPath := filepath.Join(home, ".claude", ".credentials.json")
+	credPath := filepath.Join(dir, ".credentials.json")
 	raw, err := os.ReadFile(credPath)
 	if err != nil {
 		return nil, err

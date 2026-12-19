@@ -15,6 +15,7 @@ import (
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/quota"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/tg"
 )
 
@@ -150,7 +151,10 @@ func (t *runTurn) settleQueue() {
 	default:
 		refreshQuota := h.ho.quotaResumeRefresh
 		if refreshQuota == nil && h.quotaSvc != nil {
-			refreshQuota = h.quotaSvc.RefreshAfterRun
+			key := h.quotaKey()
+			refreshQuota = func(ctx context.Context, _ string) (quota.Snapshot, error) {
+				return h.quotaSvc.RefreshAfterRun(ctx, key)
+			}
 		}
 		if err := finishHeldQuotaResume(h.database, h.sessionID, h.agentType, t.userMsgID, t.runFailed || !t.succeeded, t.cancelled, t.permDenied, refreshQuota, time.Now(), t.generation, t.observed); err != nil {
 			slog.Info(fmt.Sprintf("[ws] quota resume arm: %v", err))
@@ -395,7 +399,7 @@ func (t *runTurn) onDone(e agent.Event) {
 			}
 			p := snap.ToPayload()
 			h.broadcast(serverMsg{Type: "quota_update", Quota: &p})
-		}(h.agentType)
+		}(h.quotaKey())
 	}
 }
 
