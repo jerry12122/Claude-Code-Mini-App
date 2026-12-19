@@ -33,6 +33,7 @@ var migrations = []migration{
 	{name: "launch_handoff", upTx: func(tx *sql.Tx) error {
 		return addSessionColumn(tx, "launch_handoff", "INTEGER NOT NULL DEFAULT 0")
 	}},
+	{name: "mcp_tokens", upTx: migrateMCPTokens},
 }
 
 func migrateCodexMode(tx *sql.Tx) error {

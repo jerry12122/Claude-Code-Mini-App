@@ -1,7 +1,6 @@
 package server
 
 import (
-	"crypto/subtle"
 	"log/slog"
 	"net"
 	"strings"
@@ -19,10 +18,11 @@ import (
 // newAuthMiddleware 是受保護路由共用的驗證中介層，由 runNormal 原本的內嵌閉包原樣搬出。
 // 順序：Telegram session → initData → 訪客 token → mcp_token → 內網 IP 與 web 密碼 session。
 // lock 為 nil 時不做 App 鎖定（測試用）。
-func newAuthMiddleware(cfg *config.Config, database *db.DB, sessions, telegramSessions *auth.Store, allowedNets []net.IPNet, sessionTTL time.Duration, lock *appLock) fiber.Handler {
+func newAuthMiddleware(cfg *config.Config, database *db.DB, sessions, telegramSessions *auth.Store, allowedNets []net.IPNet, sessionTTL time.Duration, lock *appLock, mcpRT *mcpRuntime) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		// 即使 no_auth 或非 loopback，也標記 agent 憑證；不可借 UI 路由代答／刪除。
-		if cfg.McpToken != "" && subtle.ConstantTimeCompare([]byte(c.Get("Authorization")), []byte("Bearer "+cfg.McpToken)) == 1 {
+		isAgent := mcpRT != nil && mcpRT.authenticate(c)
+		if isAgent {
 			c.Locals("mcp_agent", true)
 		}
 		c.Locals("max_message_bytes", cfg.Server.MaxMessageBytes)
@@ -116,14 +116,8 @@ func newAuthMiddleware(cfg *config.Config, database *db.DB, sessions, telegramSe
 			return guestAuth(database, c, t)
 		}
 
-		if cfg.McpToken != "" {
-			if h := c.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-				token := strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
-				if subtle.ConstantTimeCompare([]byte(token), []byte(cfg.McpToken)) == 1 {
-					c.Locals("mcp_agent", true)
-					return authorizedNext()
-				}
-			}
+		if isAgent {
+			return authorizedNext()
 		}
 
 		ip := auth.RealIP(c)

@@ -18,13 +18,24 @@ func NewHTTPHandler(database *db.DB, quotaSvc *quota.Service, reg *Registry, max
 	if len(botToken) > 0 {
 		bt = botToken[0]
 	}
-	d := &deps{
-		db:       database,
-		quota:    quotaSvc,
-		maxHops:  maxHops,
-		reg:      reg,
-		botToken: bt,
+	return newHTTPHandler(&deps{db: database, quota: quotaSvc, maxHops: maxHops, reg: reg, botToken: bt})
+}
+
+// NewHTTPHandlerWithHops 與 NewHTTPHandler 相同，但跳數上限每次互問時才向 hops 取值，設定頁改了不必重啟。
+func NewHTTPHandlerWithHops(database *db.DB, quotaSvc *quota.Service, reg *Registry, hops func() int, botToken string) http.Handler {
+	return newHTTPHandler(&deps{db: database, quota: quotaSvc, hopsFn: hops, reg: reg, botToken: botToken})
+}
+
+// hops 回傳目前的互問跳數上限；<=0 由 checkHop 套用 DefaultMaxHops。
+func (d *deps) hops() int {
+	if d.hopsFn != nil {
+		return d.hopsFn()
 	}
+	return d.maxHops
+}
+
+func newHTTPHandler(d *deps) http.Handler {
+	database := d.db
 
 	server := gomcp.NewServer(&gomcp.Implementation{Name: "claude-miniapp", Version: "1.0.0"}, nil)
 	registerTools(server, d)
