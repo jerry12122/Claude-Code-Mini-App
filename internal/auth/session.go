@@ -40,6 +40,16 @@ func NewStore(ttl time.Duration) *Store {
 	return s
 }
 
+// SetTTL 改變之後登入與延長時使用的有效期；已發出的 token 到下次延長才套用。
+func (s *Store) SetTTL(ttl time.Duration) {
+	if ttl <= 0 {
+		return
+	}
+	s.mu.Lock()
+	s.ttl = ttl
+	s.mu.Unlock()
+}
+
 // Create 產生一個新的 session token。tgID 為登入時綁定的 Telegram 使用者（白名單內），0 表示未綁定（不發 TG 通知）。
 func (s *Store) Create(tgID int64) (string, error) {
 	b := make([]byte, 32)
