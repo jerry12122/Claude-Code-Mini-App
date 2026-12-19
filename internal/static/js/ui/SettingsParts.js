@@ -6,6 +6,7 @@ const SETTINGS_ICON_PATHS = {
   general: <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>,
   appearance: <><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none" /></>,
   automation: <><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z" /><path d="m9 12 2 2 4-4" /></>,
+  profiles: <><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.9-3 3-4.5 5.5-4.5s4.6 1.5 5.5 4.5" /><circle cx="17" cy="9" r="2.6" /><path d="M15.5 14.6c2.3-.4 4.3.9 5 3.4" /></>,
   shares: <><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" /></>,
   account: <><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" /></>,
   lock: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
@@ -63,7 +64,7 @@ function SettingSwitch({ id, checked, disabled, onChange, describedBy }) {
 
 // 手機第一層的分組；桌面側欄同順序，在「系統」組前加一條分隔線。
 const SETTINGS_NAV_GROUPS = [
-  { title: '偏好', ids: ['general', 'appearance', 'automation'] },
+  { title: '偏好', ids: ['general', 'appearance', 'automation', 'profiles'] },
   { title: '協作與帳號', ids: ['shares', 'account', 'lock'] },
   { title: '系統', ids: ['system', 'about'] },
 ];

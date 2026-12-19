@@ -158,6 +158,11 @@ func registerSettingsRoutes(app *fiber.App, authMiddleware fiber.Handler, databa
 	app.Get("/settings/global-instruction", authMiddleware, sth.GetGlobalInstruction)
 	app.Put("/settings/global-instruction", authMiddleware, sth.PutGlobalInstruction)
 
+	ph := api.NewAgentProfileHandler(database)
+	app.Get("/agent-profiles", authMiddleware, ph.List)
+	app.Put("/agent-profiles/:agent/:name", authMiddleware, ph.Save)
+	app.Delete("/agent-profiles/:agent/:name", authMiddleware, ph.Delete)
+
 	app.Get("/config", authMiddleware, authH.Config)
 }
 

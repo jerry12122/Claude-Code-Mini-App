@@ -29,6 +29,8 @@ function useNewSessionForm(defaults = {}) {
   const [cliExtra, setCliExtra] = useState(defaults.cliExtra || '');
   const [model, setModel]       = useState(defaults.model || '');
   const [effort, setEffort]     = useState(defaults.effort || '');
+  // profile：Agent 帳號名稱；空字串＝預設帳號（由伺服器決定）。
+  const [profile, setProfile]   = useState(defaults.profile || '');
   const [systemInstruction, setSystemInstruction] = useState(
     supportsSessionInstruction(agentTypeForCreate(defaults.agent)) ? (defaults.systemInstruction || '') : ''
   );
@@ -43,6 +45,7 @@ function useNewSessionForm(defaults = {}) {
       setModel('');
       setCliExtra('');
       setEffort('');
+      setProfile('');
     }
     setAgentRaw(a);
     if (!supportsSessionInstruction(a)) setSystemInstruction('');
@@ -58,6 +61,7 @@ function useNewSessionForm(defaults = {}) {
     setCliExtra('');
     setModel('');
     setEffort('');
+    setProfile('');
     setSystemInstruction('');
   };
 
@@ -71,6 +75,7 @@ function useNewSessionForm(defaults = {}) {
     setModel(extractModelFromCliArgs(parts));
     setCliExtra(cliArgsWithoutModel(parts).join('\n'));
     setEffort(a === 'cursor' ? '' : (s.effort || ''));
+    setProfile(s.agent_profile || '');
     setSystemInstruction(supportsSessionInstruction(a) ? (s.system_instruction || '') : '');
   };
 
@@ -85,6 +90,7 @@ function useNewSessionForm(defaults = {}) {
       effort: agent === 'cursor' ? '' : effort,
       ...extra,
     };
+    if (profile) payload.agent_profile = profile;
     if (supportsInstruction && (!payload.input_mode || payload.input_mode === 'agent') && systemInstruction.trim()) {
       payload.system_instruction = systemInstruction.trim();
     } else {
@@ -101,6 +107,7 @@ function useNewSessionForm(defaults = {}) {
     cliExtra, setCliExtra,
     model, setModel,
     effort, setEffort,
+    profile, setProfile,
     systemInstruction, setSystemInstruction, supportsInstruction,
     reset,
     applyFromSession,

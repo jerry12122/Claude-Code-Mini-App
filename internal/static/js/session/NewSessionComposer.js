@@ -104,6 +104,8 @@ function NewSessionComposer({ prefill, onCreated, onCancel }) {
           })}
         </div>
 
+        <AgentProfilePicker agentType={newForm.agent} value={newForm.profile} onChange={newForm.setProfile} />
+
         {/* 權限模式：僅該 runner 有可切換的模式時顯示 */}
         {showPermMode && (
           <div>
