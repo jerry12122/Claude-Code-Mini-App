@@ -1,0 +1,35 @@
+# Agent 帳號（多帳號）
+
+狀態：實作中（2026-12-19）。分五支 PR：
+
+1. 後端基礎：`agent_profiles` 設定與資料表、`sessions.agent_profile`、子程序環境套用（本文件隨這支加入）
+2. 額度分帳號：`quota.Service` 以 `agent:帳號` 為 key，額度守門與自動續跑看會話自己的帳號
+3. 設定頁「Agent 帳號」與新會話的帳號選單、MCP `create_session` 的 `profile`
+4. 既有會話切換帳號與工作目錄（帶著對話過去，失敗就重開附摘要）
+5. 額度用完時提醒切到另一個帳號繼續
+
+## 範圍
+
+只有 Claude（`CLAUDE_CONFIG_DIR`）與 Codex（`CODEX_HOME`）。
+agy 的訂閱登入存在系統憑證管理員、整台機器一份，沒辦法分帳號；Cursor、Kiro 不做。
+
+## 規則
+
+- 帳號＝一組環境變數差異：`env`（設定）與 `unset`（從伺服器環境移除）。組環境順序：
+  `os.Environ()` → 移除 `unset` → 套上 `env` → 各 runner 自己強制的變數（`claudeEnv`／`codexEnv`）。
+  Windows 的變數名稱比對不分大小寫。實作在 `internal/agent/account.go`。
+- `config.yaml` 的 `agent_profiles` 用 yaml.v3 另外解析：viper 會把 map 的 key 轉成小寫。
+- 只展開值開頭的 `~`（`~`、`~/`、`~\`），換成伺服器程序的家目錄；`CLAUDE_CONFIG_DIR`、`CODEX_HOME` 展開後必須是絕對路徑。
+- 來源：`config.yaml`（唯讀）＋設定頁（SQLite `agent_profiles`），同名以 `config.yaml` 為準。
+  合併由 `server` 注入 `ws.SetAccountSource`。
+- 會話的 `agent_profile` 為空字串＝伺服器自己的環境（升級前的會話都是這樣，行為不變）。
+  新會話沒指定時用預設帳號：有勾預設的取它，否則每個 agent 列表第一個。
+- 會話指定的帳號不存在時不執行、不退回預設帳號，避免把對話寫進別的帳號。
+- 環境變數的值不送到前端、分享頁、MCP 或日誌；網頁上只能設白名單內的變數（`agent.WebAllowedEnvKeys`）。
+
+## 對話紀錄位置（切換時要搬）
+
+- Claude：`<CLAUDE_CONFIG_DIR>/projects/<工作目錄把非英數換成 ->/<session id>.jsonl`。
+  2026-12-19 以 Claude Code 2.1.353 實測：換設定目錄後 `--resume` 回 `No conversation found`；
+  把 jsonl 複製到新設定目錄（新工作目錄的資料夾）後可以 resume。
+- Codex：`<CODEX_HOME>/sessions/年/月/日/rollout-…-<thread id>.jsonl`，尚未實測。

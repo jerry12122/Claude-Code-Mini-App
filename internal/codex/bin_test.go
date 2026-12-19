@@ -21,7 +21,7 @@ func TestResolveBin(t *testing.T) {
 
 func TestHasAuthConfig(t *testing.T) {
 	// 僅確認函式可呼叫；結果依本機環境而異。
-	_ = HasAuthConfig()
+	_ = HasAuthConfig(nil)
 }
 
 func TestWindowsDefaultBin(t *testing.T) {

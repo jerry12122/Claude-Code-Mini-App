@@ -59,7 +59,7 @@ func TestAppServerJobAssignmentFailureNeverStarts(t *testing.T) {
 	}
 	defer stdoutR.Close()
 	defer stdout.Close()
-	if p, err := launchAppServerInJob(os.Getenv("CODEX_BIN"), cwd, stdin, stdout, restricted); err == nil {
+	if p, err := launchAppServerInJob(os.Getenv("CODEX_BIN"), cwd, nil, stdin, stdout, restricted); err == nil {
 		_ = p.stop()
 		_ = p.wait()
 		t.Fatal("creation succeeded without Job assignment right")
@@ -90,7 +90,7 @@ func TestAppServerJobCloseOnce(t *testing.T) {
 	}
 	defer stdoutR.Close()
 	defer stdout.Close()
-	process, err := launchAppServerInJob(os.Getenv("CODEX_BIN"), cwd, stdin, stdout, job)
+	process, err := launchAppServerInJob(os.Getenv("CODEX_BIN"), cwd, nil, stdin, stdout, job)
 	if err != nil {
 		_ = windows.CloseHandle(job)
 		t.Fatal(err)

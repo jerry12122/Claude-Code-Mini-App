@@ -97,6 +97,8 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		CliExtraArgs:      cliExtra,
 		OnStart:           func(pid int) { taskSetPid(h.sessionID, msgID, pid) },
 	}
+	account, accountErr := ResolveAccount(h.agentType, s.AgentProfile)
+	opts.Account = account
 	if h.replyOptionsEnabled(s) {
 		opts.Prompt, opts.SystemInstruction = withReplyOptionsRule(h.agentType, questions, cliExtra, opts.Prompt, opts.SystemInstruction)
 	}
@@ -119,6 +121,10 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		slog.Info(fmt.Sprintf("[ws] quota resume snapshot: %v", snapErr))
 	} else {
 		t.owned, t.generation, t.observed = o, held, seen
+	}
+	if accountErr != nil {
+		t.failToStart(accountErr)
+		return
 	}
 	runner, err := agent.NewRunner(h.agentType)
 	if err != nil {

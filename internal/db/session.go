@@ -35,9 +35,11 @@ const (
 )
 
 type Session struct {
-	ID                string            `json:"id"`
-	AgentType         string            `json:"agent_type"`
-	AgentSessionID    string            `json:"agent_session_id"`
+	ID             string `json:"id"`
+	AgentType      string `json:"agent_type"`
+	AgentSessionID string `json:"agent_session_id"`
+	// AgentProfile 是會話用的 agent 帳號名稱；空字串＝伺服器自己的環境。
+	AgentProfile      string            `json:"agent_profile"`
 	Name              string            `json:"name"`
 	Description       string            `json:"description"`
 	SystemInstruction string            `json:"system_instruction"`
@@ -152,9 +154,9 @@ func (db *DB) CreateSessionRecord(s Session) (*Session, error) {
 	}
 	disguise := strings.TrimSpace(s.DisguiseAgent)
 	_, err := db.Exec(
-		`INSERT INTO sessions (id, name, description, work_dir, permission_mode, agent_type, cli_extra_args, input_mode, codex_mode, disguise_agent, system_instruction, global_instruction_text, global_instruction_mode, last_read_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
-		id, s.Name, s.Description, workDir, permissionMode, agentType, extraJSON, inputMode, codexMode, disguise, strings.TrimSpace(s.SystemInstruction), s.GlobalInstruction.Text, s.GlobalInstruction.Mode,
+		`INSERT INTO sessions (id, name, description, work_dir, permission_mode, agent_type, agent_profile, cli_extra_args, input_mode, codex_mode, disguise_agent, system_instruction, global_instruction_text, global_instruction_mode, last_read_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+		id, s.Name, s.Description, workDir, permissionMode, agentType, strings.TrimSpace(s.AgentProfile), extraJSON, inputMode, codexMode, disguise, strings.TrimSpace(s.SystemInstruction), s.GlobalInstruction.Text, s.GlobalInstruction.Mode,
 	)
 	if err != nil {
 		return nil, err
@@ -164,7 +166,7 @@ func (db *DB) CreateSessionRecord(s Session) (*Session, error) {
 
 func (db *DB) GetSession(id string) (*Session, error) {
 	row := db.QueryRow(
-		`SELECT s.id, s.agent_type, s.agent_session_id, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.codex_cleanup_pending, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
+		`SELECT s.id, s.agent_type, s.agent_session_id, s.agent_profile, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.codex_cleanup_pending, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
 		       s.global_instruction_text, s.global_instruction_mode, s.category_id, s.manual_unread, s.manual_unread_revision,
 		       COALESCE((SELECT json_group_array(m.id ORDER BY m.id) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram'), '[]'),
 		       (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram') AS unread_count
@@ -175,7 +177,7 @@ func (db *DB) GetSession(id string) (*Session, error) {
 
 func (db *DB) ListSessions() ([]*Session, error) {
 	rows, err := db.Query(
-		`SELECT s.id, s.agent_type, s.agent_session_id, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.codex_cleanup_pending, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
+		`SELECT s.id, s.agent_type, s.agent_session_id, s.agent_profile, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.codex_cleanup_pending, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
 		       s.global_instruction_text, s.global_instruction_mode, s.category_id, s.manual_unread, s.manual_unread_revision,
 		       COALESCE((SELECT json_group_array(m.id ORDER BY m.id) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram'), '[]'),
 		       (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram') AS unread_count
@@ -474,7 +476,7 @@ func scanSession(s scanner) (*Session, error) {
 	var categoryID sql.NullString
 	var unreadIDs sql.NullString
 	err := s.Scan(
-		&sess.ID, &sess.AgentType, &sess.AgentSessionID, &sess.Name, &sess.Description,
+		&sess.ID, &sess.AgentType, &sess.AgentSessionID, &sess.AgentProfile, &sess.Name, &sess.Description,
 		&sess.WorkDir, &sess.PermissionMode, &allowedTools, &sess.PendingDenials, &sess.LastActive, &sess.Status, &extraJSON, &sess.InputMode, &sess.CodexMode, &sess.CodexCleanupPending, &sess.ShellPending,
 		&sess.ActiveModel, &sess.ActiveModelSource, &sess.ActiveModelAt, &sess.Model, &sess.Effort, &sess.LastReadAt, &sess.DisguiseAgent, &sess.LastErrorText, &sess.LastErrorAt, &sess.Pinned, &sess.SystemInstruction,
 		&sess.GlobalInstruction.Text, &sess.GlobalInstruction.Mode, &categoryID, &sess.ManualUnread, &sess.ManualUnreadRevision, &unreadIDs, &sess.UnreadCount,

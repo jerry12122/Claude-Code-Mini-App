@@ -117,7 +117,7 @@ func claudeEnv(base []string, permPrompt bool) []string {
 func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
 	start := time.Now()
 	args := buildClaudeArgs(opts)
-	slog.Info(fmt.Sprintf("[claude] 執行指令: claude %s (prompt len=%d)", claudeArgsForLog(args), len(opts.Prompt)))
+	slog.Info(fmt.Sprintf("[claude] 執行指令: claude %s (prompt len=%d, account=%q)", claudeArgsForLog(args), len(opts.Prompt), opts.Account.AccountName()))
 	if opts.WorkDir != "" {
 		slog.Info(fmt.Sprintf("[claude] 工作目錄: %s", opts.WorkDir))
 	}
@@ -128,7 +128,7 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 		cmd.Dir = opts.WorkDir
 	}
 	// -p 結束後背景 Bash 約 5 秒會被殺；禁止背景任務，改前景跑完再回 result。
-	cmd.Env = claudeEnv(os.Environ(), opts.ExtraArgs[agent.ArgPermPromptConfig] != "")
+	cmd.Env = claudeEnv(opts.Account.Env(os.Environ()), opts.ExtraArgs[agent.ArgPermPromptConfig] != "")
 	cmd.SysProcAttr = proc.SysProcAttr()
 	cmd.WaitDelay = 5 * time.Second
 	cmd.Cancel = func() error {

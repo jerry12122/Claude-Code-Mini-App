@@ -91,3 +91,24 @@ db:
 #   api_hash: "0123456789abcdef0123456789abcdef"
 #   default_target: "@friend_username"
 #   session_file: "./telegram.session"
+
+# Agent 帳號（多帳號）：同一台伺服器上的 Claude／Codex 用不同的登入。
+# 每個帳號是一組要套到子程序的環境變數；沒寫 env 的帳號沿用伺服器自己的環境。
+# 每個 agent 的第一個帳號是預設帳號（或在其中一個寫 default: true）。
+# 也可以在設定頁「Agent 帳號」新增；這裡寫的帳號在網頁上唯讀，同名時以這裡為準。
+# 新帳號要先在伺服器上登入一次，例如：
+#   CLAUDE_CONFIG_DIR=~/.claude-work claude   （進去後 /login）
+#   CODEX_HOME=~/.codex-work codex login
+# agent_profiles:
+#   claude:
+#     - name: personal            # 名稱：小寫英數、_、-，會存進資料庫
+#       label: 個人               # 介面顯示的名字，可省略
+#     - name: work
+#       label: 公司
+#       env:
+#         CLAUDE_CONFIG_DIR: ~/.claude-work   # 只展開開頭的 ~
+#       unset: [ANTHROPIC_API_KEY]           # 伺服器若設了 API key，會蓋過這個帳號的登入
+#   codex:
+#     - name: work
+#       env:
+#         CODEX_HOME: ~/.codex-work

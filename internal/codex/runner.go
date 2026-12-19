@@ -52,12 +52,12 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 		cb(agent.Event{Type: agent.EventError, Err: err})
 		return err
 	}
-	if !HasAuthConfig() {
+	if !HasAuthConfig(opts.Account) {
 		slog.Info(fmt.Sprintf("[codex] 警告：未找到 CODEX_API_KEY 或 ~/.codex/auth.json，仍嘗試執行 exec"))
 	}
 
 	args := buildArgs(opts)
-	slog.Info(fmt.Sprintf("[codex] 執行指令: codex %s (prompt len=%d)", strings.Join(redactArgs(args), " "), len(opts.Prompt)))
+	slog.Info(fmt.Sprintf("[codex] 執行指令: codex %s (prompt len=%d, account=%q)", strings.Join(redactArgs(args), " "), len(opts.Prompt), opts.Account.AccountName()))
 	if opts.WorkDir != "" {
 		slog.Info(fmt.Sprintf("[codex] 工作目錄: %s", opts.WorkDir))
 	}
@@ -68,7 +68,7 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 	} else if opts.WorkDir != "" {
 		cmd.Dir = opts.WorkDir
 	}
-	cmd.Env = codexEnv()
+	cmd.Env = codexEnv(opts.Account)
 	cmd.SysProcAttr = proc.SysProcAttr()
 	cmd.WaitDelay = 5 * time.Second
 	cmd.Cancel = func() error {
@@ -274,9 +274,11 @@ func buildArgs(opts agent.RunOptions) []string {
 	return args
 }
 
-func codexEnv() []string {
-	out := make([]string, 0, len(os.Environ()))
-	for _, e := range os.Environ() {
+// codexEnv 組 codex 子程序環境：伺服器環境套上帳號，再拿掉 TERM。
+func codexEnv(account *agent.Account) []string {
+	base := account.Env(os.Environ())
+	out := make([]string, 0, len(base))
+	for _, e := range base {
 		if strings.HasPrefix(e, "TERM=") {
 			continue
 		}

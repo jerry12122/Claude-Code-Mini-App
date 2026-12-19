@@ -109,6 +109,7 @@ type createSessionIn struct {
 	Name           string `json:"name,omitempty" jsonschema:"顯示名稱，留空則自動產生"`
 	AgentType      string `json:"agent_type,omitempty" jsonschema:"claude/cursor/kiroacp/codex，預設 claude"`
 	PermissionMode string `json:"permission_mode,omitempty" jsonschema:"default/acceptEdits/bypassPermissions，預設 default"`
+	Profile        string `json:"profile,omitempty" jsonschema:"agent 帳號名稱（見 list_profiles），留空用預設帳號；只有 claude、codex 支援"`
 }
 
 func (d *deps) createSession(_ context.Context, _ *gomcp.CallToolRequest, in createSessionIn) (*gomcp.CallToolResult, *db.Session, error) {
@@ -124,12 +125,40 @@ func (d *deps) createSession(_ context.Context, _ *gomcp.CallToolRequest, in cre
 		return nil, nil, errors.New(reason)
 	}
 	s, err := ws.CreateSession(d.db, db.Session{
-		Name: in.Name, WorkDir: in.WorkDir, PermissionMode: in.PermissionMode, AgentType: agentType,
+		Name: in.Name, WorkDir: in.WorkDir, PermissionMode: in.PermissionMode, AgentType: agentType, AgentProfile: strings.TrimSpace(in.Profile),
 	})
 	if err != nil {
 		return nil, nil, err
 	}
 	return nil, s, nil
+}
+
+// --- list_profiles ---
+
+type listProfilesIn struct{}
+
+type profileOut struct {
+	AgentType string `json:"agent_type"`
+	Name      string `json:"name"`
+	Label     string `json:"label,omitempty"`
+	Default   bool   `json:"default,omitempty"`
+}
+
+type listProfilesOut struct {
+	Profiles []profileOut `json:"profiles"`
+}
+
+// listProfiles 只列名稱與顯示名稱，不帶任何環境變數。
+func (d *deps) listProfiles(_ context.Context, _ *gomcp.CallToolRequest, _ listProfilesIn) (*gomcp.CallToolResult, listProfilesOut, error) {
+	defs, err := ws.ListAccountDefs()
+	if err != nil {
+		return nil, listProfilesOut{}, err
+	}
+	out := listProfilesOut{Profiles: []profileOut{}}
+	for _, def := range defs {
+		out.Profiles = append(out.Profiles, profileOut{AgentType: def.Agent, Name: def.Name, Label: def.Label, Default: def.Name == agent.DefaultAccountName(defs, def.Agent)})
+	}
+	return nil, out, nil
 }
 
 // --- delete_session ---
@@ -826,6 +855,7 @@ func (d *deps) postMessage(_ context.Context, _ *gomcp.CallToolRequest, in postM
 func registerTools(s *gomcp.Server, d *deps) {
 	gomcp.AddTool(s, &gomcp.Tool{Name: "list_sessions", Description: "列出所有 session。互問／討論時用 id 當 send_message 的 session_id；自己的 id 見使用者 prompt 的 [miniapp] self，或上次諮詢信封的「你是 session_id」"}, d.listSessions)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "create_session", Description: "建立新 session"}, d.createSession)
+	gomcp.AddTool(s, &gomcp.Tool{Name: "list_profiles", Description: "列出 claude、codex 可用的 agent 帳號名稱（create_session 的 profile）"}, d.listProfiles)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "delete_session", Description: "刪除 session"}, d.deleteSession)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "delete_sessions", Description: "一次刪除多位 session（1–50）。先 get_board；請使用者在工作室的確認卡批准一次，MCP 不可代答。任何一位忙碌或狀態已變，整批不刪"}, d.deleteSessions)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "get_messages", Description: "讀取 session 歷史訊息；建議帶 since/until/limit，避免整包歷史。圖片訊息的 attachments 為 id、url、mime、bytes，不含 sha256；sha256 只在 post_message 這次回執。讀歷史不重算，也不沿用舊雜湊。這不是已讀"}, d.getMessages)

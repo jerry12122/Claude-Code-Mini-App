@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 )
 
 // ResolveBin 解析 codex 可執行檔路徑。
@@ -41,15 +43,24 @@ func windowsDefaultBin() string {
 	return ""
 }
 
-// HasAuthConfig 檢查是否有可用的 Codex 認證（環境變數或本機 auth.json）。
-func HasAuthConfig() bool {
-	if strings.TrimSpace(os.Getenv("CODEX_API_KEY")) != "" {
+// HasAuthConfig 檢查帳號是否有可用的 Codex 認證（CODEX_API_KEY 或 CODEX_HOME 下的 auth.json）。
+// account 為 nil 時看伺服器自己的環境。
+func HasAuthConfig(account *agent.Account) bool {
+	if strings.TrimSpace(account.Lookup("CODEX_API_KEY", nil)) != "" {
 		return true
+	}
+	_, err := os.Stat(filepath.Join(Home(account), "auth.json"))
+	return err == nil
+}
+
+// Home 回傳帳號實際使用的 CODEX_HOME；沒設時是 ~/.codex。
+func Home(account *agent.Account) string {
+	if h := strings.TrimSpace(account.Lookup("CODEX_HOME", nil)); h != "" {
+		return h
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return false
+		return ""
 	}
-	_, err = os.Stat(filepath.Join(home, ".codex", "auth.json"))
-	return err == nil
+	return filepath.Join(home, ".codex")
 }

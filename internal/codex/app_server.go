@@ -72,7 +72,7 @@ func (r *Runner) runQuestionsAppServer(ctx context.Context, opts agent.RunOption
 		return err
 	}
 
-	client, err := startAppServerClient(codexBin, opts.WorkDir, opts.OnStart)
+	client, err := startAppServerClient(codexBin, opts.WorkDir, codexEnv(opts.Account), opts.OnStart)
 	if err != nil {
 		return err
 	}
@@ -432,7 +432,7 @@ func runSetDefaultCollaborationMode(ctx context.Context, opts agent.RunOptions) 
 		return err
 	}
 
-	client, err := startAppServerClient(codexBin, opts.WorkDir, opts.OnStart)
+	client, err := startAppServerClient(codexBin, opts.WorkDir, codexEnv(opts.Account), opts.OnStart)
 	if err != nil {
 		return err
 	}

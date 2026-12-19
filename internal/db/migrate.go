@@ -29,6 +29,7 @@ var migrations = []migration{
 	{name: "codex_cleanup_pending", upTx: func(tx *sql.Tx) error {
 		return addSessionColumn(tx, "codex_cleanup_pending", "INTEGER NOT NULL DEFAULT 0")
 	}},
+	{name: "agent_profiles", upTx: migrateAgentProfiles},
 }
 
 func migrateCodexMode(tx *sql.Tx) error {
