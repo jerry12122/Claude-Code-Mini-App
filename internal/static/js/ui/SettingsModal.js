@@ -4,6 +4,7 @@
 //   權限與自動化：無人看管時的自動繼續、額度守門、自動允許 ask（開啟前在頁內確認）。
 //   Agent 帳號：Claude、Codex 的多帳號（AgentProfileSettings.js）。
 //   MCP：服務開關、token、互問跳數與連線範例（MCPSettings.js）。
+//   一般 → Telegram 通知與登入有效期（RuntimePrefsSettings.js）。
 //   分享／帳號（伺服器允許改密碼時才出現）／系統資源與日誌／關於與更新。
 // 外觀本機 localStorage 當快取；伺服器 SQLite 為準（見 core.js putAppearance / hydrateAppearanceFromServer）。
 // 一般設定不做本機快取，見 GeneralSection。零件在 SettingsParts.js。
@@ -746,7 +747,7 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
           </div>}
           {/* 日誌自己管捲動（清單內捲、頂部工具列固定），所以外層不捲 */}
           <div className={`app-scroll min-h-0 min-w-0 flex-1 overscroll-contain px-6 ${logsView ? 'overflow-hidden py-4' : 'overflow-y-auto py-6'} ${mobile ? '[&_button]:min-h-12 [&_input[type=text]]:min-h-12 [&_input[type=number]]:min-h-12 [&_select]:min-h-12' : ''}`}>
-            {section === 'general' && <GeneralSection />}
+            {section === 'general' && <><GeneralSection /><RuntimePrefsSettings /></>}
             {section === 'appearance' && <AppearanceSection draft={draft} setDraft={setDraft} />}
             {section === 'automation' && <GeneralSection part="automation" />}
             {section === 'profiles' && <AgentProfileSettings />}

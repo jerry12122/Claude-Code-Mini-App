@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/quota"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/tg"
 )
 
 // HandlerOption 是 NewHandler 的選用設定，避免為單一旗標改動所有呼叫端的簽名。
@@ -15,6 +16,12 @@ type handlerOptions struct {
 	quotaGuardSettings func() (enabled bool, percent float64)
 	roomBridge         func(sessionID string) (url, token string)
 	quotaResumeRefresh func(context.Context, string) (quota.Snapshot, error)
+	notifyConfig       func() tg.NotifyConfig
+}
+
+// WithNotifyConfig 讓 Telegram 任務通知每次發送時才讀設定，設定頁改了不必重新連線或重啟。
+func WithNotifyConfig(get func() tg.NotifyConfig) HandlerOption {
+	return func(o *handlerOptions) { o.notifyConfig = get }
 }
 
 func WithRoomBridge(bridge func(string) (string, string)) HandlerOption {

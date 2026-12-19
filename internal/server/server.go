@@ -177,6 +177,11 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 		return nil, err
 	}
 	ws.SetAccountSource(accountSource(configAccounts, database))
+	prefs, err := newPrefsRuntime(database, cfg, sessionTTL, sessions, telegramSessions)
+	if err != nil {
+		database.Close()
+		return nil, fmt.Errorf("讀取設定失敗: %w", err)
+	}
 
 	app := newNormalApp(cfg)
 	// 首頁、JS、favicon 與分享頁都來自同一個前端資源來源（static.Assets）。
@@ -184,7 +189,9 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	registerFrontend(app, assets)
 
 	authH := api.NewAuthHandler(cfg, database, sessions, telegramSessions, allowedNets, password.login)
+	authH.DefaultNotifyTgID = prefs.defaultNotifyTgID
 	lock := newAppLock(database, cfg, sessions, telegramSessions, password)
+	lock.defaultNotifyTgID = prefs.defaultNotifyTgID
 	authH.TelegramStartsLocked = lock.telegramStartsLocked
 	// 登入與解鎖共用同一份錯誤計數，不能換個入口重新猜。
 	passwordLimit := api.LoginFailureLimiter()
@@ -203,6 +210,7 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	sh := registerSessionRoutes(app, authMiddleware, database, assets)
 	sh.SyncModelOptions = func() []string { return syncModelOptions(database) }
 	registerSettingsRoutes(app, authMiddleware, database, cfg, authH)
+	prefs.register(app, authMiddleware)
 	registerDesktopUpdateRoutes(app, authMiddleware)
 	registerWorkspaceRoutes(app, authMiddleware, database)
 
@@ -240,7 +248,7 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	sh.TelegramHistory = tgMgr.HistoryPage
 	sh.TelegramMedia = tgMgr.OpenMedia
 
-	registerSockets(app, authMiddleware, database, cfg, quotaSvc, roomRuntime, external)
+	registerSockets(app, authMiddleware, database, cfg, quotaSvc, roomRuntime, external, prefs)
 	registerMCP(app, authMiddleware, database, cfg, quotaSvc, mcpRT)
 	registerMCPSettings(app, authMiddleware, passwordLimit, cfg, lock, mcpRT)
 

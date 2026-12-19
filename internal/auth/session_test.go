@@ -101,3 +101,17 @@ func TestDelete(t *testing.T) {
 		t.Fatalf("tgID = %d, want 0", tgID)
 	}
 }
+
+func TestStoreSetTTLAppliesToNewLogins(t *testing.T) {
+	s := NewStore(time.Hour)
+	s.SetTTL(72 * time.Hour)
+	s.SetTTL(0) // 0 不改
+	token, err := s.Create(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exp, _, ok := s.Lifetime(token)
+	if !ok || time.Until(exp) < 71*time.Hour {
+		t.Fatalf("新登入應套用 72 小時：%v", time.Until(exp))
+	}
+}
