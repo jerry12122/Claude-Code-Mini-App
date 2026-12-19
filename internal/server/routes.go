@@ -206,7 +206,7 @@ func requireWebSocketUpgrade(c *fiber.Ctx) error {
 }
 
 // registerSockets 掛會話 WebSocket、事件推播、日誌串流與日誌等級。
-func registerSockets(app *fiber.App, authMiddleware fiber.Handler, database *db.DB, cfg *config.Config, quotaSvc *quota.Service, rooms roomRuntime, external isolatedExternal) {
+func registerSockets(app *fiber.App, authMiddleware fiber.Handler, database *db.DB, cfg *config.Config, quotaSvc *quota.Service, rooms roomRuntime, external isolatedExternal, prefs *prefsRuntime) {
 	app.Use("/sessions/:id/ws", requireWebSocketUpgrade)
 	shellOpts := ws.ShellOpts{
 		Enabled:         cfg.Shell.Enabled,
@@ -228,8 +228,9 @@ func registerSockets(app *fiber.App, authMiddleware fiber.Handler, database *db.
 	app.Use("/logs/ws", requireWebSocketUpgrade)
 	app.Get("/logs/ws", authMiddleware, fiberws.New(guardedSocket(ws.NewLogStreamHandler())))
 	app.Get("/logs/level", authMiddleware, api.GetLogLevel)
-	app.Put("/logs/level", authMiddleware, settingsOwnerOnly, api.PutLogLevel)
+	app.Put("/logs/level", authMiddleware, settingsOwnerOnly, prefs.putLogLevel)
 	handlerOpts := []ws.HandlerOption{
+		ws.WithNotifyConfig(prefs.notifyConfig),
 		ws.WithQuotaGuardPercent(cfg.QuotaGuardPercent),
 		ws.WithQuotaGuardSettings(func() (bool, float64) {
 			gs, err := database.EffectiveGeneralSettings(cfg.QuotaGuardPercent)

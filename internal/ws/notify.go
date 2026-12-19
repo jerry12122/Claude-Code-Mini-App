@@ -18,6 +18,14 @@ func notifyTaskAsync(botToken string, chatID int64, cfg tg.NotifyConfig, alert t
 	}()
 }
 
+// notifyConfig 回傳這次要用的通知設定：有 WithNotifyConfig 就即時讀，否則用建立連線時的值。
+func (h *wsConn) notifyConfig() tg.NotifyConfig {
+	if h.ho.notifyConfig != nil {
+		return notifyConfigFrom(h.ho.notifyConfig())
+	}
+	return h.notifyCfg
+}
+
 func notifyConfigFrom(cfg tg.NotifyConfig) tg.NotifyConfig {
 	if cfg.ErrorPreviewLen <= 0 {
 		cfg.ErrorPreviewLen = 800

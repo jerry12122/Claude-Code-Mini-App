@@ -79,7 +79,7 @@ func (t *runTurn) failToStart(err error) {
 	taskFinish(h.sessionID, t.msgID)
 	close(t.done)
 	h.pauseQueue()
-	notifyTaskAsync(h.botToken, h.tgUserID, h.notifyCfg, tg.TaskAlert{
+	notifyTaskAsync(h.botToken, h.tgUserID, h.notifyConfig(), tg.TaskAlert{
 		SessionName: h.sess.Name,
 		AgentType:   h.agentType,
 		Outcome:     tg.OutcomeError,
@@ -179,7 +179,7 @@ func (t *runTurn) finishTask() {
 	h := t.h
 	t.interjected = taskFinish(h.sessionID, t.msgID)
 	if t.cancelled && !t.cleanupUnconfirmed && !t.permDenied && !t.interjected {
-		notifyTaskAsync(h.botToken, h.tgUserID, h.notifyCfg, tg.TaskAlert{
+		notifyTaskAsync(h.botToken, h.tgUserID, h.notifyConfig(), tg.TaskAlert{
 			SessionName: h.sess.Name,
 			AgentType:   h.agentType,
 			Outcome:     tg.OutcomeCancelled,
@@ -347,7 +347,7 @@ func (t *runTurn) onPermDenied(e agent.Event) {
 	}
 	h.broadcast(serverMsg{Type: "status", Value: StateAwaitingConfirm})
 	h.broadcast(serverMsg{Type: "permission_request", Tools: pending, RetryTools: true})
-	notifyTaskAsync(h.botToken, h.confirmNotifyID(), h.notifyCfg, tg.TaskAlert{
+	notifyTaskAsync(h.botToken, h.confirmNotifyID(), h.notifyConfig(), tg.TaskAlert{
 		SessionName: h.sess.Name,
 		Outcome:     tg.OutcomeConfirm,
 	})
@@ -395,7 +395,7 @@ func (t *runTurn) onDone(e agent.Event) {
 			h.broadcast(serverMsg{Type: "lingering", Value: "on"})
 		}
 	})
-	notifyTaskAsync(h.botToken, h.tgUserID, h.notifyCfg, tg.TaskAlert{
+	notifyTaskAsync(h.botToken, h.tgUserID, h.notifyConfig(), tg.TaskAlert{
 		SessionName: h.sess.Name,
 		Outcome:     tg.OutcomeSuccess,
 	})
@@ -518,7 +518,7 @@ func (t *runTurn) finishRoomJob() {
 		if !t.cleanupUnconfirmed {
 			recordSessionFailure(h.database, h.sessionID, t.errText)
 		}
-		notifyTaskAsync(h.botToken, h.tgUserID, h.notifyCfg, tg.TaskAlert{
+		notifyTaskAsync(h.botToken, h.tgUserID, h.notifyConfig(), tg.TaskAlert{
 			SessionName: h.sess.Name,
 			AgentType:   h.agentType,
 			Outcome:     tg.OutcomeError,

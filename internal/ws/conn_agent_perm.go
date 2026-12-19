@@ -32,7 +32,7 @@ func (h *wsConn) askUser(rctx context.Context, tools any) bool {
 	_ = h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusAwaitingConfirm)
 	h.broadcast(serverMsg{Type: "status", Value: StateAwaitingConfirm})
 	h.broadcast(serverMsg{Type: "permission_request", Tools: tools})
-	notifyTaskAsync(h.botToken, h.confirmNotifyID(), h.notifyCfg, tg.TaskAlert{
+	notifyTaskAsync(h.botToken, h.confirmNotifyID(), h.notifyConfig(), tg.TaskAlert{
 		SessionName: h.sess.Name,
 		Outcome:     tg.OutcomeConfirm,
 	})
@@ -90,7 +90,7 @@ func (h *wsConn) nativeQuestionRequester(runCtx context.Context) func(context.Co
 			return nil, err
 		}
 		defer clear()
-		notifyTaskAsync(h.botToken, h.confirmNotifyID(), h.notifyCfg, tg.TaskAlert{SessionName: h.sess.Name, Outcome: tg.OutcomeQuestion})
+		notifyTaskAsync(h.botToken, h.confirmNotifyID(), h.notifyConfig(), tg.TaskAlert{SessionName: h.sess.Name, Outcome: tg.OutcomeQuestion})
 		select {
 		case answer := <-q.nativeAnswers:
 			return answer, rctx.Err()
@@ -111,7 +111,7 @@ func (h *wsConn) askClaudeQuestion(rctx context.Context, input json.RawMessage) 
 		return nil, err
 	}
 	defer clear()
-	notifyTaskAsync(h.botToken, h.confirmNotifyID(), h.notifyCfg, tg.TaskAlert{SessionName: h.sess.Name, Outcome: tg.OutcomeQuestion})
+	notifyTaskAsync(h.botToken, h.confirmNotifyID(), h.notifyConfig(), tg.TaskAlert{SessionName: h.sess.Name, Outcome: tg.OutcomeQuestion})
 	select {
 	case answer := <-q.ch:
 		return answer, rctx.Err()

@@ -42,6 +42,8 @@ type appLock struct {
 	telegram *auth.Store
 	password *webPassword
 	now      func() time.Time
+	// defaultNotifyTgID 是設定頁可改的預設通知對象；nil 時用 config。
+	defaultNotifyTgID func() int64
 
 	mu       sync.Mutex // 序列化設定快取與錯誤計數
 	settings db.AppLockSettings
@@ -308,7 +310,9 @@ func (l *appLock) checkPassword(c *fiber.Ctx, store *auth.Store, token, password
 
 func (l *appLock) notify(tgID int64, text string) {
 	chatID := tgID
-	if chatID == 0 {
+	if chatID == 0 && l.defaultNotifyTgID != nil {
+		chatID = l.defaultNotifyTgID()
+	} else if chatID == 0 {
 		chatID = l.cfg.Web.DefaultNotifyTgID
 	}
 	if chatID == 0 || l.cfg.BotToken == "" {

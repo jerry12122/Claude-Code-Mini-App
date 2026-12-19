@@ -26,6 +26,8 @@ type AuthHandler struct {
 	checkPassword func(password string, issue func() error) (bool, error)
 	// TelegramStartsLocked 回答 Mini App 新換到的登入是否要從鎖住開始（App 鎖定）；nil 表示不鎖。
 	TelegramStartsLocked func(tgID int64) bool
+	// DefaultNotifyTgID 是設定頁可改的網頁登入預設通知對象；nil 時用 config 的 web.default_notify_tg_id。
+	DefaultNotifyTgID func() int64
 }
 
 func NewAuthHandler(cfg *config.Config, database *db.DB, sessions, telegramSessions *auth.Store, allowedNets []net.IPNet, checkPassword func(string, func() error) (bool, error)) *AuthHandler {
@@ -108,7 +110,10 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 // loginNotifyTgID 決定 web 登入要綁哪個 Telegram 使用者收通知。
 // responded 為 true 代表已寫出錯誤回應，呼叫端直接回傳 err。
 func (h *AuthHandler) loginNotifyTgID(c *fiber.Ctx, requested int64) (bindTgID int64, responded bool, err error) {
-	cfg := h.cfg
+	defaultID := h.cfg.Web.DefaultNotifyTgID
+	if h.DefaultNotifyTgID != nil {
+		defaultID = h.DefaultNotifyTgID()
+	}
 	if requested != 0 {
 		allowed, dbErr := h.db.IsUserAllowed(requested)
 		if dbErr != nil {
@@ -120,15 +125,15 @@ func (h *AuthHandler) loginNotifyTgID(c *fiber.Ctx, requested int64) (bindTgID i
 		}
 		return requested, false, nil
 	}
-	if cfg.Web.DefaultNotifyTgID != 0 {
-		ok, dbErr := h.db.IsUserAllowed(cfg.Web.DefaultNotifyTgID)
+	if defaultID != 0 {
+		ok, dbErr := h.db.IsUserAllowed(defaultID)
 		if dbErr != nil {
 			return 0, true, c.Status(500).JSON(fiber.Map{"error": "DB 錯誤"})
 		}
 		if ok {
-			bindTgID = cfg.Web.DefaultNotifyTgID
+			bindTgID = defaultID
 		} else {
-			slog.Warn("[auth] default_notify_tg_id 不在白名單，略過", "tg_id", cfg.Web.DefaultNotifyTgID)
+			slog.Warn("[auth] 預設通知對象不在白名單，略過", "tg_id", defaultID)
 		}
 	}
 	if bindTgID == 0 {
