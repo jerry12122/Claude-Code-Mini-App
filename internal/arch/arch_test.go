@@ -32,7 +32,7 @@ var layerOf = map[string]int{
 	"internal/agent": 0, "internal/auth": 0, "internal/config": 0, "internal/db": 0,
 	"internal/desktopupdate": 0, "internal/imediag": 0, "internal/logging": 0, "internal/media": 0,
 	"internal/proc": 0, "internal/static": 0, "internal/tg": 0, "internal/usage": 0,
-	"internal/version": 0,
+	"internal/sysenv": 0, "internal/version": 0,
 
 	// L1 領域工具：解析、計算、外部程序查詢
 	"internal/fsbrowse": 1, "internal/gitinfo": 1, "internal/model": 1, "internal/opener": 1,
