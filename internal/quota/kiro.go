@@ -16,7 +16,7 @@ type KiroFetcher struct{}
 
 func (f *KiroFetcher) Provider() string { return agent.TypeKiro }
 
-func (f *KiroFetcher) Fetch(ctx context.Context) (Snapshot, error) {
+func (f *KiroFetcher) Fetch(ctx context.Context, _ *agent.Account) (Snapshot, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	// ponytail: V2 handles /usage locally; V3 sends it to the model in headless mode.

@@ -4,7 +4,9 @@ import "time"
 
 // Snapshot 是給 API / WS 的帳戶 quota 快照（DisplayText 已組好，前端直接顯示）。
 type Snapshot struct {
-	Provider    string    `json:"provider"`
+	Provider string `json:"provider"`
+	// Account 是帳號名稱；空字串＝伺服器自己的帳號。
+	Account     string    `json:"account,omitempty"`
 	DisplayText string    `json:"display_text"`
 	Windows     []Window  `json:"windows,omitempty"`
 	Plan        string    `json:"plan,omitempty"`

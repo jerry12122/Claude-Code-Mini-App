@@ -18,7 +18,7 @@ type AntigravityFetcher struct{}
 
 func (f *AntigravityFetcher) Provider() string { return agent.TypeAntigravity }
 
-func (f *AntigravityFetcher) Fetch(ctx context.Context) (Snapshot, error) {
+func (f *AntigravityFetcher) Fetch(ctx context.Context, _ *agent.Account) (Snapshot, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	raw, err := runAgyUsageJSON(ctx)

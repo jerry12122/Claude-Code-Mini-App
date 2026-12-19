@@ -36,6 +36,7 @@ type RoomMemberInfo struct {
 	RoomMember
 	SessionName    string `json:"session_name"`
 	AgentType      string `json:"agent_type"`
+	AgentProfile   string `json:"agent_profile"`
 	Status         string `json:"status"`
 	QueuePaused    bool   `json:"queue_paused"`
 	QueueLength    int    `json:"queue_length"`
@@ -525,7 +526,7 @@ func getRoom(reader roomReader, id string) (*Room, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := reader.Query(`SELECT rm.session_id, rm.role, rm.position, s.name, s.agent_type, s.status,
+	rows, err := reader.Query(`SELECT rm.session_id, rm.role, rm.position, s.name, s.agent_type, s.agent_profile, s.status,
 		s.queue_paused, COALESCE(s.last_error_text, ''), COALESCE(s.last_error_at, ''),
 		(SELECT COUNT(*) FROM queued_messages q WHERE q.session_id = s.id),
 		COALESCE(s.shell_pending, ''), COALESCE(s.pending_denials, '')
@@ -539,7 +540,7 @@ func getRoom(reader roomReader, id string) (*Room, error) {
 	for rows.Next() {
 		var m RoomMemberInfo
 		var paused int
-		if err := rows.Scan(&m.SessionID, &m.Role, &m.Position, &m.SessionName, &m.AgentType, &m.Status,
+		if err := rows.Scan(&m.SessionID, &m.Role, &m.Position, &m.SessionName, &m.AgentType, &m.AgentProfile, &m.Status,
 			&paused, &m.LastError, &m.LastErrorAt, &m.QueueLength, &m.ShellPending, &m.PendingDenials); err != nil {
 			return nil, err
 		}
