@@ -1,0 +1,180 @@
+// 設定 → Agent 帳號：Claude、Codex 各自可以有多個登入（各用一個設定目錄）。
+// 環境變數的值伺服器不回傳；已設定的變數只顯示名稱，要改就整個重填。寫在 config.yaml 的帳號唯讀。
+const AGENT_PROFILE_AGENT_LABEL = { claude: 'Claude', codex: 'Codex' };
+const AGENT_PROFILE_LOGIN_TEXT = { yes: '已登入', no: '尚未登入', unknown: '登入狀態不明' };
+
+function agentProfileLoginCommand(agentType, dir) {
+  const win = /^[A-Za-z]:[\\/]/.test(dir || '');
+  if (agentType === 'codex') {
+    return win ? `$env:CODEX_HOME="${dir}"; codex login` : `CODEX_HOME="${dir}" codex login`;
+  }
+  return win ? `$env:CLAUDE_CONFIG_DIR="${dir}"; claude   # 進去後輸入 /login` : `CLAUDE_CONFIG_DIR="${dir}" claude   # 進去後輸入 /login`;
+}
+
+async function readAgentProfileError(res, fallback) {
+  try {
+    const data = await res.json();
+    return new Error(data.error || fallback);
+  } catch {
+    return new Error(fallback);
+  }
+}
+
+function emptyAgentProfileDraft(agentType) {
+  return { isNew: true, agentType, name: '', label: '', configDir: '', unset: '', isDefault: false, env: {}, keep: [] };
+}
+
+function AgentProfileForm({ draft, setDraft, agents, saving, onSave, onCancel }) {
+  const meta = agents.find((a) => a.agent_type === draft.agentType) || { allowed_env: [], config_dir_key: '', default_dir: '' };
+  const extraKeys = (meta.allowed_env || []).filter((k) => k !== meta.config_dir_key);
+  const set = (patch) => setDraft({ ...draft, ...patch });
+  const idPrefix = `agent-profile-${draft.agentType}`;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); onSave(); }} aria-label={draft.isNew ? '新增帳號' : `編輯帳號 ${draft.name}`}
+      onKeyDown={(e) => { if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }}>
+      <SettingsGroup title={draft.isNew ? `新增 ${AGENT_PROFILE_AGENT_LABEL[draft.agentType]} 帳號` : `編輯 ${draft.name}`}>
+        {draft.isNew && (
+          <SettingRow stack htmlFor={`${idPrefix}-name`} name="名稱" hint="小寫英數、_、-，存進資料庫當代號，之後不能改。"
+            control={<input id={`${idPrefix}-name`} value={draft.name} autoComplete="off" spellCheck={false}
+              onChange={(e) => set({ name: e.target.value.trim().toLowerCase() })} className={`${settingsControlCls} w-full min-w-0`} />} />
+        )}
+        <SettingRow stack htmlFor={`${idPrefix}-label`} name="顯示名稱" hint="選填，例如「公司」。"
+          control={<input id={`${idPrefix}-label`} value={draft.label} onChange={(e) => set({ label: e.target.value })}
+            className={`${settingsControlCls} w-full min-w-0`} />} />
+        <SettingRow stack htmlFor={`${idPrefix}-dir`} name={`設定目錄（${meta.config_dir_key}）`}
+          hint={`登入就存在這裡，每個帳號用不同目錄。可以用 ~/ 開頭；留空＝伺服器預設的 ${meta.default_dir}。`}
+          control={<input id={`${idPrefix}-dir`} value={draft.configDir} spellCheck={false} placeholder="~/.claude-work"
+            onChange={(e) => set({ configDir: e.target.value })} className={`${settingsControlCls} w-full min-w-0`} />} />
+        <SettingRow stack htmlFor={`${idPrefix}-unset`} name="要拿掉的伺服器變數" hint="以逗號分隔，例如 ANTHROPIC_API_KEY。伺服器設了 API key 時 CLI 會優先用它，蓋過這個帳號的登入。"
+          control={<input id={`${idPrefix}-unset`} value={draft.unset} spellCheck={false}
+            onChange={(e) => set({ unset: e.target.value })} className={`${settingsControlCls} w-full min-w-0`} />} />
+        {extraKeys.map((k) => {
+          const kept = draft.keep.includes(k);
+          return (
+            <SettingRow key={k} stack htmlFor={`${idPrefix}-env-${k}`} name={k}
+              hint={kept ? '已設定。值不會顯示；要改就在這裡重填。' : '選填。'}
+              control={<input id={`${idPrefix}-env-${k}`} type="password" autoComplete="off" value={draft.env[k] || ''}
+                placeholder={kept ? '已設定' : ''}
+                onChange={(e) => set({ env: { ...draft.env, [k]: e.target.value } })} className={`${settingsControlCls} w-full min-w-0`} />}>
+              {kept && <button type="button" className={settingsGhostCls} onClick={() => set({ keep: draft.keep.filter((x) => x !== k) })}>清除</button>}
+            </SettingRow>
+          );
+        })}
+        <SettingRow htmlFor={`${idPrefix}-default`} name="設為預設帳號" hint="新會話沒選帳號時用這個。"
+          control={<SettingSwitch id={`${idPrefix}-default`} checked={draft.isDefault} onChange={(e) => set({ isDefault: e.target.checked })} />} />
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" disabled={saving} className={settingsPrimaryCls}>{saving ? '儲存中…' : '儲存帳號'}</button>
+          <button type="button" className={settingsGhostCls} onClick={onCancel}>取消</button>
+        </div>
+      </SettingsGroup>
+    </form>
+  );
+}
+
+function AgentProfileRow({ p, onEdit, onDelete, confirming }) {
+  const fromConfig = p.source === 'config';
+  return (
+    <SettingRow stack name={<>{agentProfileLabel(p)}{p.label ? ` · ${p.name}` : ''}</>}
+      badge={<>{p.default ? <> <SettingBadge tone="warn">預設</SettingBadge></> : null}{fromConfig ? <> <SettingBadge tone="warn">config.yaml</SettingBadge></> : null}</>}
+      hint={p.error ? p.error : `${p.config_dir}${p.env_keys.length ? ` · 另設 ${p.env_keys.filter((k) => !/_(CONFIG_DIR|HOME)$/.test(k)).join('、') || '—'}` : ''}${p.unset.length ? ` · 拿掉 ${p.unset.join('、')}` : ''} · ${AGENT_PROFILE_LOGIN_TEXT[p.login] || p.login}${p.sessions_using ? ` · ${p.sessions_using} 個會話在用` : ''}`}>
+      {p.login === 'no' && (
+        <p className={settingsHintCls}>在伺服器上執行，登入後重新整理這頁：<code>{agentProfileLoginCommand(p.agent_type, p.config_dir)}</code></p>
+      )}
+      {!fromConfig && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className={settingsGhostCls} onClick={() => onEdit(p)}>編輯</button>
+          <button type="button" className={settingsGhostCls} disabled={p.sessions_using > 0} onClick={() => onDelete(p)}
+            title={p.sessions_using > 0 ? '還有會話在用，先切到別的帳號' : undefined}>
+            {confirming ? '確定刪除' : '刪除'}
+          </button>
+        </div>
+      )}
+    </SettingRow>
+  );
+}
+
+function AgentProfileSettings() {
+  const { profiles, agents } = useAgentProfiles();
+  const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState('');
+
+  useEffect(() => { notifyAgentProfilesChanged(); }, []);
+
+  const startEdit = (p) => {
+    const dirKey = (agents.find((a) => a.agent_type === p.agent_type) || {}).config_dir_key;
+    setDraft({
+      isNew: false, agentType: p.agent_type, name: p.name, label: p.label || '',
+      configDir: p.env_keys.includes(dirKey) ? p.config_dir : '', unset: p.unset.join(', '), isDefault: !!p.default,
+      env: {}, keep: p.env_keys.filter((k) => k !== dirKey),
+    });
+    setMessage(''); setError('');
+  };
+
+  const save = async () => {
+    if (saving || !draft) return;
+    if (!draft.name) { setError('請填名稱'); return; }
+    setSaving(true); setError(''); setMessage('');
+    const env = {};
+    Object.entries(draft.env).forEach(([k, v]) => { if (v.trim()) env[k] = v.trim(); });
+    const body = {
+      label: draft.label.trim(), config_dir: draft.configDir.trim(), default: draft.isDefault,
+      unset: draft.unset.split(',').map((s) => s.trim()).filter(Boolean), env, keep_env: draft.keep.filter((k) => !env[k]),
+    };
+    try {
+      const res = await apiFetch(`/agent-profiles/${encodeURIComponent(draft.agentType)}/${encodeURIComponent(draft.name)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      if (!res.ok) throw await readAgentProfileError(res, '帳號未儲存');
+      setAgentProfilesCache(await res.json());
+      setDraft(null);
+      setMessage('已儲存');
+    } catch (err) {
+      setError(err.message || '帳號未儲存');
+    } finally { setSaving(false); }
+  };
+
+  const remove = async (p) => {
+    const key = `${p.agent_type}/${p.name}`;
+    if (confirmDelete !== key) { setConfirmDelete(key); return; }
+    setConfirmDelete(''); setError(''); setMessage('');
+    try {
+      const res = await apiFetch(`/agent-profiles/${encodeURIComponent(p.agent_type)}/${encodeURIComponent(p.name)}`, { method: 'DELETE' });
+      if (!res.ok) throw await readAgentProfileError(res, '帳號未刪除');
+      setAgentProfilesCache(await res.json());
+      setMessage('已刪除');
+    } catch (err) { setError(err.message || '帳號未刪除'); }
+  };
+
+  return (
+    <div className="ra-set-body">
+      <p className={settingsHintCls}>
+        同一台伺服器上的 Claude、Codex 可以用不同帳號。每個帳號用一個設定目錄存登入，建立會話時選帳號，之後在會話的「啟動設定」可以切換。
+        沒有設定任何帳號時，一律用伺服器自己的登入。
+      </p>
+      {(agents.length ? agents : [{ agent_type: 'claude' }, { agent_type: 'codex' }]).map((a) => {
+        const list = agentProfilesFor(profiles, a.agent_type);
+        return (
+          <SettingsGroup key={a.agent_type} title={AGENT_PROFILE_AGENT_LABEL[a.agent_type] || a.agent_type}>
+            {list.length === 0 && <p className={settingsHintCls}>還沒有帳號，會用伺服器自己的登入。</p>}
+            {list.map((p) => (
+              <AgentProfileRow key={p.name} p={p} onEdit={startEdit} onDelete={remove}
+                confirming={confirmDelete === `${p.agent_type}/${p.name}`} />
+            ))}
+            {!draft && (
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="button" className={settingsGhostCls} onClick={() => { setDraft(emptyAgentProfileDraft(a.agent_type)); setMessage(''); setError(''); }}>
+                  ＋ 新增 {AGENT_PROFILE_AGENT_LABEL[a.agent_type]} 帳號
+                </button>
+              </div>
+            )}
+          </SettingsGroup>
+        );
+      })}
+      {draft && <AgentProfileForm draft={draft} setDraft={setDraft} agents={agents} saving={saving} onSave={save} onCancel={() => setDraft(null)} />}
+      <p role="status" aria-live="polite" className={error ? 'text-sm text-red-400' : settingsHintCls}>{error || message}</p>
+    </div>
+  );
+}
