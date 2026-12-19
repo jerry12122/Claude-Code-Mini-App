@@ -164,6 +164,9 @@ func (h *wsConn) composeRunnerPrompt(s *db.Session, prompt string, userMsgID int
 			runnerPrompt = "全域指令\n" + g.Text + "\n\n使用者訊息\n" + prompt
 		}
 	}
+	if s.LaunchHandoff && userMsgID > 0 && strings.TrimSpace(s.AgentSessionID) == "" {
+		runnerPrompt = launchExcerpt(h.database, h.sessionID, userMsgID) + runnerPrompt
+	}
 	runnerPrompt = withPMCore(h.database, h.sessionID, userMsgID, runnerPrompt)
 	if interrupted {
 		runnerPrompt = runNowNotice + "\n" + runnerPrompt

@@ -251,3 +251,34 @@ func (h *AgentProfileHandler) Delete(c *fiber.Ctx) error {
 	}
 	return h.List(c)
 }
+
+// ChangeLaunch POST /sessions/:id/launch — 切換既有會話的帳號與工作目錄，下一回合生效。
+func (h *AgentProfileHandler) ChangeLaunch(c *fiber.Ctx) error {
+	if err := forbidAgentCredential(c); err != nil {
+		return err
+	}
+	var body struct {
+		Profile string `json:"agent_profile"`
+		WorkDir string `json:"work_dir"`
+		Carry   bool   `json:"carry"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "無效的啟動設定"})
+	}
+	res, err := ws.ChangeLaunch(h.db, c.Params("id"), ws.LaunchRequest{Profile: body.Profile, WorkDir: body.WorkDir, Carry: body.Carry})
+	if err != nil {
+		var le *ws.LaunchError
+		if errors.As(err, &le) {
+			status := 500
+			switch le.Code {
+			case "invalid":
+				status = 400
+			case "busy":
+				status = 409
+			}
+			return c.Status(status).JSON(fiber.Map{"error": le.Msg, "code": le.Code})
+		}
+		return c.Status(500).JSON(fiber.Map{"error": "無法切換啟動設定"})
+	}
+	return c.JSON(res)
+}
