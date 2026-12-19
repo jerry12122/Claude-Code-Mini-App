@@ -24,6 +24,7 @@ type deps struct {
 	quota    *quota.Service
 	reg      *Registry
 	maxHops  int
+	hopsFn   func() int // 設定頁可在執行時改跳數上限；nil 時用 maxHops
 	botToken string
 	notifier func(botToken string, chatID int64, text string) error
 }
@@ -513,7 +514,7 @@ func (d *deps) prepareConsult(toID, fromID, rawText string, mode consultMode) (s
 		return "", err
 	}
 	hop := nextHop(latest)
-	if err := checkHop(hop, d.maxHops); err != nil {
+	if err := checkHop(hop, d.hops()); err != nil {
 		return "", err
 	}
 	return wrapConsultEnvelope(from, to, text, hop, mode), nil

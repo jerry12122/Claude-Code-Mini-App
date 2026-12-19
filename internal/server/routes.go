@@ -246,19 +246,19 @@ func registerSockets(app *fiber.App, authMiddleware fiber.Handler, database *db.
 	app.Get("/sessions/:id/ws", rooms.wsAuth(authMiddleware), fiberws.New(guardedSocket(ws.NewHandler(database, cfg.BotToken, shellOpts, quotaSvc, notifyCfg, handlerOpts...))))
 }
 
-// registerMCP 掛公開 /mcp（需 mcp_token）與 Claude 權限橋接用的私有 /mcp/perm。
-func registerMCP(app *fiber.App, authMiddleware fiber.Handler, database *db.DB, cfg *config.Config, quotaSvc *quota.Service) {
-	if cfg.McpToken != "" {
-		header := http.Header{"Authorization": {"Bearer " + cfg.McpToken}}
-		reg := mymcp.NewRegistry(func(sessionID string) string {
-			return fmt.Sprintf("ws://127.0.0.1:%d/sessions/%s/ws", cfg.Server.Port, sessionID)
-		}, header)
-		mcpHandler := mymcp.NewHTTPHandler(database, quotaSvc, reg, cfg.McpMaxHops, cfg.BotToken)
-		app.Post("/mcp", authMiddleware, adaptor.HTTPHandler(mcpHandler))
-		// agent session 失效時的自動交接要靠 MCP 讀舊會話，所以跟著 mcp_token 一起啟用。
-		ws.SetHandoffStarter(reg.SendMessage)
-	} else {
-		slog.Info("[mcp] mcp_token 未設定，/mcp 停用")
+// registerMCP 掛公開 /mcp 與 Claude 權限橋接用的私有 /mcp/perm。
+// /mcp 一律註冊，開關在 mcpRuntime：關著時回 404，與沒設定 token 時一樣；設定頁改了不必重啟。
+func registerMCP(app *fiber.App, authMiddleware fiber.Handler, database *db.DB, cfg *config.Config, quotaSvc *quota.Service, mcpRT *mcpRuntime) {
+	// MCP 連回自己的 WebSocket 用每次啟動隨機產生的內部 token，不用使用者的 token，撤銷 token 不會影響內部連線。
+	header := http.Header{"Authorization": {"Bearer " + mcpRT.internalToken}}
+	mcpRT.reg = mymcp.NewRegistry(func(sessionID string) string {
+		return fmt.Sprintf("ws://127.0.0.1:%d/sessions/%s/ws", cfg.Server.Port, sessionID)
+	}, header)
+	mcpHandler := mymcp.NewHTTPHandlerWithHops(database, quotaSvc, mcpRT.reg, mcpRT.maxHops, cfg.BotToken)
+	app.Post("/mcp", mcpRT.gate, authMiddleware, adaptor.HTTPHandler(mcpHandler))
+	mcpRT.syncHandoff()
+	if !mcpRT.enabled() {
+		slog.Info("[mcp] MCP 服務關閉，可在設定頁開啟")
 	}
 
 	// Private CLI bridge: independent of public MCP and no_auth; only loopback + per-process secret.
