@@ -133,7 +133,7 @@ func (h *wsConn) beginShellRun(command string, workDir string) {
 			slog.Info(fmt.Sprintf("[ws] shell idle status: %v", err))
 		}
 		h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
-		finishShellNotify(h.botToken, h.tgUserID, h.notifyCfg, h.sess.Name, command, shellErrText, exitCode, interrupted && err == nil, err)
+		finishShellNotify(h.botToken, h.tgUserID, h.notifyConfig(), h.sess.Name, command, shellErrText, exitCode, interrupted && err == nil, err)
 	}(command, msgID, workDir)
 }
 
@@ -231,7 +231,7 @@ func (h *wsConn) startShellGoroutine(line string, absDir string) {
 			slog.Info(fmt.Sprintf("[ws] UpdateSessionStatus idle (shell): %v", err))
 		}
 		h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
-		finishShellNotify(h.botToken, h.tgUserID, h.notifyCfg, h.sess.Name, line, shellErrText, exitCode, interrupted && err == nil, err)
+		finishShellNotify(h.botToken, h.tgUserID, h.notifyConfig(), h.sess.Name, line, shellErrText, exitCode, interrupted && err == nil, err)
 	}(line, msgID, absDir)
 }
 

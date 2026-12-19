@@ -9,6 +9,8 @@
 ### 新增
 - MCP 改成執行時生效：開關、token 與互問跳數上限存在資料庫，改了不必重啟。token 可以有很多把、各自命名與撤銷，資料庫只存雜湊，完整 token 只在產生時給一次，並記錄最後使用時間與 IP。開啟服務與產生 token 要輸入網頁密碼，並發 Telegram 通知
 - 設定新增「MCP」分頁：開關服務、產生與撤銷 token、看每把 token 最後什麼時候從哪裡用過、調互問跳數上限，並附 Claude Code、Codex 與通用 JSON 的連線設定，可一鍵複製；剛產生的 token 只顯示一次，會直接帶進連線設定
+- 設定「一般」新增 Telegram 通知（出錯、中斷、Shell 出錯、附不附提示與長度）、網頁登入時通知誰、登入有效期，原本只能改 config.yaml，現在改了立即生效。沒改過時沿用 config.yaml
+- 「系統資源與日誌」切換的 Debug 日誌會記住，重啟後不再回到 LOG_LEVEL
 - config.yaml 的 `mcp_token` 照舊有效，有它時 MCP 一律開著；MCP 連回自己的 WebSocket 改用每次啟動隨機產生的內部憑證，撤銷 token 不影響
 
 ### 修正
