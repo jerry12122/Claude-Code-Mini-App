@@ -100,3 +100,13 @@ func pmSkillDir() (string, error) {
 	}
 	return claude, nil
 }
+
+// PMSkillDir 回傳工作室 PM 讀取的 skill 資料夾，以及裡面有沒有 references/pm-core.md；供設定頁顯示。
+func PMSkillDir() (dir string, found bool) {
+	dir, err := pmSkillDir()
+	if err != nil {
+		return "", false
+	}
+	_, statErr := os.Stat(filepath.Join(dir, "references", "pm-core.md"))
+	return dir, statErr == nil
+}
