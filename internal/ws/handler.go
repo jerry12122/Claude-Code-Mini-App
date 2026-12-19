@@ -150,6 +150,7 @@ type serverMsg struct {
 	ShellType     string             `json:"shell_type,omitempty"`
 	WorkDir       string             `json:"work_dir,omitempty"`
 	AgentProfile  string             `json:"agent_profile,omitempty"`
+	AccountOffer  *accountOffer      `json:"account_offer,omitempty"`
 	Command       string             `json:"command,omitempty"`
 	Line          string             `json:"line,omitempty"`
 	WorkDirKey    string             `json:"work_dir_key,omitempty"`

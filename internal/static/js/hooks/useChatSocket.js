@@ -50,6 +50,8 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   const [questionError, setQuestionError] = useState('');
   const [secretState, setSecretState] = useState(EMPTY_SECRET_STATE);
   const [codexMode, setCodexMode] = useState(() => session.codex_mode === 'questions' ? 'questions' : 'exec');
+  // 額度用完時伺服器提醒可以切到的其他帳號（帶 sessionId，換會話後不顯示）。
+  const [accountOffer, setAccountOffer] = useState(null);
   const [codexModePending, setCodexModePending] = useState(false);
   const codexModeRequest = useRef(null);
   const clearCodexModeRequest = () => {
@@ -475,6 +477,14 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
             (msg.type === 'error' || msg.type === 'input_rejected')) {
           clearCodexModeRequest();
           showToast(msg.content || 'Codex 模式切換失敗', { error: true });
+          return;
+        }
+        if (msg.type === 'account_switch_offer') {
+          if (msg.account_offer) setAccountOffer({ ...msg.account_offer, sessionId: activeSessionRef.current });
+          return;
+        }
+        if (msg.type === 'launch_changed') {
+          setAccountOffer(null);
           return;
         }
         if (msg.type === 'codex_mode_changed') {
@@ -1256,6 +1266,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     messages: visiblePreview?.messages ?? messages,
     state,
     codexMode, codexModePending, changeCodexMode,
+    accountOffer, setAccountOffer,
     permTools, setPermTools, permRetryTools,
     question, questionError, secretState,
     mode, setMode,

@@ -163,6 +163,9 @@ func (t *runTurn) settleQueue() {
 			slog.Info(fmt.Sprintf("[ws] quota resume release: %v", err))
 		}
 		h.pauseQueue()
+		if (t.runFailed || !t.succeeded) && !t.cancelled && t.userMsgID > 0 {
+			go h.offerAccountSwitch(100, t.userPrompt, true)
+		}
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 
@@ -71,32 +70,6 @@ func defaultConfigDir(agentType string) string {
 	return ""
 }
 
-// loginStatus 只看本機檔案與 API key，不啟動 CLI。macOS 的 Claude 登入在鑰匙圈，看不到就回 unknown。
-func loginStatus(agentType string, acc *agent.Account, dir string) string {
-	switch agentType {
-	case agent.TypeClaude:
-		if acc.Lookup("ANTHROPIC_API_KEY", nil) != "" || acc.Lookup("ANTHROPIC_AUTH_TOKEN", nil) != "" {
-			return "yes"
-		}
-		if _, err := os.Stat(filepath.Join(dir, ".credentials.json")); err == nil {
-			return "yes"
-		}
-		if runtime.GOOS == "darwin" {
-			return "unknown"
-		}
-		return "no"
-	case agent.TypeCodex:
-		if acc.Lookup("CODEX_API_KEY", nil) != "" {
-			return "yes"
-		}
-		if _, err := os.Stat(filepath.Join(dir, "auth.json")); err == nil {
-			return "yes"
-		}
-		return "no"
-	}
-	return "unknown"
-}
-
 func (h *AgentProfileHandler) describe(def agent.AccountDef) agentProfileJSON {
 	out := agentProfileJSON{AgentType: def.Agent, Name: def.Name, Label: def.Label, Source: agent.AccountSourceSettings, EnvKeys: []string{}, Unset: []string{}}
 	if def.FromConfig {
@@ -117,15 +90,12 @@ func (h *AgentProfileHandler) describe(def agent.AccountDef) agentProfileJSON {
 		out.Login = "unknown"
 		return out
 	}
-	dir := acc.Lookup(agent.ConfigDirKey(def.Agent), func(string) string { return "" })
-	if dir == "" {
-		dir = defaultConfigDir(def.Agent)
-	}
+	dir := agent.AccountConfigDir(def.Agent, acc)
 	out.ConfigDir = dir
 	if st, err := os.Stat(dir); err == nil && st.IsDir() {
 		out.DirExists = true
 	}
-	out.Login = loginStatus(def.Agent, acc, dir)
+	out.Login = agent.AccountLoginStatus(def.Agent, acc)
 	return out
 }
 
