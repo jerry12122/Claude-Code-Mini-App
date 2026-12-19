@@ -53,13 +53,14 @@ func (h *wsConn) onSecretSubmit(msg clientMsg) {
 		return
 	}
 	slog.Info(fmt.Sprintf("[ws] secret_submit 已接受 prompt=%s", msg.PromptID))
-	h.wakeAgent(fmt.Sprintf("[系統通知] 使用者已在輸入卡提供密文 %q。請接續剛才的工作，用 run_with_secret 使用它。", secretID))
+	h.wakeAgent(fmt.Sprintf("[系統通知] 使用者已在輸入卡提供密文 %q。請接續剛才的工作，用 run_with_secret 使用它。", secretID), secretStoredUnused(secretID))
 }
 
 // wakeAgent 在使用者操作完密文卡後替他「說一聲」，省得他再打字叫 agent 繼續。
-// 只在 agent 這一輪已結束時送：還在跑的 agent 通常正在輪詢結果，再塞一則訊息只會多跑一輪。
-func (h *wsConn) wakeAgent(text string) {
-	if taskIsActive(h.sessionID) {
+// agent 這一輪還沒收尾（還在寫回覆，或程序在 result 後仍活著、畫面已顯示閒置）時不插訊息，
+// 改等這一輪成功收尾再送；送之前用 still 確認 agent 沒有在同一輪自己處理掉，避免多跑一輪。
+func (h *wsConn) wakeAgent(text string, still func() bool) {
+	if deferWakeIfBusy(h.sessionID, deferredWake{text: text, still: still}) {
 		return
 	}
 	secretWake(h, text)
@@ -88,7 +89,7 @@ func (h *wsConn) onSecretCancel(msg clientMsg) {
 		return
 	}
 	slog.Info(fmt.Sprintf("[ws] secret_cancel prompt=%s", msg.PromptID))
-	h.wakeAgent(fmt.Sprintf("[系統通知] 使用者取消了密文 %q 的輸入卡。不要重複索取，先問使用者下一步。", secretID))
+	h.wakeAgent(fmt.Sprintf("[系統通知] 使用者取消了密文 %q 的輸入卡。不要重複索取，先問使用者下一步。", secretID), secretCancelUnreported(secretID))
 }
 
 func (h *wsConn) onCommandApprovalDecision(msg clientMsg) {
@@ -102,10 +103,12 @@ func (h *wsConn) onCommandApprovalDecision(msg clientMsg) {
 	}
 	slog.Info(fmt.Sprintf("[ws] command_approval_decision approval=%s allow=%v", msg.ApprovalID, msg.Allow))
 	if msg.Allow {
-		h.wakeAgent(fmt.Sprintf("[系統通知] 使用者已核准指令（approval_id=%s）。請用完全相同的參數與這個 approval_id 再呼叫 run_with_secret。", msg.ApprovalID))
+		h.wakeAgent(fmt.Sprintf("[系統通知] 使用者已核准指令（approval_id=%s）。請用完全相同的參數與這個 approval_id 再呼叫 run_with_secret。", msg.ApprovalID),
+			approvalAwaitingAgent(h.sessionID, msg.ApprovalID, "approved"))
 		return
 	}
-	h.wakeAgent(fmt.Sprintf("[系統通知] 使用者拒絕了指令（approval_id=%s）。不要重試同一個指令，先問使用者下一步。", msg.ApprovalID))
+	h.wakeAgent(fmt.Sprintf("[系統通知] 使用者拒絕了指令（approval_id=%s）。不要重試同一個指令，先問使用者下一步。", msg.ApprovalID),
+		approvalAwaitingAgent(h.sessionID, msg.ApprovalID, "denied"))
 }
 
 func (h *wsConn) sendSecretError(promptID, reason string) {
