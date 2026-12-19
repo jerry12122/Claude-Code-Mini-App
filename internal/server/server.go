@@ -193,7 +193,12 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	app.Post("/auth/telegram", api.JoinLimiter(), smallJSONBody, authH.Telegram)
 	app.Post("/auth/logout", authH.Logout)
 
-	authMiddleware := newAuthMiddleware(cfg, database, sessions, telegramSessions, allowedNets, sessionTTL, lock)
+	mcpRT, err := newMCPRuntime(database, cfg)
+	if err != nil {
+		database.Close()
+		return nil, fmt.Errorf("讀取 MCP 設定失敗: %w", err)
+	}
+	authMiddleware := newAuthMiddleware(cfg, database, sessions, telegramSessions, allowedNets, sessionTTL, lock, mcpRT)
 	lock.register(app, authMiddleware, passwordLimit)
 	sh := registerSessionRoutes(app, authMiddleware, database, assets)
 	sh.SyncModelOptions = func() []string { return syncModelOptions(database) }
@@ -236,7 +241,8 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	sh.TelegramMedia = tgMgr.OpenMedia
 
 	registerSockets(app, authMiddleware, database, cfg, quotaSvc, roomRuntime, external)
-	registerMCP(app, authMiddleware, database, cfg, quotaSvc)
+	registerMCP(app, authMiddleware, database, cfg, quotaSvc, mcpRT)
+	registerMCPSettings(app, authMiddleware, passwordLimit, cfg, lock, mcpRT)
 
 	if cfg.NoAuth {
 		slog.Info("⚠️  no_auth: true，已跳過 Telegram 驗證（僅限開發環境）")
