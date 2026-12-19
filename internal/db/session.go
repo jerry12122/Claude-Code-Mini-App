@@ -39,7 +39,9 @@ type Session struct {
 	AgentType      string `json:"agent_type"`
 	AgentSessionID string `json:"agent_session_id"`
 	// AgentProfile 是會話用的 agent 帳號名稱；空字串＝伺服器自己的環境。
-	AgentProfile      string            `json:"agent_profile"`
+	AgentProfile string `json:"agent_profile"`
+	// LaunchHandoff：切換帳號／工作目錄時沒能帶著 CLI 對話紀錄過去，下一輪要附上最近的對話摘錄。
+	LaunchHandoff     bool              `json:"-"`
 	Name              string            `json:"name"`
 	Description       string            `json:"description"`
 	SystemInstruction string            `json:"system_instruction"`
@@ -166,7 +168,7 @@ func (db *DB) CreateSessionRecord(s Session) (*Session, error) {
 
 func (db *DB) GetSession(id string) (*Session, error) {
 	row := db.QueryRow(
-		`SELECT s.id, s.agent_type, s.agent_session_id, s.agent_profile, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.codex_cleanup_pending, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
+		`SELECT s.id, s.agent_type, s.agent_session_id, s.agent_profile, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.codex_cleanup_pending, s.launch_handoff, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
 		       s.global_instruction_text, s.global_instruction_mode, s.category_id, s.manual_unread, s.manual_unread_revision,
 		       COALESCE((SELECT json_group_array(m.id ORDER BY m.id) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram'), '[]'),
 		       (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram') AS unread_count
@@ -177,7 +179,7 @@ func (db *DB) GetSession(id string) (*Session, error) {
 
 func (db *DB) ListSessions() ([]*Session, error) {
 	rows, err := db.Query(
-		`SELECT s.id, s.agent_type, s.agent_session_id, s.agent_profile, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.codex_cleanup_pending, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
+		`SELECT s.id, s.agent_type, s.agent_session_id, s.agent_profile, s.name, s.description, s.work_dir, s.permission_mode, s.allowed_tools, s.pending_denials, s.last_active, s.status, s.cli_extra_args, s.input_mode, s.codex_mode, s.codex_cleanup_pending, s.launch_handoff, s.shell_pending, s.active_model, s.active_model_source, s.active_model_at, s.model, s.effort, s.last_read_at, s.disguise_agent, s.last_error_text, s.last_error_at, s.pinned, s.system_instruction,
 		       s.global_instruction_text, s.global_instruction_mode, s.category_id, s.manual_unread, s.manual_unread_revision,
 		       COALESCE((SELECT json_group_array(m.id ORDER BY m.id) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram'), '[]'),
 		       (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id AND m.is_read = 0 AND m.status != 'pending' AND m.role != 'user' AND s.agent_type != 'telegram') AS unread_count
@@ -280,8 +282,8 @@ func (db *DB) UpdateSessionCliExtraArgs(id string, cliExtraArgs []string) error 
 // UpdateAgentSessionID stores the native tool session id (e.g. Claude session_id).
 func (db *DB) UpdateAgentSessionID(id, agentSessionID string) error {
 	_, err := db.Exec(
-		`UPDATE sessions SET agent_session_id = ?, last_active = datetime('now') WHERE id = ?`,
-		agentSessionID, id,
+		`UPDATE sessions SET agent_session_id = ?, launch_handoff = CASE WHEN ? != '' THEN 0 ELSE launch_handoff END, last_active = datetime('now') WHERE id = ?`,
+		agentSessionID, agentSessionID, id,
 	)
 	return err
 }
@@ -477,7 +479,7 @@ func scanSession(s scanner) (*Session, error) {
 	var unreadIDs sql.NullString
 	err := s.Scan(
 		&sess.ID, &sess.AgentType, &sess.AgentSessionID, &sess.AgentProfile, &sess.Name, &sess.Description,
-		&sess.WorkDir, &sess.PermissionMode, &allowedTools, &sess.PendingDenials, &sess.LastActive, &sess.Status, &extraJSON, &sess.InputMode, &sess.CodexMode, &sess.CodexCleanupPending, &sess.ShellPending,
+		&sess.WorkDir, &sess.PermissionMode, &allowedTools, &sess.PendingDenials, &sess.LastActive, &sess.Status, &extraJSON, &sess.InputMode, &sess.CodexMode, &sess.CodexCleanupPending, &sess.LaunchHandoff, &sess.ShellPending,
 		&sess.ActiveModel, &sess.ActiveModelSource, &sess.ActiveModelAt, &sess.Model, &sess.Effort, &sess.LastReadAt, &sess.DisguiseAgent, &sess.LastErrorText, &sess.LastErrorAt, &sess.Pinned, &sess.SystemInstruction,
 		&sess.GlobalInstruction.Text, &sess.GlobalInstruction.Mode, &categoryID, &sess.ManualUnread, &sess.ManualUnreadRevision, &unreadIDs, &sess.UnreadCount,
 	)
