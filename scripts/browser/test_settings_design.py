@@ -18,7 +18,7 @@ SECTIONS = [
     ("一般", "工具", "general"),
     ("外觀", "對話文字大小", "appearance"),
     ("權限與自動化", "無人看管時", "automation"),
-    ("分享", "沒有進行中的分享。在聊天室頂欄按「分享」建立。", "shares"),
+    ("分享", "沒有進行中的分享。在會話頂欄按「分享」建立。", "shares"),
     ("系統資源與日誌", "伺服器資源", "system"),
     ("關於與更新", "版本資訊", "about"),
 ]
@@ -30,7 +30,16 @@ def shot(page, name):
     page.screenshot(path=str(path), animations="disabled")
 
 
+def wait_animations(page):
+    """手機切換分類有 0.2 秒的滑入動畫（translate 24px），動畫中量 scrollWidth 會多算位移。"""
+    page.wait_for_function(
+        "() => document.getAnimations().every((a) => a.playState !== 'running'"
+        " || a.effect?.getTiming().iterations === Infinity)"
+    )
+
+
 def layout_ok(page):
+    wait_animations(page)
     return page.evaluate(
         """() => {
           const dialog = document.querySelector('dialog[open]');
@@ -151,7 +160,7 @@ def test_settings_sections_fit(page, login, width, height, theme):
         enter(dialog, label)
         if label == "分享":
             expect(
-                dialog.get_by_text("沒有進行中的分享。在聊天室頂欄按「分享」建立。")
+                dialog.get_by_text("沒有進行中的分享。在會話頂欄按「分享」建立。")
                 .or_(dialog.locator("[data-share-id]").first)
             ).to_be_visible()
         else:
@@ -277,7 +286,7 @@ def test_secondary_sections(page, login):
     _, dialog = open_settings(page)
     enter(dialog, "分享")
     expect(dialog.get_by_role("button", name=re.compile("^結束全部"))).to_be_visible()
-    empty = dialog.get_by_text("沒有進行中的分享。在聊天室頂欄按「分享」建立。")
+    empty = dialog.get_by_text("沒有進行中的分享。在會話頂欄按「分享」建立。")
     expect(empty.or_(dialog.locator("[data-share-id]").first)).to_be_visible()
     shot(page, "states/shares-empty" if empty.count() else "states/shares")
     enter(dialog, "系統資源與日誌")
