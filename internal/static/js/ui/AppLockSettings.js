@@ -72,23 +72,23 @@ function AppLockSettings() {
             onChange={(e) => set({ enabled: e.target.checked })} />} />
         <SettingRow sub htmlFor="app-lock-idle" name="閒置多久後鎖" disabled={!draft.enabled}
           control={<select id="app-lock-idle" value={draft.idleMinutes} disabled={!draft.enabled || saving}
-            onChange={(e) => set({ idleMinutes: Number(e.target.value) })} className={`${settingsControlCls} min-w-0`}>
+            onChange={(e) => set({ idleMinutes: Number(e.target.value) })} className={`${settingsControlCls} w-80 max-w-full`}>
             {[1, 5, 15, 30].map((n) => <option key={n} value={n}>{n} 分鐘</option>)}
           </select>} />
         <SettingRow sub htmlFor="app-lock-hide" name="切到背景時" disabled={!draft.enabled}
           hint="切走超過 30 秒回來才鎖。"
           control={<select id="app-lock-hide" value={draft.lockOnHide} disabled={!draft.enabled || saving}
-            onChange={(e) => set({ lockOnHide: e.target.value })} className={`${settingsControlCls} min-w-0`}>
+            onChange={(e) => set({ lockOnHide: e.target.value })} className={`${settingsControlCls} w-80 max-w-full`}>
             {APP_LOCK_HIDE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>} />
         {changed && <SettingRow stack htmlFor="app-lock-password" name="目前的網頁密碼" hint="改鎖定設定要先確認是你本人。"
           control={<input id="app-lock-password" type="password" autoComplete="current-password" value={password}
             onChange={(e) => { setPassword(e.target.value); setError(''); }} className={`${settingsControlCls} w-full min-w-0`} />} />}
         <p role="status" aria-live="polite" className={error ? 'text-sm text-red-400' : settingsHintCls}>{error || message}</p>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="ra-set-actions">
           {changed && <button type="submit" disabled={saving} className={settingsPrimaryCls}>{saving ? '儲存中…' : '儲存鎖定設定'}</button>}
-          {loaded.enabled && !changed && <button type="button" className={settingsGhostCls} onClick={() => post('/auth/lock', '無法上鎖')}>立即鎖定</button>}
-          {loaded.enabled && !changed && <button type="button" className={settingsGhostCls} onClick={() => post('/auth/lock-all', '無法鎖定所有裝置')}>鎖定所有裝置</button>}
+          {loaded.enabled && !changed && <button type="button" className={settingsBtnCls} onClick={() => post('/auth/lock', '無法上鎖')}>立即鎖定</button>}
+          {loaded.enabled && !changed && <button type="button" className={settingsBtnCls} onClick={() => post('/auth/lock-all', '無法鎖定所有裝置')}>鎖定所有裝置</button>}
         </div>
       </SettingsGroup>
     </form>

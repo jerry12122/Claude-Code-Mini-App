@@ -477,3 +477,54 @@ def test_settings_real_shares(page, login):
     dialog.get_by_role("button", name="全部", exact=True).click()
     rows_fit(dialog)
     shot(page, "320/shares")
+
+
+@pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
+def test_agent_profile_form_opens_in_place(page, login, width, height):
+    """新增帳號的表單要在按下的那一組裡、看得到，焦點在第一欄；取消後焦點回到新增鈕。"""
+    page.set_viewport_size({"width": width, "height": height})
+    login()
+    _, dialog = open_settings(page)
+    enter(dialog, "Agent 帳號")
+    claude = dialog.locator(".ra-set-group").filter(
+        has=page.locator(".ra-set-group-title", has_text=re.compile("^Claude$")))
+    add = claude.get_by_role("button", name=re.compile("新增 Claude 帳號"))
+    add.click()
+    form = dialog.get_by_role("form", name="新增帳號")
+    expect(form).to_be_visible()
+    expect(claude.get_by_role("form", name="新增帳號")).to_have_count(1)
+    expect(form).to_be_in_viewport()
+    expect(form.get_by_role("textbox").first).to_be_focused()
+    shot(page, f"agent-profile/{width}-add")
+    form.get_by_role("button", name="取消", exact=True).click()
+    expect(form).to_have_count(0)
+    expect(add).to_be_focused()
+
+
+NARROW_SECTIONS = ["Agent 帳號", "MCP", "鎖定", "伺服器"]
+
+
+@pytest.mark.parametrize("width,height", [(390, 844), (320, 640)])
+def test_settings_rows_do_not_squeeze_on_phone(page, login, width, height):
+    """長路徑、IP 清單、網址、長選單不能把說明擠成一字一行，也不能超出對話框。"""
+    page.set_viewport_size({"width": width, "height": height})
+    login()
+    _, dialog = open_settings(page)
+    for label in NARROW_SECTIONS:
+        enter(dialog, label)
+        expect(dialog.locator(".ra-set-row").first).to_be_visible()
+        result = page.evaluate(
+            """() => {
+              const dialog = document.querySelector('dialog.ra-dialog-settings');
+              const d = dialog.getBoundingClientRect();
+              const outside = [...dialog.querySelectorAll('.ra-set-body *')]
+                .filter((el) => { const r = el.getBoundingClientRect(); return r.width && r.right > d.right + 1; })
+                .map((el) => (el.textContent || '').trim().slice(0, 40));
+              const narrow = [...dialog.querySelectorAll('.ra-set-row:not(.stack) > .ra-set-text')]
+                .filter((el) => el.textContent.trim() && el.getBoundingClientRect().width < 120)
+                .map((el) => el.textContent.trim().slice(0, 40));
+              return {outside: outside.slice(0, 5), narrow: narrow.slice(0, 5)};
+            }"""
+        )
+        assert result == {"outside": [], "narrow": []}, (label, result)
+        shot(page, f"narrow/{width}/{label}")

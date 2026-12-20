@@ -83,9 +83,9 @@ function AgentDefaultDirRow({ meta, onSaved }) {
         </form>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={settingsGhostCls} onClick={() => { setEditing(true); setValue(meta.settings_dir || ''); }}>指定其他位置</button>
+          <button type="button" className={settingsBtnCls} onClick={() => { setEditing(true); setValue(meta.settings_dir || ''); }}>指定其他位置</button>
           {meta.settings_dir && (
-            <button type="button" className={settingsGhostCls} disabled={saving} onClick={() => submit('')}>
+            <button type="button" className={settingsBtnCls} disabled={saving} onClick={() => submit('')}>
               {meta.config_yaml_dir ? '改回 config.yaml 的位置' : '改回自動偵測'}
             </button>
           )}
@@ -100,15 +100,25 @@ function emptyAgentProfileDraft(agentType) {
   return { isNew: true, agentType, name: '', label: '', configDir: '', unset: '', isDefault: false, env: {}, keep: [] };
 }
 
+// 表單就地展開：新增的放在該 agent 帳號清單的最後（取代「＋ 新增」鈕），編輯的取代那一列。
+// 展開時捲到表單並把焦點移到第一個欄位，否則按下的鈕消失後焦點會掉到 body。
 function AgentProfileForm({ draft, setDraft, agents, saving, onSave, onCancel }) {
   const meta = agents.find((a) => a.agent_type === draft.agentType) || { allowed_env: [], config_dir_key: '', default_dir: '' };
   const extraKeys = (meta.allowed_env || []).filter((k) => k !== meta.config_dir_key);
   const set = (patch) => setDraft({ ...draft, ...patch });
   const idPrefix = `agent-profile-${draft.agentType}`;
+  const formRef = useRef(null);
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+    form.scrollIntoView({ block: 'start' });
+    form.querySelector('input')?.focus({ preventScroll: true });
+  }, []);
+  const title = draft.isNew ? `新增 ${AGENT_PROFILE_AGENT_LABEL[draft.agentType]} 帳號` : `編輯 ${draft.label || draft.name}`;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onSave(); }} aria-label={draft.isNew ? '新增帳號' : `編輯帳號 ${draft.name}`}
+    <form ref={formRef} className="ra-set-panel" onSubmit={(e) => { e.preventDefault(); onSave(); }} aria-label={draft.isNew ? '新增帳號' : `編輯帳號 ${draft.name}`}
       onKeyDown={(e) => { if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault(); }}>
-      <SettingsGroup title={draft.isNew ? `新增 ${AGENT_PROFILE_AGENT_LABEL[draft.agentType]} 帳號` : `編輯 ${draft.name}`}>
+        <h5 className="ra-set-panel-title">{title}</h5>
         {draft.isNew && (
           <SettingRow stack htmlFor={`${idPrefix}-name`} name="名稱" hint="小寫英數、_、-，存進資料庫當代號，之後不能改。"
             control={<input id={`${idPrefix}-name`} value={draft.name} autoComplete="off" spellCheck={false}
@@ -138,11 +148,10 @@ function AgentProfileForm({ draft, setDraft, agents, saving, onSave, onCancel })
         })}
         <SettingRow htmlFor={`${idPrefix}-default`} name="設為預設帳號" hint="新會話沒選帳號時用這個。"
           control={<SettingSwitch id={`${idPrefix}-default`} checked={draft.isDefault} onChange={(e) => set({ isDefault: e.target.checked })} />} />
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="ra-set-actions">
           <button type="submit" disabled={saving} className={settingsPrimaryCls}>{saving ? '儲存中…' : '儲存帳號'}</button>
           <button type="button" className={settingsGhostCls} onClick={onCancel}>取消</button>
         </div>
-      </SettingsGroup>
     </form>
   );
 }
@@ -158,8 +167,8 @@ function AgentProfileRow({ p, onEdit, onDelete, confirming }) {
       )}
       {!fromConfig && (
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={settingsGhostCls} onClick={() => onEdit(p)}>編輯</button>
-          <button type="button" className={settingsGhostCls} disabled={p.sessions_using > 0} onClick={() => onDelete(p)}
+          <button type="button" className={settingsBtnCls} data-agent-profile-edit={`${p.agent_type}/${p.name}`} onClick={() => onEdit(p)}>編輯</button>
+          <button type="button" className={settingsBtnCls} disabled={p.sessions_using > 0} onClick={() => onDelete(p)}
             title={p.sessions_using > 0 ? '還有會話在用，先切到別的帳號' : undefined}>
             {confirming ? '確定刪除' : '刪除'}
           </button>
@@ -176,8 +185,26 @@ function AgentProfileSettings() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState('');
+  // 表單收起後把焦點還給開啟它的鈕（新增鈕或該帳號的「編輯」），不然會掉到 body。
+  const bodyRef = useRef(null);
+  const returnFocus = useRef('');
 
   useEffect(() => { notifyAgentProfilesChanged(); }, []);
+  useEffect(() => {
+    if (draft || !returnFocus.current) return;
+    const target = bodyRef.current?.querySelector(returnFocus.current);
+    returnFocus.current = '';
+    target?.focus();
+  }, [draft]);
+
+  const closeDraft = () => {
+    if (draft) {
+      returnFocus.current = draft.isNew
+        ? `[data-agent-profile-add="${draft.agentType}"]`
+        : `[data-agent-profile-edit="${draft.agentType}/${draft.name}"]`;
+    }
+    setDraft(null);
+  };
 
   const startEdit = (p) => {
     const dirKey = (agents.find((a) => a.agent_type === p.agent_type) || {}).config_dir_key;
@@ -205,7 +232,7 @@ function AgentProfileSettings() {
       });
       if (!res.ok) throw await readAgentProfileError(res, '帳號未儲存');
       setAgentProfilesCache(await res.json());
-      setDraft(null);
+      closeDraft();
       setMessage('已儲存');
     } catch (err) {
       setError(err.message || '帳號未儲存');
@@ -224,8 +251,10 @@ function AgentProfileSettings() {
     } catch (err) { setError(err.message || '帳號未刪除'); }
   };
 
+  const formProps = { draft, setDraft, agents, saving, onSave: save, onCancel: closeDraft };
+
   return (
-    <div className="ra-set-body">
+    <div className="ra-set-body" ref={bodyRef}>
       <p className={settingsHintCls}>
         同一台伺服器上的 Claude、Codex 可以用不同帳號。每個帳號用一個設定目錄存登入，建立會話時選帳號，之後在會話的「啟動設定」可以切換。
         沒有設定任何帳號時，一律用伺服器預設登入：先自動找伺服器的 CLAUDE_CONFIG_DIR／CODEX_HOME，再找 ~/.claude、~/.codex，找不到時可以指定位置。
@@ -235,14 +264,16 @@ function AgentProfileSettings() {
         return (
           <SettingsGroup key={a.agent_type} title={AGENT_PROFILE_AGENT_LABEL[a.agent_type] || a.agent_type}>
             {a.default_source && <AgentDefaultDirRow meta={a} onSaved={(msg) => { setError(''); setMessage(msg); }} />}
-            {list.length === 0 && <p className={settingsHintCls}>還沒有帳號，會用伺服器預設登入。</p>}
-            {list.map((p) => (
-              <AgentProfileRow key={p.name} p={p} onEdit={startEdit} onDelete={remove}
-                confirming={confirmDelete === `${p.agent_type}/${p.name}`} />
-            ))}
+            {list.map((p) => (draft && !draft.isNew && draft.agentType === p.agent_type && draft.name === p.name
+              ? <AgentProfileForm key={p.name} {...formProps} />
+              : <AgentProfileRow key={p.name} p={p} onEdit={startEdit} onDelete={remove}
+                  confirming={confirmDelete === `${p.agent_type}/${p.name}`} />))}
+            {draft && draft.isNew && draft.agentType === a.agent_type && <AgentProfileForm key="new" {...formProps} />}
             {!draft && (
-              <div className="flex flex-wrap items-center gap-3">
-                <button type="button" className={settingsGhostCls} onClick={() => { setDraft(emptyAgentProfileDraft(a.agent_type)); setMessage(''); setError(''); }}>
+              <div className="ra-set-actions">
+                {list.length === 0 && <p className={`${settingsHintCls} min-w-0 flex-1`}>還沒有帳號，會用伺服器預設登入。</p>}
+                <button type="button" className={settingsBtnCls} data-agent-profile-add={a.agent_type}
+                  onClick={() => { setDraft(emptyAgentProfileDraft(a.agent_type)); setMessage(''); setError(''); }}>
                   ＋ 新增 {AGENT_PROFILE_AGENT_LABEL[a.agent_type]} 帳號
                 </button>
               </div>
@@ -250,7 +281,6 @@ function AgentProfileSettings() {
           </SettingsGroup>
         );
       })}
-      {draft && <AgentProfileForm draft={draft} setDraft={setDraft} agents={agents} saving={saving} onSave={save} onCancel={() => setDraft(null)} />}
       <p role="status" aria-live="polite" className={error ? 'text-sm text-red-400' : settingsHintCls}>{error || message}</p>
     </div>
   );
