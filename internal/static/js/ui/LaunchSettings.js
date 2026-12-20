@@ -52,10 +52,8 @@ function LaunchSettingsDialog({ session, onClose }) {
         <h2 id={titleId} className="text-sm font-semibold text-ra-t1">切換啟動設定</h2>
         <p className="text-xs leading-relaxed text-ra-t3">從下一則訊息開始生效。執行中、等授權或等回答時不能切換。</p>
         <AgentProfilePicker agentType={session.agent_type} value={profile} onChange={setProfile} disabled={busy} />
-        <div>
-          <div className="text-[10px] uppercase tracking-wide text-gray-500 mb-1">工作目錄</div>
-          <WorkDirPicker value={workDir} onChange={setWorkDir} />
-        </div>
+        {/* WorkDirPicker 自己帶「工作目錄」標題，這裡不要再加一個 */}
+        <WorkDirPicker value={workDir} onChange={setWorkDir} />
         {hasConversation && supportsCopy && (
           <fieldset className="space-y-1.5" disabled={busy}>
             <legend className="text-[10px] uppercase tracking-wide text-gray-500 mb-1">對話</legend>
