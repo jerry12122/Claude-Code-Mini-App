@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 )
 
 // Source 表示 model 字串的取得方式。
@@ -198,11 +200,11 @@ func readKiroListModelsDefault() string {
 }
 
 func readClaudeSettingsModel() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
+	dir := agent.DefaultConfigDir(agent.TypeClaude)
+	if dir == "" {
 		return ""
 	}
-	b, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
+	b, err := os.ReadFile(filepath.Join(dir, "settings.json"))
 	if err != nil {
 		return ""
 	}
@@ -216,11 +218,11 @@ func readClaudeSettingsModel() string {
 }
 
 func readCodexConfigModel() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
+	dir := agent.DefaultConfigDir(agent.TypeCodex)
+	if dir == "" {
 		return ""
 	}
-	b, err := os.ReadFile(filepath.Join(home, ".codex", "config.toml"))
+	b, err := os.ReadFile(filepath.Join(dir, "config.toml"))
 	if err != nil {
 		return ""
 	}

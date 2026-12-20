@@ -20,6 +20,82 @@ async function readAgentProfileError(res, fallback) {
   }
 }
 
+// 預設設定目錄的來源說明（default_source）。
+const AGENT_DEFAULT_DIR_SOURCE_TEXT = {
+  settings: '在這裡指定的位置',
+  config: 'config.yaml 指定的位置',
+  env: '自動找到（伺服器的環境變數）',
+  home: '自動找到（家目錄下的預設位置）',
+};
+
+/**
+ * 沒選帳號時用的設定目錄：先自動找（伺服器環境變數 → ~/.claude、~/.codex），找到就從那裡讀登入與紀錄；
+ * 找不到時可以指定位置。指定的資料夾必須已經存在。
+ */
+function AgentDefaultDirRow({ meta, onSaved }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const agentType = meta.agent_type;
+  const name = AGENT_PROFILE_AGENT_LABEL[agentType] || agentType;
+  const id = `agent-default-dir-${agentType}`;
+  const missing = !meta.default_exists;
+  const showForm = editing || (missing && meta.default_source !== 'settings');
+
+  const submit = async (dir) => {
+    if (saving) return;
+    setSaving(true); setError('');
+    try {
+      const res = await apiFetch(`/agent-config-dirs/${encodeURIComponent(agentType)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dir }),
+      });
+      if (!res.ok) throw await readAgentProfileError(res, '設定目錄未儲存');
+      setAgentProfilesCache(await res.json());
+      setEditing(false); setValue('');
+      onSaved(dir ? '已改用指定的位置' : '已改回自動偵測');
+    } catch (err) {
+      setError(err.message || '設定目錄未儲存');
+    } finally { setSaving(false); }
+  };
+
+  const status = missing ? '找不到這個資料夾' : (AGENT_PROFILE_LOGIN_TEXT[meta.default_login] || meta.default_login);
+  return (
+    <SettingRow stack name="伺服器預設登入"
+      badge={missing ? <> <SettingBadge tone="danger">找不到</SettingBadge></> : null}
+      hint={`${meta.default_dir || '—'} · ${AGENT_DEFAULT_DIR_SOURCE_TEXT[meta.default_source] || meta.default_source} · ${status}`}>
+      {missing && (
+        <p className={settingsHintCls}>
+          {name} 的登入和對話紀錄讀不到。如果 {name} 裝在別的位置（例如 miniapp 用別的使用者身分執行），請在下面填它的設定資料夾。
+        </p>
+      )}
+      {!missing && meta.default_login === 'no' && (
+        <p className={settingsHintCls}>在伺服器上執行，登入後重新整理這頁：<code>{agentProfileLoginCommand(agentType, meta.default_dir)}</code></p>
+      )}
+      {showForm ? (
+        <form className="flex flex-wrap items-center gap-3" aria-label={`指定 ${name} 設定目錄`}
+          onSubmit={(e) => { e.preventDefault(); if (value.trim()) submit(value.trim()); }}>
+          <input id={id} value={value} spellCheck={false} autoComplete="off" aria-label={`${name} 設定目錄`}
+            placeholder={meta.auto_dir || (agentType === 'codex' ? '~/.codex' : '~/.claude')}
+            onChange={(e) => setValue(e.target.value)} className={`${settingsControlCls} w-full min-w-0`} />
+          <button type="submit" disabled={saving || !value.trim()} className={settingsPrimaryCls}>{saving ? '儲存中…' : '使用這個位置'}</button>
+          {editing && <button type="button" className={settingsGhostCls} onClick={() => { setEditing(false); setError(''); }}>取消</button>}
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className={settingsGhostCls} onClick={() => { setEditing(true); setValue(meta.settings_dir || ''); }}>指定其他位置</button>
+          {meta.settings_dir && (
+            <button type="button" className={settingsGhostCls} disabled={saving} onClick={() => submit('')}>
+              {meta.config_yaml_dir ? '改回 config.yaml 的位置' : '改回自動偵測'}
+            </button>
+          )}
+        </div>
+      )}
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+    </SettingRow>
+  );
+}
+
 function emptyAgentProfileDraft(agentType) {
   return { isNew: true, agentType, name: '', label: '', configDir: '', unset: '', isDefault: false, env: {}, keep: [] };
 }
@@ -42,7 +118,7 @@ function AgentProfileForm({ draft, setDraft, agents, saving, onSave, onCancel })
           control={<input id={`${idPrefix}-label`} value={draft.label} onChange={(e) => set({ label: e.target.value })}
             className={`${settingsControlCls} w-full min-w-0`} />} />
         <SettingRow stack htmlFor={`${idPrefix}-dir`} name={`設定目錄（${meta.config_dir_key}）`}
-          hint={`登入就存在這裡，每個帳號用不同目錄。可以用 ~/ 開頭；留空＝伺服器預設的 ${meta.default_dir}。`}
+          hint={`登入就存在這裡，每個帳號用不同目錄。可以用 ~/ 開頭；留空＝伺服器預設登入的 ${meta.default_dir}。`}
           control={<input id={`${idPrefix}-dir`} value={draft.configDir} spellCheck={false} placeholder="~/.claude-work"
             onChange={(e) => set({ configDir: e.target.value })} className={`${settingsControlCls} w-full min-w-0`} />} />
         <SettingRow stack htmlFor={`${idPrefix}-unset`} name="要拿掉的伺服器變數" hint="以逗號分隔，例如 ANTHROPIC_API_KEY。伺服器設了 API key 時 CLI 會優先用它，蓋過這個帳號的登入。"
@@ -152,13 +228,14 @@ function AgentProfileSettings() {
     <div className="ra-set-body">
       <p className={settingsHintCls}>
         同一台伺服器上的 Claude、Codex 可以用不同帳號。每個帳號用一個設定目錄存登入，建立會話時選帳號，之後在會話的「啟動設定」可以切換。
-        沒有設定任何帳號時，一律用伺服器自己的登入。
+        沒有設定任何帳號時，一律用伺服器預設登入：先自動找伺服器的 CLAUDE_CONFIG_DIR／CODEX_HOME，再找 ~/.claude、~/.codex，找不到時可以指定位置。
       </p>
       {(agents.length ? agents : [{ agent_type: 'claude' }, { agent_type: 'codex' }]).map((a) => {
         const list = agentProfilesFor(profiles, a.agent_type);
         return (
           <SettingsGroup key={a.agent_type} title={AGENT_PROFILE_AGENT_LABEL[a.agent_type] || a.agent_type}>
-            {list.length === 0 && <p className={settingsHintCls}>還沒有帳號，會用伺服器自己的登入。</p>}
+            {a.default_source && <AgentDefaultDirRow meta={a} onSaved={(msg) => { setError(''); setMessage(msg); }} />}
+            {list.length === 0 && <p className={settingsHintCls}>還沒有帳號，會用伺服器預設登入。</p>}
             {list.map((p) => (
               <AgentProfileRow key={p.name} p={p} onEdit={startEdit} onDelete={remove}
                 confirming={confirmDelete === `${p.agent_type}/${p.name}`} />

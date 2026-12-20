@@ -277,3 +277,26 @@ test('TestAppBootWaitsForStatus', () => {
   assert.ok(tail.includes('SetupGate'), '狀態查完前不該直接掛上正常 App');
   assert.equal(/render\(\s*isGuestMode\s*\?/.test(tail), false);
 });
+
+test('TestSetupConfigDirsPayload', () => {
+  const form = validForm();
+  const plain = buildSetupPayload(form);
+  assert.equal(Object.prototype.hasOwnProperty.call(plain, 'agent_config_dirs'), false, '沒填設定資料夾時不送，沿用自動偵測');
+  form.agent_config_dirs = { claude: '  D:\\claude  ', codex: '   ' };
+  const payload = buildSetupPayload(form);
+  assert.deepEqual(JSON.parse(JSON.stringify(payload.agent_config_dirs)), { claude: 'D:\\claude' });
+});
+
+test('TestSetupConfigDirValidation', () => {
+  const form = validForm();
+  for (const ok of ['', '~/.claude', '~', '/home/me/.claude', 'C:\\Users\\me\\.claude', 'D:/claude', '\\\\nas\\share\\claude']) {
+    form.agent_config_dirs = { claude: ok, codex: '' };
+    assert.equal(validateSetupForm(form).ok, true, ok);
+    assert.equal(callSetup('setupWelcomeReady', [form], false), true, ok);
+  }
+  form.agent_config_dirs = { claude: 'relative/claude', codex: '' };
+  const res = validateSetupForm(form);
+  assert.equal(res.ok, false);
+  assert.ok(res.errors['agent_config_dirs.claude']);
+  assert.equal(callSetup('setupWelcomeReady', [form], true), false, '格式不對時歡迎頁不能往下');
+});

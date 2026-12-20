@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/clicheck"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/config"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/static"
@@ -97,7 +99,7 @@ func startSetup(ctx context.Context, port int, opts setupOptions) (*Server, erro
 		if tools == nil {
 			tools = []clicheck.Tool{}
 		}
-		return c.JSON(fiber.Map{"tools": tools})
+		return c.JSON(fiber.Map{"tools": tools, "config_dirs": setupConfigDirs()})
 	})
 	s := &Server{done: make(chan struct{})}
 	var saveMu sync.Mutex
@@ -156,6 +158,11 @@ func handleSetupSave(c *fiber.Ctx, env setupSaveEnv) error {
 	if ferr := config.ValidateSetup(in); ferr != nil {
 		return setupJSON(c, 400, "invalid_input", ferr.Field, ferr.Message)
 	}
+	dirs, ferr := setupAgentConfigDirs(in.AgentConfigDirs)
+	if ferr != nil {
+		return setupJSON(c, 400, "invalid_input", ferr.Field, ferr.Message)
+	}
+	in.AgentConfigDirs = dirs
 	body, err := config.RenderConfig(in)
 	if err != nil {
 		return setupJSON(c, 500, "write_failed", "", scrubSecret(err.Error(), in.Password))
@@ -351,4 +358,57 @@ func retryListen(addr string) (net.Listener, error) {
 
 func addrInUse(err error) bool {
 	return errors.Is(err, syscall.EADDRINUSE)
+}
+
+// setupConfigDir 是精靈上 Claude、Codex 自動找到的設定目錄（登入與對話紀錄存的地方）。
+type setupConfigDir struct {
+	AgentType string `json:"agent_type"`
+	EnvKey    string `json:"env_key"`
+	Dir       string `json:"dir"`
+	Source    string `json:"source"` // env 或 home
+	Found     bool   `json:"found"`
+	Login     string `json:"login"`
+}
+
+// setupConfigDirs 自動找 Claude、Codex 的設定目錄：伺服器環境的 CLAUDE_CONFIG_DIR／CODEX_HOME，沒有就是家目錄下的預設位置。
+// 找不到時精靈讓使用者指定位置，寫進 config.yaml 的 agent_config_dirs。
+func setupConfigDirs() []setupConfigDir {
+	out := make([]setupConfigDir, 0, len(agent.ConfigDirAgents))
+	for _, t := range agent.ConfigDirAgents {
+		dir, src := agent.AutoConfigDir(t)
+		out = append(out, setupConfigDir{
+			AgentType: t, EnvKey: agent.ConfigDirKey(t), Dir: dir, Source: src,
+			Found: agent.DirExists(dir), Login: agent.AccountLoginStatus(t, nil),
+		})
+	}
+	return out
+}
+
+// setupAgentConfigDirs 驗證精靈指定的設定目錄並展開 ~：只收 Claude、Codex，資料夾必須已經存在。
+// 空值略過（沿用自動偵測）。
+func setupAgentConfigDirs(in map[string]string) (map[string]string, *config.FieldError) {
+	out := map[string]string{}
+	keys := make([]string, 0, len(in))
+	for k := range in {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, agentType := range keys {
+		field := "agent_config_dirs." + agentType
+		if !agent.SupportsAccounts(agentType) {
+			return nil, &config.FieldError{Field: field, Message: "只能指定 Claude 或 Codex 的設定目錄"}
+		}
+		dir, err := agent.NormalizeConfigDir(in[agentType])
+		if err != nil {
+			return nil, &config.FieldError{Field: field, Message: err.Error()}
+		}
+		if dir == "" {
+			continue
+		}
+		if !agent.DirExists(dir) {
+			return nil, &config.FieldError{Field: field, Message: "找不到這個資料夾：" + dir}
+		}
+		out[agentType] = dir
+	}
+	return out, nil
 }

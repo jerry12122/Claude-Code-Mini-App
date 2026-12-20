@@ -94,6 +94,13 @@ db:
 #   default_target: "@friend_username"
 #   session_file: "./telegram.session"
 
+# Claude／Codex 預設的設定目錄（登入與對話紀錄存的地方）。通常不用寫：
+# 會自動找伺服器環境的 CLAUDE_CONFIG_DIR／CODEX_HOME，沒有就用 ~/.claude、~/.codex。
+# 找不到時（例如 miniapp 用別的使用者身分執行）才在這裡指定；設定頁「Agent 帳號」也可以改。
+# agent_config_dirs:
+#   claude: ~/.claude
+#   codex: ~/.codex
+
 # Agent 帳號（多帳號）：同一台伺服器上的 Claude／Codex 用不同的登入。
 # 每個帳號是一組要套到子程序的環境變數；沒寫 env 的帳號沿用伺服器自己的環境。
 # 每個 agent 的第一個帳號是預設帳號（或在其中一個寫 default: true）。

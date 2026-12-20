@@ -59,7 +59,28 @@ function defaultSetupForm(port) {
     db_path: './claude-miniapp.db',
     allow_lan: false,
     miniapp: { enabled: false, bot_token: '', whitelist_text: '' },
+    // 自動找不到 Claude／Codex 設定資料夾時才填；空字串＝沿用自動偵測。
+    agent_config_dirs: { claude: '', codex: '' },
   };
+}
+
+// 設定資料夾只收絕對路徑（可用 ~/ 開頭）；空的不檢查。資料夾存不存在由伺服器檢查。
+function setupConfigDirError(dir) {
+  var text = String(dir == null ? '' : dir).trim();
+  if (text === '') return '';
+  if (/^~([\\/]|$)/.test(text) || text.charAt(0) === '/' || /^[A-Za-z]:[\\/]/.test(text) || /^\\\\/.test(text)) return '';
+  return '設定資料夾必須是絕對路徑（可用 ~/ 開頭）';
+}
+
+// 有填的設定資料夾（去掉空白）；給送出與確認頁用。
+function setupConfigDirEntries(form) {
+  var dirs = (form && form.agent_config_dirs) || {};
+  var out = {};
+  for (var key in dirs) {
+    var text = String(dirs[key] == null ? '' : dirs[key]).trim();
+    if (text !== '') out[key] = text;
+  }
+  return out;
 }
 
 function validateSetupForm(form) {
@@ -70,6 +91,11 @@ function validateSetupForm(form) {
   if (portError) errors.port = portError;
   var dbError = setupDBPathError(form.db_path);
   if (dbError) errors.db_path = dbError;
+  var dirs = form.agent_config_dirs || {};
+  for (var agentType in dirs) {
+    var dirError = setupConfigDirError(dirs[agentType]);
+    if (dirError) errors['agent_config_dirs.' + agentType] = dirError;
+  }
   var mini = form.miniapp || {};
   if (mini.enabled === true) {
     if (String(mini.bot_token == null ? '' : mini.bot_token).trim() === '') {
@@ -110,6 +136,8 @@ function buildSetupPayload(form) {
     allow_lan: form.allow_lan === true,
     miniapp: { enabled: false },
   };
+  var dirs = setupConfigDirEntries(form);
+  if (Object.keys(dirs).length > 0) payload.agent_config_dirs = dirs;
   if (mini.enabled === true) {
     var parsed = parseWhitelist(mini.whitelist_text);
     payload.miniapp = {
@@ -195,6 +223,15 @@ function setupCliAdvisory(tools) {
     recommend: !any,
     message: any ? '' : '這台電腦還沒找到代理程式。仍可先完成設定；建立對話前建議至少安裝一個。',
   };
+}
+
+// 歡迎頁能不能往下：只看有填的設定資料夾格式。
+function setupWelcomeReady(form) {
+  var errors = validateSetupForm(form).errors;
+  for (var key in errors) {
+    if (key.indexOf('agent_config_dirs.') === 0) return false;
+  }
+  return true;
 }
 
 function setupAccountReady(form) {

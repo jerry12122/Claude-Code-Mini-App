@@ -4,23 +4,18 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
-// AccountConfigDir 回傳帳號實際用的設定目錄；沒設時是 ~/.claude 或 ~/.codex。
+// AccountConfigDir 回傳帳號實際用的設定目錄：帳號自己設的 → 伺服器環境（含設定頁或 config.yaml 指定的預設位置）
+// → ~/.claude 或 ~/.codex。acc 為 nil 時就是預設設定目錄。
 func AccountConfigDir(agentType string, acc *Account) string {
 	if key := ConfigDirKey(agentType); key != "" {
-		if dir := acc.Lookup(key, nil); dir != "" {
+		if dir := strings.TrimSpace(acc.Lookup(key, nil)); dir != "" {
 			return dir
 		}
 	}
-	home, _ := os.UserHomeDir()
-	switch agentType {
-	case TypeClaude:
-		return filepath.Join(home, ".claude")
-	case TypeCodex:
-		return filepath.Join(home, ".codex")
-	}
-	return ""
+	return homeConfigDir(agentType)
 }
 
 // Login 狀態：只看本機檔案與 API key，不啟動 CLI。

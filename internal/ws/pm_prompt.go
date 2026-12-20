@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 )
 
@@ -91,7 +92,7 @@ func pmSkillDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	claude := filepath.Join(home, ".claude", "skills", "supervisor-workflow")
+	claude := filepath.Join(agent.DefaultConfigDir(agent.TypeClaude), "skills", "supervisor-workflow")
 	agents := filepath.Join(home, ".agents", "skills", "supervisor-workflow")
 	if _, err := os.Stat(filepath.Join(claude, "references", "pm-core.md")); err != nil {
 		if _, altErr := os.Stat(filepath.Join(agents, "references", "pm-core.md")); altErr == nil {

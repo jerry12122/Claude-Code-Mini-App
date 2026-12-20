@@ -49,6 +49,18 @@ func TestSetupSaveInvalid(t *testing.T) {
 			Password: "longpassword", Port: port, DBPath: db,
 			MiniApp: config.SetupMiniApp{Enabled: true, BotToken: "123:ABC", WhitelistTgIDs: []int64{0}},
 		})), "miniapp.whitelist_tg_ids"},
+		{"設定目錄不存在", string(mustSetupJSON(t, config.SetupInput{
+			Password: "longpassword", Port: port, DBPath: db,
+			AgentConfigDirs: map[string]string{"claude": filepath.Join(dir, "no-such-claude")},
+		})), "agent_config_dirs.claude"},
+		{"設定目錄是相對路徑", string(mustSetupJSON(t, config.SetupInput{
+			Password: "longpassword", Port: port, DBPath: db,
+			AgentConfigDirs: map[string]string{"codex": "relative/codex"},
+		})), "agent_config_dirs.codex"},
+		{"不支援的 agent", string(mustSetupJSON(t, config.SetupInput{
+			Password: "longpassword", Port: port, DBPath: db,
+			AgentConfigDirs: map[string]string{"kiro": dir},
+		})), "agent_config_dirs.kiro"},
 	}
 	host := hostFor(port)
 	token := setupTokenFromURL(t, srv.EntryURL())
@@ -78,7 +90,12 @@ func TestSetupSaveWritesConfig(t *testing.T) {
 	})
 	other := freePort(t)
 	db := filepath.Join(dir, "app.db")
-	body := mustSetupJSON(t, config.SetupInput{Password: "longpassword", Port: other, DBPath: db})
+	claudeDir := filepath.Join(dir, "claude-home")
+	if err := os.Mkdir(claudeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := mustSetupJSON(t, config.SetupInput{Password: "longpassword", Port: other, DBPath: db,
+		AgentConfigDirs: map[string]string{"claude": claudeDir, "codex": "  "}})
 	status, raw := setupPost(t, srv.URL()+"/setup/save", hostFor(srvPort(t, srv)), setupTokenFromURL(t, srv.EntryURL()), body)
 	var got saveOKBody
 	if err := json.Unmarshal(raw, &got); err != nil || status != 200 || !got.OK || got.Applied != "restart_required" {
@@ -95,6 +112,9 @@ func TestSetupSaveWritesConfig(t *testing.T) {
 	}
 	if cfg.Web.Password != "" || !config.CheckPassword(cfg.Web.PasswordHash, "longpassword") || strings.Contains(string(text), "longpassword") || cfg.BotToken != "" || len(cfg.WhitelistTgIDs) != 0 || strings.Contains(string(text), "bot_token") {
 		t.Fatalf("載入結果 token=%q ids=%v 檔案含 bot_token=%v", cfg.BotToken, cfg.WhitelistTgIDs, strings.Contains(string(text), "bot_token"))
+	}
+	if cfg.AgentConfigDirs["claude"] != claudeDir || cfg.AgentConfigDirs["codex"] != "" {
+		t.Fatalf("精靈指定的設定目錄應寫進 agent_config_dirs，空的不寫：%v", cfg.AgentConfigDirs)
 	}
 }
 

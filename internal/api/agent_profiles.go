@@ -2,8 +2,6 @@ package api
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -17,10 +15,12 @@ import (
 // 環境變數的值一律不回傳（可能是 API key），只回傳名稱；設定目錄的路徑可以顯示。
 type AgentProfileHandler struct {
 	db *db.DB
+	// configDirs 是 config.yaml 的 agent_config_dirs（已展開 ~）。
+	configDirs map[string]string
 }
 
-func NewAgentProfileHandler(database *db.DB) *AgentProfileHandler {
-	return &AgentProfileHandler{db: database}
+func NewAgentProfileHandler(database *db.DB, configDirs map[string]string) *AgentProfileHandler {
+	return &AgentProfileHandler{db: database, configDirs: configDirs}
 }
 
 type agentProfileJSON struct {
@@ -48,26 +48,59 @@ type agentProfileAgentJSON struct {
 	AgentType    string   `json:"agent_type"`
 	ConfigDirKey string   `json:"config_dir_key"`
 	AllowedEnv   []string `json:"allowed_env"`
-	DefaultDir   string   `json:"default_dir"`
+	// DefaultDir 是沒選帳號時實際用的設定目錄；DefaultSource 說它從哪來（settings／config／env／home）。
+	DefaultDir    string `json:"default_dir"`
+	DefaultSource string `json:"default_source"`
+	DefaultExists bool   `json:"default_exists"`
+	DefaultLogin  string `json:"default_login"`
+	// AutoDir 是沒指定時自動找到的位置；ConfigYAMLDir、SettingsDir 是 config.yaml、設定頁指定的位置（沒有時為空）。
+	AutoDir       string `json:"auto_dir"`
+	ConfigYAMLDir string `json:"config_yaml_dir"`
+	SettingsDir   string `json:"settings_dir"`
 }
+
+// errAgentCredential 表示請求帶的是 MCP 憑證；呼叫端直接 return 它，Fiber 會回 403。
+// 不能回傳 c.Status(403).JSON(...)：它成功時是 nil，呼叫端會以為沒被擋，繼續往下改資料。
+var errAgentCredential = fiber.NewError(fiber.StatusForbidden, "只有擁有者可以管理 Agent 帳號")
 
 func forbidAgentCredential(c *fiber.Ctx) error {
 	if agentCred, _ := c.Locals("mcp_agent").(bool); agentCred {
-		return c.Status(403).JSON(fiber.Map{"error": "只有擁有者可以管理 Agent 帳號"})
+		return errAgentCredential
 	}
 	return nil
 }
 
-// defaultConfigDir 回傳 agent 沒設設定目錄時用的位置。
-func defaultConfigDir(agentType string) string {
-	home, _ := os.UserHomeDir()
-	switch agentType {
-	case agent.TypeClaude:
-		return filepath.Join(home, ".claude")
-	case agent.TypeCodex:
-		return filepath.Join(home, ".codex")
+// ApplyAgentConfigDirs 決定每個 agent 的預設設定目錄並套用：設定頁指定 → config.yaml → 自動偵測。
+// 啟動時與設定頁改了之後呼叫。
+func ApplyAgentConfigDirs(database *db.DB, fromConfig map[string]string) error {
+	saved, err := database.GetAgentConfigDirs()
+	if err != nil {
+		return err
 	}
-	return ""
+	for _, t := range agent.ConfigDirAgents {
+		dir, src := "", agent.ConfigDirSourceSettings
+		if v, err := agent.NormalizeConfigDir(saved[t]); err == nil {
+			dir = v
+		}
+		if dir == "" {
+			dir, src = fromConfig[t], agent.ConfigDirSourceConfig
+		}
+		if err := agent.ApplyDefaultConfigDir(t, dir, src); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (h *AgentProfileHandler) describeAgent(agentType string, saved map[string]string) agentProfileAgentJSON {
+	dir := agent.DefaultConfigDir(agentType)
+	auto, _ := agent.AutoConfigDir(agentType)
+	return agentProfileAgentJSON{
+		AgentType: agentType, ConfigDirKey: agent.ConfigDirKey(agentType), AllowedEnv: agent.WebAllowedEnvKeys(agentType),
+		DefaultDir: dir, DefaultSource: agent.DefaultConfigDirSource(agentType), DefaultExists: agent.DirExists(dir),
+		DefaultLogin: agent.AccountLoginStatus(agentType, nil), AutoDir: auto,
+		ConfigYAMLDir: h.configDirs[agentType], SettingsDir: saved[agentType],
+	}
 }
 
 func (h *AgentProfileHandler) describe(def agent.AccountDef) agentProfileJSON {
@@ -92,9 +125,7 @@ func (h *AgentProfileHandler) describe(def agent.AccountDef) agentProfileJSON {
 	}
 	dir := agent.AccountConfigDir(def.Agent, acc)
 	out.ConfigDir = dir
-	if st, err := os.Stat(dir); err == nil && st.IsDir() {
-		out.DirExists = true
-	}
+	out.DirExists = agent.DirExists(dir)
 	out.Login = agent.AccountLoginStatus(def.Agent, acc)
 	return out
 }
@@ -114,10 +145,46 @@ func (h *AgentProfileHandler) List(c *fiber.Ctx) error {
 		p.Default = def.Name == agent.DefaultAccountName(defs, def.Agent)
 		res.Profiles = append(res.Profiles, p)
 	}
-	for _, t := range []string{agent.TypeClaude, agent.TypeCodex} {
-		res.Agents = append(res.Agents, agentProfileAgentJSON{AgentType: t, ConfigDirKey: agent.ConfigDirKey(t), AllowedEnv: agent.WebAllowedEnvKeys(t), DefaultDir: defaultConfigDir(t)})
+	saved, err := h.db.GetAgentConfigDirs()
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "讀不到預設設定目錄"})
+	}
+	for _, t := range agent.ConfigDirAgents {
+		res.Agents = append(res.Agents, h.describeAgent(t, saved))
 	}
 	return c.JSON(res)
+}
+
+// SaveDefaultDir PUT /agent-config-dirs/:agent — 指定沒選帳號時用的設定目錄；dir 為空＝改回自動偵測（或 config.yaml）。
+// 指定的資料夾必須已經存在：這裡是讓 miniapp 找到已經登入過的位置，不是建立新帳號（那是「新增帳號」）。
+func (h *AgentProfileHandler) SaveDefaultDir(c *fiber.Ctx) error {
+	if err := forbidAgentCredential(c); err != nil {
+		return err
+	}
+	agentType := c.Params("agent")
+	if !agent.SupportsAccounts(agentType) {
+		return c.Status(400).JSON(fiber.Map{"error": agent.ErrAccountsUnsupported.Error()})
+	}
+	var body struct {
+		Dir string `json:"dir"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "無效的設定目錄"})
+	}
+	dir, err := agent.NormalizeConfigDir(body.Dir)
+	if err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	if dir != "" && !agent.DirExists(dir) {
+		return c.Status(400).JSON(fiber.Map{"error": "伺服器上找不到這個資料夾：" + dir})
+	}
+	if err := h.db.SetAgentConfigDir(agentType, dir); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "設定目錄未儲存"})
+	}
+	if err := ApplyAgentConfigDirs(h.db, h.configDirs); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "設定目錄已儲存，但套用失敗，重開 miniapp 後生效"})
+	}
+	return h.List(c)
 }
 
 type agentProfileBody struct {
