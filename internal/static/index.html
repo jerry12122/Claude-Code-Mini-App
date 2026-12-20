@@ -533,6 +533,9 @@
     .ra-set-group + .ra-set-group { margin-top: 28px; }
     .ra-set-group-title { margin: 0 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: oklch(var(--ra-t4)); }
     .ra-set-row { display: flex; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid oklch(var(--ra-line-soft)); }
+    /* 控制項（長路徑、IP 清單、網址、長選單）放不下時整個換到下一行，不要把左邊說明擠成一字一行。 */
+    .ra-set-row:not(.stack) { flex-wrap: wrap; row-gap: 10px; }
+    .ra-set-row:not(.stack) > .ra-set-text { flex: 1 1 10rem; }
     .ra-set-group > .ra-set-row:last-child { border-bottom: 0; }
     .ra-set-row.stack { flex-direction: column; align-items: stretch; gap: 10px; }
     .ra-set-row.sub { padding-top: 0; }
@@ -545,7 +548,14 @@
     .ra-set-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; line-height: 1.6; }
     .ra-set-badge.warn { background: oklch(var(--ra-warn) / 16%); color: oklch(var(--ra-warn)); }
     .ra-set-badge.danger { background: oklch(0.65 0.2 25 / 16%); color: oklch(0.72 0.16 25); }
-    .ra-set-control { flex-shrink: 0; }
+    .ra-set-control { flex-shrink: 0; min-width: 0; max-width: 100%; }
+    .ra-set-row code { overflow-wrap: anywhere; }
+    .ra-set-body > :not(.ra-set-group) + .ra-set-group { margin-top: 20px; }
+    /* 就地展開的小表單（例如新增／編輯 Agent 帳號）：框起來，和上下的設定列分開。 */
+    .ra-set-panel { margin: 8px 0 12px; padding: 4px 16px 16px; border: 1px solid oklch(var(--ra-line)); border-radius: 12px; background: oklch(var(--ra-card)); scroll-margin-top: 12px; }
+    .ra-set-panel-title { margin: 12px 0 0; font-size: 15px; font-weight: 600; line-height: 1.5; color: oklch(var(--ra-t1)); }
+    .ra-set-panel > .ra-set-row:last-of-type { border-bottom: 0; }
+    .ra-set-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 12px; }
     .ra-set-input { min-height: 36px; padding: 6px 10px; border: 1px solid oklch(var(--ra-line)); border-radius: 8px; background: oklch(var(--ra-sunken)); color: oklch(var(--ra-t1)); font: inherit; font-size: 14px; }
     .ra-set-input:focus-visible { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: 1px; }
     .ra-set-input:disabled { opacity: .45; }
