@@ -186,3 +186,26 @@ func TestAgentDefaultConfigDirAPI(t *testing.T) {
 		t.Fatal("取消指定後應還原成原本沒有設 CLAUDE_CONFIG_DIR")
 	}
 }
+
+// 帶 MCP 憑證的請求不只要回 403，也不能真的改到帳號或預設設定目錄。
+func TestAgentProfilesAgentCredentialChangesNothing(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	os.Unsetenv("CLAUDE_CONFIG_DIR")
+	app := newProfileApp(t, nil)
+	if code, _ := doProfile(t, app, "PUT", "/agent-profiles/claude/sneaky", `{"label":"x"}`, true); code != 403 {
+		t.Fatalf("新增帳號應拒絕：%d", code)
+	}
+	if code, _ := doProfile(t, app, "PUT", "/agent-config-dirs/claude", `{"dir":"`+filepath.ToSlash(home)+`"}`, true); code != 403 {
+		t.Fatalf("指定設定目錄應拒絕：%d", code)
+	}
+	_, body := doProfile(t, app, "GET", "/agent-profiles", "", false)
+	if strings.Contains(body, "sneaky") || strings.Contains(body, `"default_source":"settings"`) {
+		t.Fatalf("被拒絕的請求不該留下任何變更：%s", body)
+	}
+	if _, set := os.LookupEnv("CLAUDE_CONFIG_DIR"); set {
+		t.Fatal("被拒絕的請求不該改到子程序環境")
+	}
+}

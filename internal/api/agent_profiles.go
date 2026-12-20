@@ -59,9 +59,13 @@ type agentProfileAgentJSON struct {
 	SettingsDir   string `json:"settings_dir"`
 }
 
+// errAgentCredential 表示請求帶的是 MCP 憑證；呼叫端直接 return 它，Fiber 會回 403。
+// 不能回傳 c.Status(403).JSON(...)：它成功時是 nil，呼叫端會以為沒被擋，繼續往下改資料。
+var errAgentCredential = fiber.NewError(fiber.StatusForbidden, "只有擁有者可以管理 Agent 帳號")
+
 func forbidAgentCredential(c *fiber.Ctx) error {
 	if agentCred, _ := c.Locals("mcp_agent").(bool); agentCred {
-		return c.Status(403).JSON(fiber.Map{"error": "只有擁有者可以管理 Agent 帳號"})
+		return errAgentCredential
 	}
 	return nil
 }
