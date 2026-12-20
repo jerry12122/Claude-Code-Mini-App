@@ -19,6 +19,14 @@ type SetupInput struct {
 	// AgentConfigDirs 是精靈上指定的 Claude、Codex 設定目錄（自動找不到時才填）；寫進 agent_config_dirs。
 	// 驗證與 ~ 展開在 server（config 是最底層，不能用 agent 套件）。
 	AgentConfigDirs map[string]string `json:"agent_config_dirs"`
+	MCP             SetupMCP          `json:"mcp"`
+}
+
+// SetupMCP 是精靈的「安裝 miniapp MCP」步驟。不寫進 config.yaml：開關與 token 存資料庫，
+// 連線設定寫進各 agent 自己的設定檔。Agents 是 agent 類型（claude、codex…），由 server 端檢查。
+type SetupMCP struct {
+	Install bool     `json:"install"`
+	Agents  []string `json:"agents"`
 }
 
 // SetupMiniApp 關閉時不寫 bot_token 與白名單。

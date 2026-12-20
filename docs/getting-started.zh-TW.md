@@ -64,7 +64,8 @@ Windows 控制台不能直接使用只安裝在 WSL 裡的 CLI。若 CLI 裝在 
 1. **本機 CLI 檢查：** 顯示已安裝的代理與版本；找不到時提供官方安裝連結，仍可完成設定。
 2. **登入與儲存：** 輸入至少 8 個字元、最多 72 個 UTF-8 位元組的密碼，或產生隨機密碼並妥善保存；符號、Unicode 與兩端空格原樣保留，超長會拒絕而不截斷；空白與 `change-me` 不可使用。沒有特殊需求就保留連接埠 `8080`、資料庫路徑 `./claude-miniapp.db`；資料庫目錄必須已存在且可寫入。「允許區網裝置登入」預設關閉。
 3. **Telegram Mini App：** 預設關閉。只用桌面版或瀏覽器不需要 Bot Token、網域或 Tunnel；有需要才開啟，填入 BotFather Token 與數字 Telegram User ID。Telegram 需要外部可連入的 HTTPS 網址，精靈不會建立 Tunnel。
-4. **確認並儲存：** 在程式工作目錄寫入最小必要的 `config.yaml`（安裝版為 `%LOCALAPPDATA%\ClaudeMiniApp\data`；便攜桌面版為 exe 旁）。連接埠未變時直接切到密碼登入；有變更則完整結束、重啟程式，再開啟畫面顯示的新網址。
+4. **安裝 miniapp MCP：** 預設不裝。勾選後選要裝到哪些 agent（Claude Code、Codex、Cursor、Kiro、Antigravity），本機找得到 CLI 的會先勾好，並列出各自的設定檔位置。每個 agent 各產生一把 token，連同 `http://127.0.0.1:<埠>/mcp` 寫進它的設定檔（其他內容保留，原檔備份為 `.miniapp-bak`），MCP 服務隨之開啟；token 之後可在 設定 → MCP 個別撤銷。Claude 與 Codex 裝到第一頁的設定資料夾：有指定就用指定的，否則依伺服器環境的 `CLAUDE_CONFIG_DIR`／`CODEX_HOME`，沒設就用家目錄。
+5. **確認並儲存：** 在程式工作目錄寫入最小必要的 `config.yaml`（安裝版為 `%LOCALAPPDATA%\ClaudeMiniApp\data`；便攜桌面版為 exe 旁）。連接埠未變時直接切到密碼登入；有變更則完整結束、重啟程式，再開啟畫面顯示的新網址。
 
 設定 API 只接受帶有一次性設定憑證的本機連線。頁面讀到憑證後會從網址列移除；若儲存前重整，請重新開啟日誌中的完整網址。每次啟動憑證都會變更。完成後精靈與儲存 API 不提供編輯功能；之後需手動修改 `config.yaml` 再重啟。
 

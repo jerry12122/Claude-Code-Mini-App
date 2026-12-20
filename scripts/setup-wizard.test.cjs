@@ -255,7 +255,7 @@ test('TestSetupSaveStartFailed', () => {
 test('TestSetupNoAuthAbsent', () => {
   const wizard = fs.readFileSync(path.join(__dirname, '../internal/static/js/setup/SetupWizard.js'), 'utf8');
   assert.equal(wizard.includes('no_auth'), false);
-  assert.equal(callSetup('setupWizardSteps', [], []).join(','), 'welcome,account,miniapp,review');
+  assert.equal(callSetup('setupWizardSteps', [], []).join(','), 'welcome,account,miniapp,mcp,review');
 });
 
 test('TestSetupExistingConfigStopsResend', () => {
@@ -299,4 +299,80 @@ test('TestSetupConfigDirValidation', () => {
   assert.equal(res.ok, false);
   assert.ok(res.errors['agent_config_dirs.claude']);
   assert.equal(callSetup('setupWelcomeReady', [form], true), false, '格式不對時歡迎頁不能往下');
+});
+
+test('TestSetupMcpDefaultsOff', () => {
+  const payload = JSON.parse(JSON.stringify(buildSetupPayload(validForm())));
+  assert.deepEqual(payload.mcp, { install: false, agents: [] });
+  assert.equal(validateSetupForm(validForm()).ok, true);
+});
+
+const mcpTargets = [
+  { agent: 'claude', label: 'Claude Code', path: '/h/.claude.json' },
+  { agent: 'codex', label: 'Codex', path: '/h/.codex/config.toml' },
+  { agent: 'cursor', label: 'Cursor', path: '/h/.cursor/mcp.json', error: '設定檔無法解析' },
+  { agent: 'kiroacp', label: 'Kiro', path: '/h/.kiro/settings/mcp.json' },
+];
+const mcpTools = [
+  { agent_type: 'claude', found: true },
+  { agent_type: 'codex', found: false },
+  { agent_type: 'cursor', found: true },
+  { agent_type: 'kiroacp', found: true },
+];
+
+test('TestSetupMcpInstallPreselectsFoundAgents', () => {
+  const on = callSetup('setupMcpSetInstall', [validForm(), true, mcpTargets, mcpTools], null);
+  // 有 CLI 而且設定檔讀得懂的才預選；Cursor 的設定檔壞了不選。
+  assert.deepEqual(Array.from(on.mcp.agents), ['claude', 'kiroacp']);
+  assert.equal(on.mcp.install, true);
+  const payload = JSON.parse(JSON.stringify(buildSetupPayload(on)));
+  assert.deepEqual(payload.mcp, { install: true, agents: ['claude', 'kiroacp'] });
+  // 關掉再打開，保留原本的選擇。
+  const withCodex = callSetup('setupMcpToggleAgent', [on, 'codex', true, mcpTargets], null);
+  assert.deepEqual(Array.from(withCodex.mcp.agents), ['claude', 'codex', 'kiroacp']);
+  const off = callSetup('setupMcpSetInstall', [withCodex, false, mcpTargets, mcpTools], null);
+  assert.deepEqual(JSON.parse(JSON.stringify(buildSetupPayload(off))).mcp, { install: false, agents: [] });
+  const back = callSetup('setupMcpSetInstall', [off, true, mcpTargets, mcpTools], null);
+  assert.deepEqual(Array.from(back.mcp.agents), ['claude', 'codex', 'kiroacp']);
+});
+
+test('TestSetupMcpRequiresAgent', () => {
+  const on = callSetup('setupMcpSetInstall', [validForm(), true, mcpTargets, []], null);
+  assert.deepEqual(Array.from(on.mcp.agents), []);
+  const result = validateSetupForm(on);
+  assert.equal(result.ok, false);
+  assert.ok(result.errors['mcp.agents']);
+  const picked = callSetup('setupMcpToggleAgent', [on, 'codex', true, mcpTargets], null);
+  assert.equal(validateSetupForm(picked).ok, true);
+  const unpicked = callSetup('setupMcpToggleAgent', [picked, 'codex', false, mcpTargets], null);
+  assert.equal(validateSetupForm(unpicked).ok, false);
+});
+
+test('TestSetupMcpLabelsAndOutcome', () => {
+  assert.equal(callSetup('setupMcpLabels', [['codex', 'claude'], mcpTargets], []).join('、'), 'Codex、Claude Code');
+  const out = callSetup('setupSaveOutcome', [200, { ok: true, applied: 'switched', url: '/', mcp: [{ agent: 'codex', label: 'Codex', ok: true, path: '/p' }] }], null);
+  assert.equal(out.kind, 'switched');
+  assert.equal(out.resend, false);
+  assert.equal(out.mcp.length, 1);
+  assert.ok(callSetup('setupMcpOutcomeText', [out.mcp[0]], '').includes('已安裝'));
+  assert.ok(callSetup('setupMcpOutcomeText', [{ label: 'Kiro', ok: false, error: '壞了' }], '').includes('壞了'));
+  const plain = callSetup('setupSaveOutcome', [200, { ok: true, applied: 'switched', url: '/' }], null);
+  assert.equal(plain.mcp.length, 0);
+});
+
+test('TestSetupMcpTargetFollowsPickedConfigDir', () => {
+  const form = validForm();
+  const row = { agent: 'claude', label: 'Claude Code', path: '/h/.claude.json', installed: true, error: '壞了' };
+  const plain = callSetup('setupMcpTargetView', [row, form], null);
+  assert.equal(plain.path, '/h/.claude.json');
+  assert.equal(plain.error, '壞了');
+  form.agent_config_dirs = { claude: 'D:\\claude\\', codex: '' };
+  const picked = callSetup('setupMcpTargetView', [row, form], null);
+  assert.equal(picked.path, 'D:\\claude\\.claude.json');
+  assert.equal(picked.picked, true);
+  assert.equal(picked.installed, false);
+  assert.equal(picked.error, '');
+  form.agent_config_dirs = { claude: '', codex: '/srv/codex' };
+  assert.equal(callSetup('setupMcpTargetView', [{ agent: 'codex', path: '/h/.codex/config.toml' }, form], null).path, '/srv/codex/config.toml');
+  assert.equal(callSetup('setupMcpTargetView', [{ agent: 'cursor', path: '/h/.cursor/mcp.json' }, form], null).path, '/h/.cursor/mcp.json');
 });

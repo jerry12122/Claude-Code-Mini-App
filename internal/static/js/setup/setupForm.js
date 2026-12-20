@@ -61,6 +61,7 @@ function defaultSetupForm(port) {
     miniapp: { enabled: false, bot_token: '', whitelist_text: '' },
     // 自動找不到 Claude／Codex 設定資料夾時才填；空字串＝沿用自動偵測。
     agent_config_dirs: { claude: '', codex: '' },
+    mcp: { install: false, agents: [] },
   };
 }
 
@@ -104,6 +105,10 @@ function validateSetupForm(form) {
     var parsed = parseWhitelist(mini.whitelist_text);
     if (parsed.error) errors['miniapp.whitelist_tg_ids'] = parsed.error;
   }
+  var mcp = form.mcp || {};
+  if (mcp.install === true && setupMcpAgentList(mcp).length === 0) {
+    errors['mcp.agents'] = '要安裝 MCP 時至少選一個 agent';
+  }
   return { ok: Object.keys(errors).length === 0, errors: errors };
 }
 
@@ -135,9 +140,14 @@ function buildSetupPayload(form) {
     db_path: String(form.db_path == null ? '' : form.db_path).trim(),
     allow_lan: form.allow_lan === true,
     miniapp: { enabled: false },
+    mcp: { install: false, agents: [] },
   };
   var dirs = setupConfigDirEntries(form);
   if (Object.keys(dirs).length > 0) payload.agent_config_dirs = dirs;
+  var mcp = form.mcp || {};
+  if (mcp.install === true) {
+    payload.mcp = { install: true, agents: setupMcpAgentList(mcp) };
+  }
   if (mini.enabled === true) {
     var parsed = parseWhitelist(mini.whitelist_text);
     payload.miniapp = {
@@ -251,8 +261,9 @@ function setupApplyGeneratedPassword(form) {
 
 function setupSaveOutcome(status, body) {
   var data = body || {};
-  if (status === 200 && data.applied === 'switched') return { kind: 'switched', url: data.url || '/' };
-  if (status === 200 && data.applied === 'restart_required') return { kind: 'restart', url: data.url || '', resend: false };
+  var mcp = Array.isArray(data.mcp) ? data.mcp : [];
+  if (status === 200 && data.applied === 'switched') return { kind: 'switched', url: data.url || '/', mcp: mcp, resend: false };
+  if (status === 200 && data.applied === 'restart_required') return { kind: 'restart', url: data.url || '', mcp: mcp, resend: false };
   if (status === 500 && data.code === 'start_failed') {
     return { kind: 'start_failed', error: data.error || '', resend: false };
   }
@@ -264,5 +275,95 @@ function setupSaveOutcome(status, body) {
 }
 
 function setupWizardSteps() {
-  return ['welcome', 'account', 'miniapp', 'review'];
+  return ['welcome', 'account', 'miniapp', 'mcp', 'review'];
+}
+
+// ---- 「安裝 miniapp MCP」步驟 ----
+
+// setupMcpAgentList 回傳去重後、依勾選順序的 agent 清單。
+function setupMcpAgentList(mcp) {
+  var list = mcp && Array.isArray(mcp.agents) ? mcp.agents : [];
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    if (typeof list[i] === 'string' && list[i] !== '' && out.indexOf(list[i]) < 0) out.push(list[i]);
+  }
+  return out;
+}
+
+// setupMcpDefaultAgents：第一次打開安裝時，預先勾選本機找得到 CLI、設定檔也讀得懂的 agent。
+function setupMcpDefaultAgents(targets, tools, form) {
+  var found = {};
+  var t = Array.isArray(tools) ? tools : [];
+  for (var i = 0; i < t.length; i++) {
+    if (t[i] && t[i].found) found[t[i].agent_type] = true;
+  }
+  var out = [];
+  var rows = Array.isArray(targets) ? targets : [];
+  for (var j = 0; j < rows.length; j++) {
+    var row = rows[j];
+    if (row && found[row.agent] && !setupMcpTargetView(row, form).error) out.push(row.agent);
+  }
+  return out;
+}
+
+// setupMcpSetInstall 切換「安裝 MCP」。打開時若還沒選過 agent，就帶入預設勾選。
+function setupMcpSetInstall(form, install, targets, tools) {
+  var mcp = form.mcp || { install: false, agents: [] };
+  var agents = setupMcpAgentList(mcp);
+  if (install && agents.length === 0) agents = setupMcpDefaultAgents(targets, tools, form);
+  var next = {};
+  for (var key in form) next[key] = form[key];
+  next.mcp = { install: install === true, agents: agents };
+  return next;
+}
+
+// setupMcpToggleAgent 勾選或取消一個 agent，保持清單順序與 targets 一致。
+function setupMcpToggleAgent(form, agent, checked, targets) {
+  var mcp = form.mcp || { install: false, agents: [] };
+  var chosen = {};
+  var current = setupMcpAgentList(mcp);
+  for (var i = 0; i < current.length; i++) chosen[current[i]] = true;
+  if (checked) chosen[agent] = true; else delete chosen[agent];
+  var agents = [];
+  var rows = Array.isArray(targets) ? targets : [];
+  for (var j = 0; j < rows.length; j++) {
+    if (rows[j] && chosen[rows[j].agent]) { agents.push(rows[j].agent); delete chosen[rows[j].agent]; }
+  }
+  for (var k in chosen) agents.push(k);
+  var next = {};
+  for (var key in form) next[key] = form[key];
+  next.mcp = { install: mcp.install === true, agents: agents };
+  return next;
+}
+
+// setupMcpTargetView：第一頁指定了 Claude／Codex 設定資料夾時，MCP 會裝到那裡，
+// 所以顯示的路徑跟著換；「已經有 miniapp」與檔案錯誤是舊位置的資訊，換了位置就不顯示。
+var SETUP_MCP_CONFIG_FILE = { claude: '.claude.json', codex: 'config.toml' };
+function setupMcpTargetView(row, form) {
+  var r = row || {};
+  var file = SETUP_MCP_CONFIG_FILE[r.agent];
+  var dir = file ? setupConfigDirEntries(form)[r.agent] : '';
+  if (!dir) return { path: r.path || '', installed: !!r.installed, error: r.error || '', picked: false };
+  var sep = dir.indexOf('\\') >= 0 && dir.indexOf('/') < 0 ? '\\' : '/';
+  var trimmed = dir.replace(/[\\/]+$/, '');
+  return { path: (trimmed === '' ? dir : trimmed) + sep + file, installed: false, error: '', picked: true };
+}
+
+// setupMcpLabels 把 agent 代號換成顯示名稱，給總覽頁用。
+function setupMcpLabels(agents, targets) {
+  var names = {};
+  var rows = Array.isArray(targets) ? targets : [];
+  for (var i = 0; i < rows.length; i++) if (rows[i]) names[rows[i].agent] = rows[i].label || rows[i].agent;
+  var out = [];
+  var list = Array.isArray(agents) ? agents : [];
+  for (var j = 0; j < list.length; j++) out.push(names[list[j]] || list[j]);
+  return out;
+}
+
+// setupMcpOutcomeText 把安裝結果整理成一行一個 agent 的文字。
+function setupMcpOutcomeText(result) {
+  var r = result || {};
+  var name = r.label || r.agent || '';
+  if (r.ok) return name + '：已' + (r.replaced ? '更新' : '安裝') + '（' + (r.path || '') + '）';
+  return name + '：沒有安裝，' + (r.error || '原因不明');
 }

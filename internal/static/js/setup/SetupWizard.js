@@ -81,6 +81,8 @@ function SetupWizard({ status }) {
   const [token, setToken] = useState('');
   const [tools, setTools] = useState([]);
   const [configDirs, setConfigDirs] = useState([]);
+  const [mcpTargets, setMcpTargets] = useState([]);
+  const [mcpNote, setMcpNote] = useState('');
   const [cliNote, setCliNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [outcome, setOutcome] = useState(null);
@@ -102,6 +104,16 @@ function SetupWizard({ status }) {
     return () => { cancel = true; };
   }, [token]);
 
+  useEffect(() => {
+    if (!token) return undefined;
+    let cancel = false;
+    fetchWithTimeout(resolveApiUrl('/setup/mcp-targets'), { headers: { 'X-Setup-Token': token } })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('mcp'))))
+      .then((data) => { if (!cancel) setMcpTargets(data.targets || []); })
+      .catch(() => { if (!cancel) setMcpNote('讀不到各 agent 的設定檔位置，這一步可以先跳過，之後到 設定 → MCP 複製連線設定。'); });
+    return () => { cancel = true; };
+  }, [token]);
+
   const name = steps[step];
   const advisory = setupCliAdvisory(tools);
   const errors = validateSetupForm(form).errors;
@@ -111,7 +123,7 @@ function SetupWizard({ status }) {
   const pickedDirs = setupConfigDirEntries(form);
   const setMini = (patch) => setForm((prev) => Object.assign({}, prev, { miniapp: Object.assign({}, prev.miniapp, patch) }));
 
-  const ready = (name === 'welcome' && setupWelcomeReady(form)) || (name === 'account' && setupAccountReady(form)) || (name === 'miniapp' && (!form.miniapp.enabled || (!errors['miniapp.bot_token'] && !errors['miniapp.whitelist_tg_ids']))) || (name === 'review' && setupCanSave(form) && !!token && !locked);
+  const ready = (name === 'welcome' && setupWelcomeReady(form)) || (name === 'account' && setupAccountReady(form)) || (name === 'miniapp' && (!form.miniapp.enabled || (!errors['miniapp.bot_token'] && !errors['miniapp.whitelist_tg_ids']))) || (name === 'mcp' && !errors['mcp.agents']) || (name === 'review' && setupCanSave(form) && !!token && !locked);
 
   const save = async () => {
     if (!setupCanSave(form) || !token || saving || locked) return;
@@ -124,7 +136,8 @@ function SetupWizard({ status }) {
       });
       const body = await res.json().catch(() => ({}));
       const out = setupSaveOutcome(res.status, body);
-      if (out.kind === 'switched') {
+      // 有 MCP 安裝結果時先留在這頁讓使用者看完，再自己按進入。
+      if (out.kind === 'switched' && out.mcp.length === 0) {
         location.assign(out.url || '/');
         return;
       }
@@ -212,6 +225,44 @@ function SetupWizard({ status }) {
             )}
           </div>
         )}
+        {name === 'mcp' && (
+          <div className="space-y-3">
+            <p className="text-gray-300 text-sm">要不要讓這台電腦上的 agent 也能操作 miniapp？裝好後，agent 可以透過 MCP 列出會話、送訊息、讀紀錄。</p>
+            {!token && <p className="text-amber-300 text-sm">{setupTokenHint('')}</p>}
+            {mcpNote && <p className="text-gray-400 text-sm">{mcpNote}</p>}
+            <label className="flex items-center gap-2 text-sm text-gray-300">
+              <input type="checkbox" checked={form.mcp.install === true} disabled={mcpTargets.length === 0} onChange={(e) => setForm((prev) => setupMcpSetInstall(prev, e.target.checked, mcpTargets, tools))} />
+              安裝 miniapp MCP
+            </label>
+            {form.mcp.install && (
+              <div className="space-y-3">
+                <p className="text-gray-400 text-sm">選要裝到哪些 agent。每個 agent 各給一把 token，寫進它自己的設定檔，之後可在 設定 → MCP 個別撤銷。原檔會先備份成 .miniapp-bak。</p>
+                <ul className="space-y-2 text-sm text-gray-300">
+                  {mcpTargets.map((row) => {
+                    const tool = tools.find((t) => t.agent_type === row.agent);
+                    const view = setupMcpTargetView(row, form);
+                    const id = 'setup-mcp-' + row.agent;
+                    return (
+                      <li key={row.agent}>
+                        <label htmlFor={id} className="flex items-center gap-2">
+                          <input id={id} type="checkbox" disabled={!!view.error} checked={form.mcp.agents.includes(row.agent)} onChange={(e) => setForm((prev) => setupMcpToggleAgent(prev, row.agent, e.target.checked, mcpTargets))} />
+                          {row.label}
+                          {tool && !tool.found && <span className="text-gray-500 text-xs">未找到 CLI</span>}
+                        </label>
+                        <span className="block text-gray-500 ra-mono text-xs break-all">{view.path}</span>
+                        {view.picked && <span className="block text-gray-500 text-xs">用第一頁指定的設定資料夾。</span>}
+                        {view.installed && !view.error && <span className="block text-amber-300 text-xs">已經有 miniapp 這一筆，安裝會取代它。</span>}
+                        {view.error && <span className="block text-red-400 text-xs">{view.error}</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {errors['mcp.agents'] && <div className="text-red-400 text-xs">{errors['mcp.agents']}</div>}
+              </div>
+            )}
+            {!form.mcp.install && <p className="text-gray-400 text-sm">不裝也可以，之後到 設定 → MCP 開啟服務並複製連線設定。</p>}
+          </div>
+        )}
         {name === 'review' && (
           <div className="space-y-2 text-sm text-gray-300">
             <div>連接埠 {form.port}</div>
@@ -221,8 +272,17 @@ function SetupWizard({ status }) {
             {Object.keys(pickedDirs).map((k) => (
               <div key={k}>{SETUP_AGENT_LABEL[k] || k} 設定資料夾 <span className="ra-mono text-xs break-all">{pickedDirs[k]}</span></div>
             ))}
+            <div>MCP {form.mcp.install ? '安裝到 ' + setupMcpLabels(form.mcp.agents, mcpTargets).join('、') : '不安裝'}</div>
             {!token && <p className="text-amber-300">{setupTokenHint('')}</p>}
+            {outcome && outcome.kind === 'switched' && <p className="text-emerald-400">設定完成。</p>}
             {outcome && outcome.kind === 'restart' && <p className="text-amber-300">連接埠已改，請重新啟動程式後開啟 {outcome.url}</p>}
+            {outcome && outcome.mcp && outcome.mcp.length > 0 && (
+              <ul className="space-y-1 text-xs" aria-label="MCP 安裝結果">
+                {outcome.mcp.map((r) => (
+                  <li key={r.agent} className={r.ok ? 'text-gray-300 break-all' : 'text-red-400 break-all'}>{setupMcpOutcomeText(r)}</li>
+                ))}
+              </ul>
+            )}
             {outcome && outcome.kind === 'start_failed' && <p className="text-red-400">設定已寫入，但沒有切換成功：{outcome.error}。請修正 config.yaml 後重新啟動，不要再送一次。</p>}
             {outcome && outcome.kind === 'invalid' && <p className="text-red-400">{outcome.error}</p>}
             {outcome && outcome.kind === 'forbidden' && <p className="text-red-400">{outcome.error || setupTokenHint('')}</p>}
@@ -234,7 +294,9 @@ function SetupWizard({ status }) {
           {step > 0 && <button type="button" disabled={saving || locked} onClick={() => setStep(step - 1)} className="flex-1 py-2.5 border border-gray-700 disabled:opacity-40 text-gray-300 rounded-lg text-sm">上一步</button>}
           {name !== 'review'
             ? <button type="button" disabled={!ready} onClick={() => ready && setStep(step + 1)} className="flex-1 py-2.5 bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white rounded-lg text-sm">下一步</button>
-            : <button type="button" disabled={!ready || saving} onClick={save} className="flex-1 py-2.5 bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white rounded-lg text-sm">{saving ? '儲存中…' : '儲存'}</button>}
+            : outcome && outcome.kind === 'switched'
+              ? <button type="button" onClick={() => location.assign(outcome.url || '/')} className="flex-1 py-2.5 bg-violet-600 hover:bg-violet-500 text-white rounded-lg text-sm">進入 miniapp</button>
+              : <button type="button" disabled={!ready || saving} onClick={save} className="flex-1 py-2.5 bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white rounded-lg text-sm">{saving ? '儲存中…' : '儲存'}</button>}
         </div>
       </div>
     </div>

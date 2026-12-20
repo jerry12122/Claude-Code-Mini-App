@@ -9,6 +9,7 @@
 ### 新增
 - Claude、Codex 的預設設定資料夾（沒選帳號時讀登入、額度、對話紀錄、模型與 skill 的地方）會自動找：先看伺服器的 `CLAUDE_CONFIG_DIR`／`CODEX_HOME`，再找 `~/.claude`、`~/.codex`。找不到時可以在設定「Agent 帳號」的「伺服器預設登入」指定位置，或寫在 `config.yaml` 的 `agent_config_dirs`；指定後新啟動的 agent 也用同一個位置，不必重開 miniapp
 - 首次設定精靈的第一頁會列出 Claude、Codex 的設定資料夾找到了沒有、有沒有登入；找不到時可以直接填位置，存進 `config.yaml`
+- 首次設定精靈新增「安裝 miniapp MCP」步驟：可以選要裝到哪些 agent（Claude Code、Codex、Cursor、Kiro、Antigravity），本機找得到 CLI 的預先勾選。每個 agent 各產生一把 token 寫進它自己的設定檔（保留其他內容、原檔備份成 `.miniapp-bak`），並打開 MCP 服務；儲存後逐一顯示每個 agent 裝好沒有。token 之後可在 設定 → MCP 個別撤銷
 
 ### 修正
 - 帶 MCP token 的請求改「Agent 帳號」時雖然回 403，帳號其實已經被新增或修改；現在會真的擋下

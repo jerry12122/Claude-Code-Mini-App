@@ -25,6 +25,7 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/clicheck"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/config"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/mcpinstall"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/static"
 )
 
@@ -33,6 +34,8 @@ type setupOptions struct {
 	assets      fs.FS
 	check       func(context.Context) []clicheck.Tool
 	startNormal func(context.Context) (*Server, error)
+	// mcpEnv 決定各 agent 設定檔的位置；零值用伺服器自己的環境變數與家目錄。
+	mcpEnv mcpinstall.Env
 }
 
 const setupBodyLimit = 64 << 10
@@ -42,7 +45,7 @@ func setupOnMissing(err error) bool {
 	return errors.Is(err, config.ErrConfigMissing)
 }
 
-// startSetup 只提供首次設定需要的頁面與三支 API，不開資料庫、不啟動代理或 MCP。
+// startSetup 只提供首次設定需要的頁面與四支 API，不開資料庫、不啟動代理或 MCP。
 func startSetup(ctx context.Context, port int, opts setupOptions) (*Server, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -101,12 +104,13 @@ func startSetup(ctx context.Context, port int, opts setupOptions) (*Server, erro
 		}
 		return c.JSON(fiber.Map{"tools": tools, "config_dirs": setupConfigDirs()})
 	})
+	app.Get("/setup/mcp-targets", setupGuard(port, token, true), handleSetupMCPTargets(opts.mcpEnv))
 	s := &Server{done: make(chan struct{})}
 	var saveMu sync.Mutex
 	app.Post("/setup/save", setupGuard(port, token, true), func(c *fiber.Ctx) error {
 		return handleSetupSave(c, setupSaveEnv{
 			s: s, app: app, listenPort: port, configPath: configPath,
-			ctx: ctx, starter: starter, mu: &saveMu,
+			ctx: ctx, starter: starter, mu: &saveMu, mcpEnv: opts.mcpEnv,
 		})
 	})
 	app.Use(func(c *fiber.Ctx) error {
@@ -141,6 +145,7 @@ type setupSaveEnv struct {
 	ctx        context.Context
 	starter    func(context.Context) (*Server, error)
 	mu         *sync.Mutex
+	mcpEnv     mcpinstall.Env
 }
 
 func handleSetupSave(c *fiber.Ctx, env setupSaveEnv) error {
@@ -163,6 +168,9 @@ func handleSetupSave(c *fiber.Ctx, env setupSaveEnv) error {
 		return setupJSON(c, 400, "invalid_input", ferr.Field, ferr.Message)
 	}
 	in.AgentConfigDirs = dirs
+	if ferr := validateSetupMCP(in.MCP); ferr != nil {
+		return setupJSON(c, 400, "invalid_input", ferr.Field, ferr.Message)
+	}
 	body, err := config.RenderConfig(in)
 	if err != nil {
 		return setupJSON(c, 500, "write_failed", "", scrubSecret(err.Error(), in.Password))
@@ -173,11 +181,16 @@ func handleSetupSave(c *fiber.Ctx, env setupSaveEnv) error {
 		}
 		return setupJSON(c, 500, "write_failed", "", scrubSecret(err.Error(), in.Password))
 	}
+	// MCP 要在正常模式開資料庫之前裝好：正常模式啟動時就會讀到開關與 token。
+	var mcpResults []setupMCPResult
+	if in.MCP.Install {
+		mcpResults = installSetupMCP(in.DBPath, in.Port, in.MCP.Agents, setupMCPEnvWithDirs(env.mcpEnv, in.AgentConfigDirs))
+	}
 	if in.Port != env.listenPort {
-		return c.JSON(fiber.Map{
+		return c.JSON(withSetupMCP(fiber.Map{
 			"ok": true, "applied": "restart_required",
 			"url": fmt.Sprintf("http://127.0.0.1:%d/", in.Port),
-		})
+		}, mcpResults))
 	}
 
 	// 不能在這條連線裡 Shutdown 整個 app，否則會等自己。只關監聽，埠才讓得出來。
@@ -193,10 +206,18 @@ func handleSetupSave(c *fiber.Ctx, env setupSaveEnv) error {
 		return setupJSON(c, 500, "start_failed", "", scrubSecret(err.Error(), in.Password))
 	}
 	env.s.adoptNormal(next)
-	return c.JSON(fiber.Map{
+	return c.JSON(withSetupMCP(fiber.Map{
 		"ok": true, "applied": "switched",
 		"url": fmt.Sprintf("http://127.0.0.1:%d/", in.Port),
-	})
+	}, mcpResults))
+}
+
+// withSetupMCP 有安裝 MCP 時才在回應帶上逐一結果。
+func withSetupMCP(body fiber.Map, results []setupMCPResult) fiber.Map {
+	if results != nil {
+		body["mcp"] = results
+	}
+	return body
 }
 
 func decodeSetupInput(body []byte) (config.SetupInput, string, error) {
