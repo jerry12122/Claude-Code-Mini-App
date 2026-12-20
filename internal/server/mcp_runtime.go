@@ -192,6 +192,19 @@ func (r *mcpRuntime) touch(id, ip string) {
 
 // createToken 產生一把新 token，回傳完整值（只此一次）與存檔資料。
 func (r *mcpRuntime) createToken(name string) (string, db.MCPToken, error) {
+	secret, t, err := newMCPToken(r.db, name)
+	if err != nil {
+		return "", db.MCPToken{}, err
+	}
+	if err := r.reload(); err != nil {
+		return "", db.MCPToken{}, err
+	}
+	return secret, t, nil
+}
+
+// newMCPToken 產生一把 token 存進資料庫，回傳完整值（只此一次）與存檔資料。
+// 首次設定精靈在正常模式啟動前也用它，所以不經過 mcpRuntime。
+func newMCPToken(database *db.DB, name string) (string, db.MCPToken, error) {
 	secret := mcpTokenPrefix + rand.Text() + rand.Text()
 	sum := sha256.Sum256([]byte(secret))
 	t := db.MCPToken{
@@ -201,10 +214,7 @@ func (r *mcpRuntime) createToken(name string) (string, db.MCPToken, error) {
 		Hash:      hex.EncodeToString(sum[:]),
 		CreatedAt: time.Now().UTC(),
 	}
-	if err := r.db.CreateMCPToken(t); err != nil {
-		return "", db.MCPToken{}, err
-	}
-	if err := r.reload(); err != nil {
+	if err := database.CreateMCPToken(t); err != nil {
 		return "", db.MCPToken{}, err
 	}
 	return secret, t, nil
