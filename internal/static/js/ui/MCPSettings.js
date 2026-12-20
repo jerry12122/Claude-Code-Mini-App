@@ -171,7 +171,7 @@ function MCPSettings() {
             </div>
           </form>
         ) : (
-          <div><button type="button" className={settingsBtnCls} disabled={!data.enabled || !canConfirm}
+          <div className="ra-set-actions"><button type="button" className={settingsBtnCls} disabled={!data.enabled || !canConfirm}
             onClick={() => { setCreating(true); setEnabling(false); setPassword(''); setError(''); }}>產生 token</button></div>
         )}
         {!data.enabled && <p className={settingsHintCls}>開啟服務後才能產生 token。</p>}
@@ -188,13 +188,16 @@ function MCPSettings() {
       </SettingsGroup>
 
       <SettingsGroup title="連線設定">
-        <div role="tablist" aria-label="連線設定範例" className="ra-set-seg w-fit">
-          {MCP_SNIPPET_KINDS.map((k) => (
-            <button key={k.id} type="button" role="tab" aria-selected={snippetKind === k.id} onClick={() => setSnippetKind(k.id)}>{k.label}</button>
-          ))}
+        {/* 範例分頁和「複製設定」排在同一行，程式碼在下面；按鈕不再單獨掛在區塊底下。 */}
+        <div className="ra-set-actions justify-between">
+          <div role="tablist" aria-label="連線設定範例" className="ra-set-seg w-fit">
+            {MCP_SNIPPET_KINDS.map((k) => (
+              <button key={k.id} type="button" role="tab" aria-selected={snippetKind === k.id} onClick={() => setSnippetKind(k.id)}>{k.label}</button>
+            ))}
+          </div>
+          <button type="button" className={settingsBtnCls} onClick={() => copy(mcpConnectSnippet(snippetKind, url, secret?.value), '設定')}>複製設定</button>
         </div>
-        <pre className="ra-mono overflow-x-auto whitespace-pre rounded-lg border border-ra-line bg-ra-bg px-3 py-2 text-[13px] leading-5 text-ra-t2">{mcpConnectSnippet(snippetKind, url, secret?.value)}</pre>
-        <div><button type="button" className={settingsBtnCls} onClick={() => copy(mcpConnectSnippet(snippetKind, url, secret?.value), '設定')}>複製設定</button></div>
+        <pre className="ra-mono mt-3 overflow-x-auto whitespace-pre rounded-lg border border-ra-line bg-ra-bg px-3 py-2 text-[13px] leading-5 text-ra-t2">{mcpConnectSnippet(snippetKind, url, secret?.value)}</pre>
       </SettingsGroup>
 
       <p role="status" aria-live="polite" className={error ? 'text-sm text-red-400' : settingsHintCls}>{error}</p>

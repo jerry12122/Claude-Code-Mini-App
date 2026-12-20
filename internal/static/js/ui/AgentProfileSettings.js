@@ -83,9 +83,9 @@ function AgentDefaultDirRow({ meta, onSaved }) {
         </form>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={settingsGhostCls} onClick={() => { setEditing(true); setValue(meta.settings_dir || ''); }}>指定其他位置</button>
+          <button type="button" className={settingsBtnCls} onClick={() => { setEditing(true); setValue(meta.settings_dir || ''); }}>指定其他位置</button>
           {meta.settings_dir && (
-            <button type="button" className={settingsGhostCls} disabled={saving} onClick={() => submit('')}>
+            <button type="button" className={settingsBtnCls} disabled={saving} onClick={() => submit('')}>
               {meta.config_yaml_dir ? '改回 config.yaml 的位置' : '改回自動偵測'}
             </button>
           )}
@@ -167,8 +167,8 @@ function AgentProfileRow({ p, onEdit, onDelete, confirming }) {
       )}
       {!fromConfig && (
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={settingsGhostCls} data-agent-profile-edit={`${p.agent_type}/${p.name}`} onClick={() => onEdit(p)}>編輯</button>
-          <button type="button" className={settingsGhostCls} disabled={p.sessions_using > 0} onClick={() => onDelete(p)}
+          <button type="button" className={settingsBtnCls} data-agent-profile-edit={`${p.agent_type}/${p.name}`} onClick={() => onEdit(p)}>編輯</button>
+          <button type="button" className={settingsBtnCls} disabled={p.sessions_using > 0} onClick={() => onDelete(p)}
             title={p.sessions_using > 0 ? '還有會話在用，先切到別的帳號' : undefined}>
             {confirming ? '確定刪除' : '刪除'}
           </button>
@@ -272,7 +272,7 @@ function AgentProfileSettings() {
             {!draft && (
               <div className="ra-set-actions">
                 {list.length === 0 && <p className={`${settingsHintCls} min-w-0 flex-1`}>還沒有帳號，會用伺服器預設登入。</p>}
-                <button type="button" className={settingsGhostCls} data-agent-profile-add={a.agent_type}
+                <button type="button" className={settingsBtnCls} data-agent-profile-add={a.agent_type}
                   onClick={() => { setDraft(emptyAgentProfileDraft(a.agent_type)); setMessage(''); setError(''); }}>
                   ＋ 新增 {AGENT_PROFILE_AGENT_LABEL[a.agent_type]} 帳號
                 </button>
