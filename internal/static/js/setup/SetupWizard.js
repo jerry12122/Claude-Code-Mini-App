@@ -1,5 +1,51 @@
 // 首次設定精靈。表單規則在 setupForm.js；這裡只畫步驟與呼叫 API。
 
+const SETUP_AGENT_LABEL = { claude: 'Claude', codex: 'Codex' };
+const SETUP_LOGIN_TEXT = { yes: '已登入', no: '尚未登入', unknown: '登入狀態不明' };
+
+/**
+ * Claude、Codex 的設定資料夾（登入與對話紀錄存的地方）：自動找到就從那裡讀；
+ * 找不到時可以指定位置，寫進 config.yaml 的 agent_config_dirs。
+ */
+function SetupConfigDirs({ dirs, form, errors, onChange }) {
+  if (!dirs.length) return null;
+  return (
+    <div className="space-y-2">
+      <p className="text-gray-300 text-sm">設定資料夾（登入與對話紀錄存的地方）：</p>
+      <ul className="space-y-2 text-sm text-gray-300">
+        {dirs.map((d) => {
+          const name = SETUP_AGENT_LABEL[d.agent_type] || d.agent_type;
+          const id = `setup-config-dir-${d.agent_type}`;
+          const error = errors['agent_config_dirs.' + d.agent_type];
+          return (
+            <li key={d.agent_type}>
+              <span className="inline-flex items-center gap-1.5">
+                {d.found
+                  ? <RaIcon name="check" className="w-4 h-4 text-emerald-400" label="已找到" />
+                  : <RaIcon name="close" className="w-4 h-4 text-gray-500" label="找不到" />}
+                {name}
+                <span className="text-gray-500 ra-mono text-xs break-all">{d.dir}</span>
+              </span>
+              <span className="block text-gray-500 text-xs">
+                {d.found ? (SETUP_LOGIN_TEXT[d.login] || d.login) : `找不到。${name} 裝在別的位置時，請填它的設定資料夾；沒用 ${name} 可以留空。`}
+              </span>
+              {!d.found && (
+                <>
+                  <input id={id} type="text" spellCheck={false} autoComplete="off" aria-label={`${name} 設定資料夾`}
+                    aria-invalid={!!error} aria-describedby={`${id}-error`} placeholder={d.agent_type === 'codex' ? '例如 D:\\codex 或 ~/.codex' : '例如 D:\\claude 或 ~/.claude'}
+                    value={(form.agent_config_dirs || {})[d.agent_type] || ''} onChange={(e) => onChange(d.agent_type, e.target.value)}
+                    className="mt-1 w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-sm text-gray-200" />
+                  <div id={`${id}-error`} className="text-red-400 text-xs" aria-live="polite">{error || ''}</div>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function SetupGate({ guest }) {
   const [state, setState] = useState({ pending: true });
   const load = () => {
@@ -34,6 +80,7 @@ function SetupWizard({ status }) {
   const [form, setForm] = useState(() => defaultSetupForm(status && status.port ? status.port : 8080));
   const [token, setToken] = useState('');
   const [tools, setTools] = useState([]);
+  const [configDirs, setConfigDirs] = useState([]);
   const [cliNote, setCliNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [outcome, setOutcome] = useState(null);
@@ -50,7 +97,7 @@ function SetupWizard({ status }) {
     let cancel = false;
     fetchWithTimeout(resolveApiUrl('/setup/cli-check'), { headers: { 'X-Setup-Token': token } })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('cli'))))
-      .then((data) => { if (!cancel) setTools(data.tools || []); })
+      .then((data) => { if (!cancel) { setTools(data.tools || []); setConfigDirs(data.config_dirs || []); } })
       .catch(() => { if (!cancel) setCliNote('無法檢查本機的代理程式，仍可繼續設定。'); });
     return () => { cancel = true; };
   }, [token]);
@@ -60,9 +107,11 @@ function SetupWizard({ status }) {
   const errors = validateSetupForm(form).errors;
   const locked = outcome && outcome.resend === false;
   const setField = (patch) => setForm((prev) => Object.assign({}, prev, patch));
+  const setConfigDir = (agentType, value) => setForm((prev) => Object.assign({}, prev, { agent_config_dirs: Object.assign({}, prev.agent_config_dirs, { [agentType]: value }) }));
+  const pickedDirs = setupConfigDirEntries(form);
   const setMini = (patch) => setForm((prev) => Object.assign({}, prev, { miniapp: Object.assign({}, prev.miniapp, patch) }));
 
-  const ready = name === 'welcome' || (name === 'account' && setupAccountReady(form)) || (name === 'miniapp' && (!form.miniapp.enabled || (!errors['miniapp.bot_token'] && !errors['miniapp.whitelist_tg_ids']))) || (name === 'review' && setupCanSave(form) && !!token && !locked);
+  const ready = (name === 'welcome' && setupWelcomeReady(form)) || (name === 'account' && setupAccountReady(form)) || (name === 'miniapp' && (!form.miniapp.enabled || (!errors['miniapp.bot_token'] && !errors['miniapp.whitelist_tg_ids']))) || (name === 'review' && setupCanSave(form) && !!token && !locked);
 
   const save = async () => {
     if (!setupCanSave(form) || !token || saving || locked) return;
@@ -116,6 +165,7 @@ function SetupWizard({ status }) {
                 </li>
               ))}
             </ul>
+            <SetupConfigDirs dirs={configDirs} form={form} errors={errors} onChange={setConfigDir} />
           </div>
         )}
         {name === 'account' && (
@@ -168,6 +218,9 @@ function SetupWizard({ status }) {
             <div>資料庫 {String(form.db_path).trim()}</div>
             <div>區網登入 {form.allow_lan ? '開' : '關'}</div>
             <div>Mini App {form.miniapp.enabled ? '開' : '關'}</div>
+            {Object.keys(pickedDirs).map((k) => (
+              <div key={k}>{SETUP_AGENT_LABEL[k] || k} 設定資料夾 <span className="ra-mono text-xs break-all">{pickedDirs[k]}</span></div>
+            ))}
             {!token && <p className="text-amber-300">{setupTokenHint('')}</p>}
             {outcome && outcome.kind === 'restart' && <p className="text-amber-300">連接埠已改，請重新啟動程式後開啟 {outcome.url}</p>}
             {outcome && outcome.kind === 'start_failed' && <p className="text-red-400">設定已寫入，但沒有切換成功：{outcome.error}。請修正 config.yaml 後重新啟動，不要再送一次。</p>}

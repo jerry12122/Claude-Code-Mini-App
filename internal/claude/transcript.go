@@ -20,13 +20,9 @@ func projectKey(workDir string) string {
 	return projectKeyRe.ReplaceAllString(workDir, "-")
 }
 
-// ConfigDir 回傳帳號實際用的 Claude 設定目錄；沒設 CLAUDE_CONFIG_DIR 時是 ~/.claude。
+// ConfigDir 回傳帳號實際用的 Claude 設定目錄（見 agent.AccountConfigDir）。
 func ConfigDir(account *agent.Account) string {
-	if dir := strings.TrimSpace(account.Lookup("CLAUDE_CONFIG_DIR", nil)); dir != "" {
-		return dir
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".claude")
+	return agent.AccountConfigDir(agent.TypeClaude, account)
 }
 
 func findTranscript(configDir, workDir, sessionID string) string {

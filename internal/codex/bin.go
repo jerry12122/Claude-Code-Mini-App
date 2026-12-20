@@ -53,14 +53,7 @@ func HasAuthConfig(account *agent.Account) bool {
 	return err == nil
 }
 
-// Home 回傳帳號實際使用的 CODEX_HOME；沒設時是 ~/.codex。
+// Home 回傳帳號實際使用的 CODEX_HOME（見 agent.AccountConfigDir）。
 func Home(account *agent.Account) string {
-	if h := strings.TrimSpace(account.Lookup("CODEX_HOME", nil)); h != "" {
-		return h
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, ".codex")
+	return agent.AccountConfigDir(agent.TypeCodex, account)
 }

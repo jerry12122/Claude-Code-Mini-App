@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"log/slog"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/config"
@@ -43,4 +44,27 @@ func accountSource(fromConfig []agent.AccountDef, database *db.DB) func() ([]age
 		}
 		return agent.MergeAccountDefs(fromConfig, web), nil
 	}
+}
+
+// configAgentDirs 驗證 config.yaml 的 agent_config_dirs 並展開 ~；寫錯就讓啟動失敗。
+// 資料夾不存在只記一筆警告：可能是還沒登入過，設定頁會顯示找不到。
+func configAgentDirs(cfg *config.Config) (map[string]string, error) {
+	out := map[string]string{}
+	for agentType, raw := range cfg.AgentConfigDirs {
+		if !agent.SupportsAccounts(agentType) {
+			return nil, fmt.Errorf("config.yaml 的 agent_config_dirs.%s：%w", agentType, agent.ErrAccountsUnsupported)
+		}
+		dir, err := agent.NormalizeConfigDir(raw)
+		if err != nil {
+			return nil, fmt.Errorf("config.yaml 的 agent_config_dirs.%s：%w", agentType, err)
+		}
+		if dir == "" {
+			continue
+		}
+		if !agent.DirExists(dir) {
+			slog.Warn("[accounts] config.yaml 指定的設定目錄不存在", "agent", agentType, "dir", dir)
+		}
+		out[agentType] = dir
+	}
+	return out, nil
 }

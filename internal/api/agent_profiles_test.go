@@ -3,6 +3,7 @@ package api
 import (
 	"io"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -39,10 +40,11 @@ func newProfileApp(t *testing.T, fromConfig []agent.AccountDef) *fiber.App {
 		}
 		return c.Next()
 	})
-	h := NewAgentProfileHandler(database)
+	h := NewAgentProfileHandler(database, nil)
 	app.Get("/agent-profiles", h.List)
 	app.Put("/agent-profiles/:agent/:name", h.Save)
 	app.Delete("/agent-profiles/:agent/:name", h.Delete)
+	app.Put("/agent-config-dirs/:agent", h.SaveDefaultDir)
 	return app
 }
 
@@ -117,7 +119,7 @@ func TestChangeLaunchAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := fiber.New(fiber.Config{DisableStartupMessage: true})
-	h := NewAgentProfileHandler(database)
+	h := NewAgentProfileHandler(database, nil)
 	app.Post("/sessions/:id/launch", h.ChangeLaunch)
 	// 找不到原本的紀錄時改成重開，下一輪附摘錄
 	code, body := doProfile(t, app, "POST", "/sessions/"+s.ID+"/launch", `{"agent_profile":"work","work_dir":"`+filepath.ToSlash(newDir)+`","carry":true}`, false)
@@ -133,5 +135,54 @@ func TestChangeLaunchAPI(t *testing.T) {
 	}
 	if code, _ = doProfile(t, app, "POST", "/sessions/"+s.ID+"/launch", `{"work_dir":"relative/dir"}`, false); code != 400 {
 		t.Fatalf("相對路徑：%d", code)
+	}
+}
+
+func TestAgentDefaultConfigDirAPI(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	os.Unsetenv("CLAUDE_CONFIG_DIR")
+	app := newProfileApp(t, nil)
+
+	code, body := doProfile(t, app, "GET", "/agent-profiles", "", false)
+	if code != 200 || !strings.Contains(body, `"default_source":"home"`) || !strings.Contains(body, `"default_exists":false`) {
+		t.Fatalf("家目錄沒有 .claude 時應顯示找不到：%d %s", code, body)
+	}
+	if code, body = doProfile(t, app, "PUT", "/agent-config-dirs/claude", `{"dir":"`+filepath.ToSlash(filepath.Join(home, "nope"))+`"}`, false); code != 400 {
+		t.Fatalf("不存在的資料夾應拒絕：%d %s", code, body)
+	}
+	if code, _ = doProfile(t, app, "PUT", "/agent-config-dirs/claude", `{"dir":"relative/dir"}`, false); code != 400 {
+		t.Fatalf("相對路徑應拒絕：%d", code)
+	}
+	if code, _ = doProfile(t, app, "PUT", "/agent-config-dirs/claude", `{"dir":"/tmp"}`, true); code != 403 {
+		t.Fatalf("MCP 憑證不能改：%d", code)
+	}
+
+	dir := filepath.Join(home, "elsewhere", ".claude")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, body = doProfile(t, app, "PUT", "/agent-config-dirs/claude", `{"dir":"~/elsewhere/.claude"}`, false)
+	if code != 200 || !strings.Contains(body, `"default_source":"settings"`) || !strings.Contains(body, `"default_login":"yes"`) {
+		t.Fatalf("指定後應改用指定位置並看到登入：%d %s", code, body)
+	}
+	if got := os.Getenv("CLAUDE_CONFIG_DIR"); got != dir {
+		t.Fatalf("子程序環境應帶指定位置，得到 %q", got)
+	}
+	if got := agent.DefaultConfigDir(agent.TypeClaude); got != dir {
+		t.Fatalf("DefaultConfigDir = %q", got)
+	}
+
+	code, body = doProfile(t, app, "PUT", "/agent-config-dirs/claude", `{"dir":""}`, false)
+	if code != 200 || !strings.Contains(body, `"default_source":"home"`) {
+		t.Fatalf("清掉後應回到自動偵測：%d %s", code, body)
+	}
+	if _, set := os.LookupEnv("CLAUDE_CONFIG_DIR"); set {
+		t.Fatal("取消指定後應還原成原本沒有設 CLAUDE_CONFIG_DIR")
 	}
 }

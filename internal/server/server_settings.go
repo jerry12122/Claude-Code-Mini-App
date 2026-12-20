@@ -8,6 +8,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/auth"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/clicheck"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/config"
@@ -19,7 +20,7 @@ import (
 // 以及兩個不吃使用者輸入的動作：檢查 agent CLI、重新載入環境變數（Windows）。
 // 這些設定刻意不給網頁改：從網頁改 Shell、IP 範圍或執行檔路徑，等於從網頁在伺服器上開權限或跑任意程式。
 func registerServerSettings(app *fiber.App, authMiddleware fiber.Handler, cfg *config.Config) {
-	h := &serverSettingsHandler{cfg: cfg, check: clicheck.Check, reload: sysenv.Reload}
+	h := &serverSettingsHandler{cfg: cfg, check: clicheck.Check, reload: reloadSystemEnv}
 	app.Get("/settings/server", authMiddleware, settingsOwnerOnly, h.get)
 	app.Get("/settings/server/cli", authMiddleware, settingsOwnerOnly, h.cli)
 	app.Post("/settings/server/reload-env", authMiddleware, settingsOwnerOnly, h.reloadEnv)
@@ -101,4 +102,13 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// reloadSystemEnv 重讀系統環境變數；設定頁或 config.yaml 指定的 agent 設定目錄不被系統的值蓋掉。
+func reloadSystemEnv() ([]string, error) {
+	changed, err := sysenv.Reload()
+	if err != nil {
+		return changed, err
+	}
+	return changed, agent.ReapplyDefaultConfigDirs(changed)
 }

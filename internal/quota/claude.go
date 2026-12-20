@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -75,16 +76,12 @@ func claudeUserAgent() string {
 	return claudeUA
 }
 
-// claudeConfigDir 回傳帳號實際用的 Claude 設定目錄；沒設 CLAUDE_CONFIG_DIR 時是 ~/.claude。
+// claudeConfigDir 回傳帳號實際用的 Claude 設定目錄（見 agent.AccountConfigDir）。
 func claudeConfigDir(account *agent.Account) (string, error) {
-	if dir := strings.TrimSpace(account.Lookup("CLAUDE_CONFIG_DIR", nil)); dir != "" {
+	if dir := agent.AccountConfigDir(agent.TypeClaude, account); dir != "" {
 		return dir, nil
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".claude"), nil
+	return "", errors.New("找不到 Claude 設定目錄")
 }
 
 func fetchClaudeOAuth(ctx context.Context, account *agent.Account) (*usage.QuotaInfo, error) {

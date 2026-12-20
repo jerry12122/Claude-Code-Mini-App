@@ -22,6 +22,10 @@ agy 的訂閱登入存在系統憑證管理員、整台機器一份，沒辦法�
 - 只展開值開頭的 `~`（`~`、`~/`、`~\`），換成伺服器程序的家目錄；`CLAUDE_CONFIG_DIR`、`CODEX_HOME` 展開後必須是絕對路徑。
 - 來源：`config.yaml`（唯讀）＋設定頁（SQLite `agent_profiles`），同名以 `config.yaml` 為準。
   合併由 `server` 注入 `ws.SetAccountSource`。
+- 預設設定目錄（沒選帳號、或帳號沒設 `CLAUDE_CONFIG_DIR`／`CODEX_HOME` 時用的位置）：設定頁指定 → `config.yaml` 的
+  `agent_config_dirs` → 伺服器啟動時的環境變數 → `~/.claude`、`~/.codex`。指定的位置用 `os.Setenv` 套到 miniapp 自己的環境，
+  子程序與讀檔（`agent.AccountConfigDir`）一起換；Windows「重新載入環境變數」後再套回去。實作在 `internal/agent/configdir.go`。
+  首次設定精靈在自動找不到時讓使用者填，寫進 `agent_config_dirs`；指定的資料夾必須已經存在。
 - 會話的 `agent_profile` 為空字串＝伺服器自己的環境（升級前的會話都是這樣，行為不變）。
   新會話沒指定時用預設帳號：有勾預設的取它，否則每個 agent 列表第一個。
 - 會話指定的帳號不存在時不執行、不退回預設帳號，避免把對話寫進別的帳號。

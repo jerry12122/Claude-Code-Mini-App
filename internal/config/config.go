@@ -35,6 +35,9 @@ type Config struct {
 	// AgentProfiles 是 config.yaml 的 agent_profiles：每個 agent 一串帳號。
 	// 不交給 viper 解析，因為 viper 會把 env 的 key 轉成小寫（CLAUDE_CONFIG_DIR → claude_config_dir）。
 	AgentProfiles map[string][]AgentProfile `mapstructure:"-"`
+	// AgentConfigDirs 是 Claude、Codex 沒選帳號時讀登入與紀錄的設定目錄（agent → 路徑，可用 ~/ 開頭）。
+	// 沒寫時自動找：伺服器環境的 CLAUDE_CONFIG_DIR／CODEX_HOME，再來是 ~/.claude、~/.codex。設定頁可以再覆寫。
+	AgentConfigDirs map[string]string `mapstructure:"agent_config_dirs"`
 }
 
 // AgentProfile 是 config.yaml 裡的一個 agent 帳號。驗證與 ~ 展開在 agent.AccountDef.Resolve。

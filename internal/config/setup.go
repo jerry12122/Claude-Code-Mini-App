@@ -16,6 +16,9 @@ type SetupInput struct {
 	DBPath   string       `json:"db_path"`
 	AllowLAN bool         `json:"allow_lan"`
 	MiniApp  SetupMiniApp `json:"miniapp"`
+	// AgentConfigDirs 是精靈上指定的 Claude、Codex 設定目錄（自動找不到時才填）；寫進 agent_config_dirs。
+	// 驗證與 ~ 展開在 server（config 是最底層，不能用 agent 套件）。
+	AgentConfigDirs map[string]string `json:"agent_config_dirs"`
 }
 
 // SetupMiniApp 關閉時不寫 bot_token 與白名單。
@@ -125,14 +128,24 @@ func RenderConfig(in SetupInput) ([]byte, error) {
 		cidrs = append(cidrs, "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 	}
 	web := setupWeb{PasswordHash: hash, AllowedCIDRs: cidrs}
+	var dirs map[string]string
+	for k, v := range in.AgentConfigDirs {
+		if v = strings.TrimSpace(v); v != "" {
+			if dirs == nil {
+				dirs = map[string]string{}
+			}
+			dirs[k] = v
+		}
+	}
 	if !in.MiniApp.Enabled {
 		body := struct {
-			Web    setupWeb    `yaml:"web"`
-			Server setupServer `yaml:"server"`
-			DB     setupDB     `yaml:"db"`
-			NoAuth bool        `yaml:"no_auth"`
+			Web             setupWeb          `yaml:"web"`
+			Server          setupServer       `yaml:"server"`
+			DB              setupDB           `yaml:"db"`
+			NoAuth          bool              `yaml:"no_auth"`
+			AgentConfigDirs map[string]string `yaml:"agent_config_dirs,omitempty"`
 		}{
-			Web: web, Server: setupServer{Port: in.Port}, DB: setupDB{Path: in.DBPath}, NoAuth: false,
+			Web: web, Server: setupServer{Port: in.Port}, DB: setupDB{Path: in.DBPath}, NoAuth: false, AgentConfigDirs: dirs,
 		}
 		return yaml.Marshal(body)
 	}
@@ -147,9 +160,11 @@ func RenderConfig(in SetupInput) ([]byte, error) {
 		Server         setupServer `yaml:"server"`
 		DB             setupDB     `yaml:"db"`
 		NoAuth         bool        `yaml:"no_auth"`
+
+		AgentConfigDirs map[string]string `yaml:"agent_config_dirs,omitempty"`
 	}{
 		BotToken: strings.TrimSpace(in.MiniApp.BotToken), WhitelistTgIDs: ids,
-		Web: web, Server: setupServer{Port: in.Port}, DB: setupDB{Path: in.DBPath}, NoAuth: false,
+		Web: web, Server: setupServer{Port: in.Port}, DB: setupDB{Path: in.DBPath}, NoAuth: false, AgentConfigDirs: dirs,
 	}
 	out, err := yaml.Marshal(body)
 	if err != nil {

@@ -117,13 +117,17 @@ func TestSetupModeSurface(t *testing.T) {
 		t.Fatalf("cli-check = %d %s", status, body)
 	}
 	var got struct {
-		Tools []clicheck.Tool `json:"tools"`
+		Tools      []clicheck.Tool  `json:"tools"`
+		ConfigDirs []setupConfigDir `json:"config_dirs"`
 	}
 	if err := json.Unmarshal(body, &got); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(got.Tools, wantTools) {
 		t.Fatalf("tools = %+v", got.Tools)
+	}
+	if len(got.ConfigDirs) != 2 || got.ConfigDirs[0].AgentType != "claude" || got.ConfigDirs[0].EnvKey != "CLAUDE_CONFIG_DIR" || got.ConfigDirs[0].Dir == "" {
+		t.Fatalf("config_dirs = %+v", got.ConfigDirs)
 	}
 	status, body = setupDo(t, http.MethodGet, base+"/setup/status", fmt.Sprintf("attacker.example:%d", port), "")
 	if status != 403 || jsonCode(t, body) != "setup_forbidden" {

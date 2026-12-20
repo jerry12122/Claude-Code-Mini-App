@@ -172,11 +172,19 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	if err != nil {
 		return nil, err
 	}
+	configDirs, err := configAgentDirs(cfg)
+	if err != nil {
+		return nil, err
+	}
 	database, err := openNormalDB(cfg, external)
 	if err != nil {
 		return nil, err
 	}
 	ws.SetAccountSource(accountSource(configAccounts, database))
+	if err := api.ApplyAgentConfigDirs(database, configDirs); err != nil {
+		database.Close()
+		return nil, fmt.Errorf("套用 agent 設定目錄失敗: %w", err)
+	}
 	prefs, err := newPrefsRuntime(database, cfg, sessionTTL, sessions, telegramSessions)
 	if err != nil {
 		database.Close()
