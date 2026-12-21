@@ -24,18 +24,20 @@ func NewAgentProfileHandler(database *db.DB, configDirs map[string]string) *Agen
 }
 
 type agentProfileJSON struct {
-	AgentType     string   `json:"agent_type"`
-	Name          string   `json:"name"`
-	Label         string   `json:"label"`
-	Default       bool     `json:"default"`
-	Source        string   `json:"source"`
-	ConfigDir     string   `json:"config_dir"`
-	EnvKeys       []string `json:"env_keys"`
-	Unset         []string `json:"unset"`
-	DirExists     bool     `json:"dir_exists"`
-	Login         string   `json:"login"` // yes／no／unknown
-	SessionsUsing int      `json:"sessions_using"`
-	Error         string   `json:"error,omitempty"`
+	AgentType string   `json:"agent_type"`
+	Name      string   `json:"name"`
+	Label     string   `json:"label"`
+	Default   bool     `json:"default"`
+	Source    string   `json:"source"`
+	ConfigDir string   `json:"config_dir"`
+	EnvKeys   []string `json:"env_keys"`
+	Unset     []string `json:"unset"`
+	DirExists bool     `json:"dir_exists"`
+	Login     string   `json:"login"` // yes／no／unknown
+	// Identity 是從登入檔讀到的 email、方案（只給擁有者看，不含 token）。
+	Identity      agent.AccountIdentity `json:"identity"`
+	SessionsUsing int                   `json:"sessions_using"`
+	Error         string                `json:"error,omitempty"`
 }
 
 type agentProfilesResponse struct {
@@ -53,6 +55,8 @@ type agentProfileAgentJSON struct {
 	DefaultSource string `json:"default_source"`
 	DefaultExists bool   `json:"default_exists"`
 	DefaultLogin  string `json:"default_login"`
+	// DefaultIdentity 是伺服器預設登入的 email、方案。
+	DefaultIdentity agent.AccountIdentity `json:"default_identity"`
 	// AutoDir 是沒指定時自動找到的位置；ConfigYAMLDir、SettingsDir 是 config.yaml、設定頁指定的位置（沒有時為空）。
 	AutoDir       string `json:"auto_dir"`
 	ConfigYAMLDir string `json:"config_yaml_dir"`
@@ -98,7 +102,7 @@ func (h *AgentProfileHandler) describeAgent(agentType string, saved map[string]s
 	return agentProfileAgentJSON{
 		AgentType: agentType, ConfigDirKey: agent.ConfigDirKey(agentType), AllowedEnv: agent.WebAllowedEnvKeys(agentType),
 		DefaultDir: dir, DefaultSource: agent.DefaultConfigDirSource(agentType), DefaultExists: agent.DirExists(dir),
-		DefaultLogin: agent.AccountLoginStatus(agentType, nil), AutoDir: auto,
+		DefaultLogin: agent.AccountLoginStatus(agentType, nil), DefaultIdentity: agent.ReadAccountIdentity(agentType, nil), AutoDir: auto,
 		ConfigYAMLDir: h.configDirs[agentType], SettingsDir: saved[agentType],
 	}
 }
@@ -127,6 +131,7 @@ func (h *AgentProfileHandler) describe(def agent.AccountDef) agentProfileJSON {
 	out.ConfigDir = dir
 	out.DirExists = agent.DirExists(dir)
 	out.Login = agent.AccountLoginStatus(def.Agent, acc)
+	out.Identity = agent.ReadAccountIdentity(def.Agent, acc)
 	return out
 }
 

@@ -8,14 +8,35 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../internal/static/js/hooks/agentProfiles.js'), 'utf8');
 const context = vm.createContext({ console, window: { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} }, Event: class {} });
 vm.runInContext(source, context);
-const { agentProfileOptions, agentProfileCurrent, sessionProfileValue } = context;
+const { agentProfileOptions, agentProfileCurrent, sessionProfileValue, agentIdentityText } = context;
 const SERVER = '@server';
 
 const agents = [{ agent_type: 'claude', default_login: 'yes' }, { agent_type: 'codex', default_login: 'no' }];
 
-test('沒有帳號時不顯示選單', () => {
-  assert.strictEqual(agentProfileOptions({ profiles: [], agents }, 'claude').length, 0);
+test('沒有帳號、也讀不到伺服器預設登入的資訊時不顯示選單', () => {
+  const unknown = [{ agent_type: 'claude', default_login: 'no', default_identity: {} }];
+  assert.strictEqual(agentProfileOptions({ profiles: [], agents: unknown }, 'claude').length, 0);
   assert.strictEqual(agentProfileOptions(null, 'claude').length, 0);
+  assert.strictEqual(agentProfileOptions({ profiles: [], agents }, 'cursor').length, 0);
+});
+
+test('沒有帳號但讀得到伺服器預設登入：只列伺服器預設登入，帶 email', () => {
+  const withId = [{ agent_type: 'claude', default_login: 'yes', default_identity: { email: 'me@example.com', plan: 'max', method: 'oauth' } }];
+  const opts = agentProfileOptions({ profiles: [], agents: withId }, 'claude');
+  assert.deepStrictEqual([...opts.map((o) => o.name)], [SERVER]);
+  assert.strictEqual(agentIdentityText(opts[0].identity), 'me@example.com · Max');
+  // 只看得出已登入、讀不到 email 時也列出
+  const loginOnly = [{ agent_type: 'codex', default_login: 'yes', default_identity: {} }];
+  assert.strictEqual(agentProfileOptions({ profiles: [], agents: loginOnly }, 'codex').length, 1);
+});
+
+test('登入資訊文字', () => {
+  assert.strictEqual(agentIdentityText(null), '');
+  assert.strictEqual(agentIdentityText({}), '');
+  assert.strictEqual(agentIdentityText({ method: 'api_key' }), 'API key');
+  assert.strictEqual(agentIdentityText({ email: 'a@b.c', method: 'oauth' }), 'a@b.c');
+  assert.strictEqual(agentIdentityText({ plan: 'plus', method: 'oauth' }), 'Plus');
+  assert.strictEqual(agentIdentityText({ method: 'oauth' }), '已用訂閱登入');
 });
 
 test('只有一個帳號、沒勾預設：伺服器預設登入排第一且是預設', () => {
@@ -40,7 +61,8 @@ test('帳號勾了預設：選單預設選那個帳號，伺服器預設登入�
 
 test('其他 agent 的帳號不算', () => {
   const data = { profiles: [{ agent_type: 'codex', name: 'x' }], agents };
-  assert.strictEqual(agentProfileOptions(data, 'claude').length, 0);
+  // claude 沒有帳號，伺服器預設登入看得出已登入，所以只列它
+  assert.deepStrictEqual([...agentProfileOptions(data, 'claude').map((o) => o.name)], [SERVER]);
   assert.strictEqual(agentProfileOptions(data, 'codex')[0].login, 'no');
 });
 
