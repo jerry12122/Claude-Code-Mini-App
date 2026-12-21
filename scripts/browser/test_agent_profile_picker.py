@@ -94,7 +94,7 @@ def assert_no_overflow(page):
             .slice(0, 8)
             .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} right=${Math.round(el.getBoundingClientRect().right)} ${(el.textContent || '').trim().slice(0, 30)}`);
         }""")
-    assert_no_overflow(page), result
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), result, result
 
 
 def picker(page):
