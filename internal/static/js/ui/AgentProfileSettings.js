@@ -262,7 +262,7 @@ function AgentProfileSettings() {
   return (
     <div className="ra-set-body" ref={bodyRef}>
       <p className={settingsHintCls}>
-        同一台伺服器上的 Claude、Codex 可以用不同帳號。每個帳號用一個設定目錄存登入，建立會話時選帳號，之後在會話的「啟動設定」可以切換。
+        同一台伺服器上的 Claude、Codex 可以用不同帳號。每個帳號用一個設定目錄存登入，建立會話時選帳號；不同帳號的對話紀錄不相通，會話建立後不能換帳號。
         沒有帳號設為預設時，新會話用伺服器預設登入：先自動找伺服器的 CLAUDE_CONFIG_DIR／CODEX_HOME，再找 ~/.claude、~/.codex，找不到時可以指定位置。
       </p>
       {(agents.length ? agents : [{ agent_type: 'claude' }, { agent_type: 'codex' }]).map((a) => {

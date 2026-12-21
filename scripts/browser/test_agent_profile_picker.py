@@ -83,6 +83,20 @@ def launch_button(page, label):
     return button
 
 
+def assert_no_overflow(page):
+    """畫面不能左右捲；失敗時列出超出右邊的元素，方便找是哪一塊。"""
+    result = page.evaluate(
+        """() => {
+          const w = innerWidth;
+          if (document.documentElement.scrollWidth <= w) return [];
+          return [...document.querySelectorAll('body *')]
+            .filter((el) => { const r = el.getBoundingClientRect(); return r.width && r.right > w + 1; })
+            .slice(0, 8)
+            .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} right=${Math.round(el.getBoundingClientRect().right)} ${(el.textContent || '').trim().slice(0, 30)}`);
+        }""")
+    assert_no_overflow(page), result
+
+
 def picker(page):
     return page.get_by_role("radiogroup", name="帳號")
 
@@ -103,7 +117,7 @@ def test_single_account_picker(page, one_account, width, height):
     # 讀得到 email 就顯示在帳號名稱下面
     expect(radios.nth(1)).to_have_text("公司work@example.com · Pro")
     expect(radios.nth(0)).to_have_attribute("aria-checked", "true")
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert_no_overflow(page)
     shot(page, f"{width}-new-session")
 
     # 沒動選單就建立：用伺服器預設登入，不是那個帳號
@@ -190,7 +204,7 @@ def test_identity_without_accounts(page, server_login, width, height, theme):
     expect(radios).to_have_count(1)
     expect(radios.nth(0)).to_have_text(f"{SERVER}server@example.com · Max")
     expect(radios.nth(0)).to_have_attribute("aria-checked", "true")
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert_no_overflow(page)
     shot(page, f"identity/{width}-{theme}-new-session")
 
     # Codex 沒加帳號、也讀不到登入時不顯示選單

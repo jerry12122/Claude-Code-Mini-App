@@ -88,7 +88,7 @@ function LaunchSettingsButton({ session, busy = false, className = '' }) {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} disabled={busy}
-        title={busy ? '這一回合結束後才能切換帳號或工作目錄' : `切換啟動設定（${session.work_dir || '未設定工作目錄'}）`}
+        title={busy ? '這一回合結束後才能切換工作目錄' : `切換啟動設定（${session.work_dir || '未設定工作目錄'}）`}
         aria-label={`切換啟動設定：${label}`}
         className={`inline-flex items-center gap-1.5 rounded-[9px] border px-3 py-1.5 text-xs font-semibold transition-colors border-ra-line bg-ra-card text-ra-t4 hover:text-ra-t2 disabled:opacity-40 ${className}`}>
         {label}
