@@ -52,6 +52,16 @@ def one_account(page, login, app):
     api(page, "DELETE", "/agent-profiles/claude/work")
 
 
+def launch_button(page, label):
+    """標題列的啟動設定按鈕；手機收在「會話資訊與操作」裡，先展開。"""
+    button = page.get_by_role("button", name=re.compile(f"^切換啟動設定：{label}"))
+    summary = page.locator("summary[title='會話資訊與操作']")
+    if not button.is_visible() and summary.is_visible():
+        summary.click()
+    expect(button).to_be_visible()
+    return button
+
+
 def picker(page):
     return page.get_by_role("radiogroup", name="帳號")
 
@@ -84,9 +94,7 @@ def test_single_account_picker(page, one_account, width, height, theme):
     assert session["agent_profile"] == "", session
 
     # 切換啟動設定：同一個選單，目前是伺服器預設登入，可以切到帳號再切回來
-    launch = page.get_by_role("button", name=re.compile(f"^切換啟動設定：{SERVER}"))
-    expect(launch).to_be_visible()
-    launch.click()
+    launch_button(page, SERVER).click()
     dialog = page.get_by_role("dialog", name="切換啟動設定")
     expect(dialog).to_be_visible()
     radios = picker(dialog).get_by_role("radio")
@@ -97,15 +105,15 @@ def test_single_account_picker(page, one_account, width, height, theme):
     expect(radios.nth(1)).to_have_attribute("aria-checked", "true")
     dialog.get_by_role("button", name="切換", exact=True).click()
     expect(dialog).to_have_count(0)
-    expect(page.get_by_role("button", name=re.compile("^切換啟動設定：公司"))).to_be_visible()
+    launch_button(page, "公司")
     assert next(s for s in api(page, "GET", "/sessions")["data"] if s["id"] == session["id"])["agent_profile"] == "work"
 
-    page.get_by_role("button", name=re.compile("^切換啟動設定：公司")).click()
+    launch_button(page, "公司").click()
     dialog = page.get_by_role("dialog", name="切換啟動設定")
     picker(dialog).get_by_role("radio").nth(0).click()
     dialog.get_by_role("button", name="切換", exact=True).click()
     expect(dialog).to_have_count(0)
-    expect(page.get_by_role("button", name=re.compile(f"^切換啟動設定：{SERVER}"))).to_be_visible()
+    launch_button(page, SERVER)
     got = next(s for s in api(page, "GET", "/sessions")["data"] if s["id"] == session["id"])
     assert got["agent_profile"] == "", json.dumps(got, ensure_ascii=False)
 
