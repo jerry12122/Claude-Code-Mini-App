@@ -174,12 +174,21 @@ func TestAgentDefaultConfigDirAPI(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte(`{}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte(`{"claudeAiOauth":{"accessToken":"tok-secret","subscriptionType":"pro"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"oauthAccount":{"emailAddress":"me@example.com"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	t.Setenv("ANTHROPIC_AUTH_TOKEN", "")
 	code, body = doProfile(t, app, "PUT", "/agent-config-dirs/claude", `{"dir":"~/elsewhere/.claude"}`, false)
 	if code != 200 || !strings.Contains(body, `"default_source":"settings"`) || !strings.Contains(body, `"default_login":"yes"`) {
 		t.Fatalf("指定後應改用指定位置並看到登入：%d %s", code, body)
+	}
+	// 伺服器預設登入也要列出 email 和方案，但不能帶出 token
+	if !strings.Contains(body, `"default_identity":{"email":"me@example.com","plan":"pro","method":"oauth"}`) || strings.Contains(body, "tok-secret") {
+		t.Fatalf("伺服器預設登入的帳號資訊：%s", body)
 	}
 	if got := os.Getenv("CLAUDE_CONFIG_DIR"); got != dir {
 		t.Fatalf("子程序環境應帶指定位置，得到 %q", got)
