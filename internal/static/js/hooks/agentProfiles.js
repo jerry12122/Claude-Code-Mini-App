@@ -1,5 +1,5 @@
 /**
- * Agent 帳號清單（設定 → Agent 帳號、新建會話、切換啟動設定共用）。
+ * Agent 帳號清單（設定 → Agent 帳號、新建會話、額度用完的切換卡共用）。
  * 伺服器只回帳號名稱、顯示名稱、設定目錄與登入狀態，不回環境變數的值。
  * 清單在模組內快取；設定頁改過後呼叫 notifyAgentProfilesChanged() 讓各處重讀。
  */
@@ -75,12 +75,12 @@ function agentProfileCurrent(options, value) {
   return d ? d.name : AGENT_SERVER_ACCOUNT;
 }
 
-/** 會話切換了帳號或工作目錄時發出的事件；App 收到後更新手上的會話資料。 */
+/** 會話換了帳號時（額度用完的切換卡）發出的事件；App 收到後更新手上的會話資料。 */
 const SESSION_LAUNCH_EVENT = 'ra-session-launch-changed';
 
 /**
  * 通知 App 某個會話的啟動設定變了。手機在聊天畫面時沒有掛側欄，不會重抓會話清單，
- * 不通知的話標題列和「切換啟動設定」會一直停在舊帳號。
+ * 不通知的話手上的會話資料會一直停在舊帳號。
  */
 function notifySessionLaunchChanged(sessionId, agentProfile, workDir) {
   if (!sessionId) return;

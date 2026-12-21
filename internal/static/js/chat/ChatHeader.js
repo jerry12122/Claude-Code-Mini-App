@@ -193,7 +193,6 @@ function ChatSessionHeader({
                 {AGENT_LABEL[displayAgent] || displayAgent}
               </span>
               {gitBadge}
-              {!isGuest && <LaunchSettingsButton session={session} busy={!!state && state !== 'IDLE' && state !== 'SHELL_IDLE'} />}
               {!isGuest && <QuotaBadge quota={quota} compact agentType={agentType} onRefresh={onQuotaRefresh} refreshing={quotaRefreshing} />}
               {!isGuest && onShare && <ShareButton onClick={onShare} />}
             </div>
@@ -231,7 +230,6 @@ function ChatSessionHeader({
               </svg>
             </button>
           )}
-          {!isGuest && <LaunchSettingsButton session={session} busy={!!state && state !== 'IDLE' && state !== 'SHELL_IDLE'} />}
           {!isGuest && onShare && <ShareButton onClick={onShare} />}
           {showOpenButtons ? (
             <div className="flex items-center gap-0.5 pr-1 border-r border-ra-line-soft">

@@ -167,7 +167,7 @@ function App() {
     setComposerPrefill(prefill || {});
     setCreating(true);
   }, []);
-  // 切換啟動設定後直接更新手上的會話資料：手機在聊天畫面時沒有側欄，不會重抓會話清單。
+  // 額度用完的切換卡換了帳號後直接更新手上的會話資料：手機在聊天畫面時沒有側欄，不會重抓會話清單。
   useEffect(() => {
     const onLaunch = (e) => {
       const d = e.detail || {};
