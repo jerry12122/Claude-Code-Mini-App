@@ -15,17 +15,34 @@ func TestCreateSessionUsesDefaultAccount(t *testing.T) {
 	}
 	defer database.Close()
 	workDir := t.TempDir()
-	SetAccountSource(func() ([]agent.AccountDef, error) {
-		return []agent.AccountDef{
-			{Agent: agent.TypeClaude, Name: "personal"},
-			{Agent: agent.TypeClaude, Name: "work", Env: map[string]string{"CLAUDE_CONFIG_DIR": workDir}},
-		}, nil
-	})
+	defs := []agent.AccountDef{
+		{Agent: agent.TypeClaude, Name: "personal"},
+		{Agent: agent.TypeClaude, Name: "work", Env: map[string]string{"CLAUDE_CONFIG_DIR": workDir}},
+	}
+	SetAccountSource(func() ([]agent.AccountDef, error) { return defs, nil })
 	defer SetAccountSource(nil)
 
-	s, err := CreateSession(database, db.Session{Name: "a", AgentType: agent.TypeClaude})
+	// #67：沒有帳號勾預設時，新會話用伺服器預設登入，不會自動套用第一個帳號。
+	s, err := CreateSession(database, db.Session{Name: "a0", AgentType: agent.TypeClaude})
+	if err != nil || s.AgentProfile != "" {
+		t.Fatalf("沒勾預設時應該用伺服器預設登入：%+v %v", s, err)
+	}
+	defs[0].Default = true
+	s, err = CreateSession(database, db.Session{Name: "a", AgentType: agent.TypeClaude})
 	if err != nil || s.AgentProfile != "personal" {
 		t.Fatalf("沒指定時應該用預設帳號：%+v %v", s, err)
+	}
+	s, err = CreateSession(database, db.Session{Name: "a1", AgentType: agent.TypeClaude, AgentProfile: agent.ServerAccountName})
+	if err != nil || s.AgentProfile != "" {
+		t.Fatalf("明確選伺服器預設登入時不套用預設帳號：%+v %v", s, err)
+	}
+	s, err = CreateSession(database, db.Session{Name: "a2", AgentType: agent.TypeCursor, AgentProfile: agent.ServerAccountName})
+	if err != nil || s.AgentProfile != "" {
+		t.Fatalf("不支援帳號的 agent 選伺服器預設登入也沒關係：%+v %v", s, err)
+	}
+	s, err = CreateSession(database, db.Session{Name: "a3", AgentType: agent.TypeTelegram, AgentProfile: agent.ServerAccountName})
+	if err != nil || s.AgentProfile != "" {
+		t.Fatalf("Telegram 會話不存帳號：%+v %v", s, err)
 	}
 	s, err = CreateSession(database, db.Session{Name: "b", AgentType: agent.TypeClaude, AgentProfile: "work"})
 	if err != nil || s.AgentProfile != "work" {

@@ -68,9 +68,8 @@ func buildAccountOffer(svc *quota.Service, agentType, current string, threshold 
 	if err != nil {
 		return nil
 	}
-	if current == "" {
-		current = agent.DefaultAccountName(defs, agentType)
-	}
+	// current 為空字串＝這個會話用伺服器預設登入，不是預設帳號；
+	// 不能換成預設帳號，否則預設帳號會被當成「目前這個」而不列進候選。
 	offer := &accountOffer{Account: current, Label: launchAgentLabel(agentType, current)}
 	for _, d := range defs {
 		if d.Agent != agentType || d.Name == current {

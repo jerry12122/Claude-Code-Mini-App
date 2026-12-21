@@ -110,7 +110,7 @@ type createSessionIn struct {
 	Name           string `json:"name,omitempty" jsonschema:"顯示名稱，留空則自動產生"`
 	AgentType      string `json:"agent_type,omitempty" jsonschema:"claude/cursor/kiroacp/codex，預設 claude"`
 	PermissionMode string `json:"permission_mode,omitempty" jsonschema:"default/acceptEdits/bypassPermissions，預設 default"`
-	Profile        string `json:"profile,omitempty" jsonschema:"agent 帳號名稱（見 list_profiles），留空用預設帳號；只有 claude、codex 支援"`
+	Profile        string `json:"profile,omitempty" jsonschema:"agent 帳號名稱（見 list_profiles），留空用預設帳號（沒有預設帳號時用伺服器預設登入），@server 指定伺服器預設登入；只有 claude、codex 支援"`
 }
 
 func (d *deps) createSession(_ context.Context, _ *gomcp.CallToolRequest, in createSessionIn) (*gomcp.CallToolResult, *db.Session, error) {

@@ -30,9 +30,54 @@ function notifyAgentProfilesChanged() {
   loadAgentProfiles(true).then(() => window.dispatchEvent(new Event(AGENT_PROFILES_EVENT)));
 }
 
-/** 某個 agent 的帳號清單；只有一個或沒有時介面不顯示帳號選擇。 */
+/** 某個 agent 的帳號清單（不含伺服器預設登入）。 */
 function agentProfilesFor(profiles, agentType) {
   return (profiles || []).filter((p) => p.agent_type === agentType);
+}
+
+/** 帳號選單裡代表「伺服器預設登入」的值；伺服器存進會話時轉成空字串。帳號名稱只能小寫英數開頭，不會撞名。 */
+const AGENT_SERVER_ACCOUNT = '@server';
+
+/**
+ * 帳號選單的選項：伺服器預設登入排第一，後面是這個 agent 的帳號。
+ * 這個 agent 沒有任何帳號時回空陣列，介面不顯示選單（只有伺服器預設登入可選）。
+ * 沒有帳號勾預設時，伺服器預設登入就是預設。
+ */
+function agentProfileOptions(data, agentType) {
+  const list = agentProfilesFor(data && data.profiles, agentType);
+  if (list.length === 0) return [];
+  const meta = ((data && data.agents) || []).find((a) => a.agent_type === agentType) || {};
+  const server = {
+    name: AGENT_SERVER_ACCOUNT, label: '伺服器預設登入', server: true,
+    login: meta.default_login || 'unknown', default: !list.some((p) => p.default),
+  };
+  return [server, ...list];
+}
+
+/** 選單目前選中的值：value 空字串＝跟著預設走（勾預設的帳號，沒有就是伺服器預設登入）。 */
+function agentProfileCurrent(options, value) {
+  if (value) return value;
+  const d = (options || []).find((o) => o.default);
+  return d ? d.name : AGENT_SERVER_ACCOUNT;
+}
+
+/** 會話切換了帳號或工作目錄時發出的事件；App 收到後更新手上的會話資料。 */
+const SESSION_LAUNCH_EVENT = 'ra-session-launch-changed';
+
+/**
+ * 通知 App 某個會話的啟動設定變了。手機在聊天畫面時沒有掛側欄，不會重抓會話清單，
+ * 不通知的話標題列和「切換啟動設定」會一直停在舊帳號。
+ */
+function notifySessionLaunchChanged(sessionId, agentProfile, workDir) {
+  if (!sessionId) return;
+  window.dispatchEvent(new CustomEvent(SESSION_LAUNCH_EVENT, {
+    detail: { id: sessionId, agent_profile: agentProfile || '', work_dir: workDir || '' },
+  }));
+}
+
+/** 既有會話存的帳號轉成選單值：空字串是伺服器預設登入，不是「跟著預設走」。 */
+function sessionProfileValue(profile) {
+  return profile || AGENT_SERVER_ACCOUNT;
 }
 
 function agentProfileLabel(p) {

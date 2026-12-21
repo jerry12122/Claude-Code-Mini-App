@@ -36,7 +36,7 @@ jobs:
       - name: 測試代理限制與報告憑證遮罩
         run: python scripts/browser/check_fixtures.py
       - name: 本機瀏覽器回歸
-        run: python -m pytest scripts/browser/test_regression.py -q --browser-channel msedge --tracing retain-on-failure --screenshot only-on-failure --junitxml=test-results/local.xml
+        run: python -m pytest scripts/browser/test_regression.py scripts/browser/test_agent_profile_picker.py -q --browser-channel msedge --tracing retain-on-failure --screenshot only-on-failure --junitxml=test-results/local.xml
       - uses: actions/upload-artifact@v4
         if: always()
         with:

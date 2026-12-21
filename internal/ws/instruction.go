@@ -41,7 +41,9 @@ func CreateSession(database *db.DB, session db.Session) (*db.Session, error) {
 			return nil, db.ErrInvalidCodexMode
 		}
 	}
-	if session.AgentType != agent.TypeTelegram {
+	if session.AgentType == agent.TypeTelegram {
+		session.AgentProfile = ""
+	} else {
 		name, err := normalizeSessionAccount(session.AgentType, strings.TrimSpace(session.AgentProfile))
 		if err != nil {
 			return nil, err
