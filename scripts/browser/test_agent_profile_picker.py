@@ -35,16 +35,19 @@ def api(page, method, path, body=None):
 
 @pytest.fixture
 def one_account(page, login, app):
-    """伺服器只有預設登入，再加一個沒勾預設的 Claude 帳號。"""
-    login()
-    work = Path(app["root"]) / "claude-work"
-    work.mkdir(exist_ok=True)
-    res = api(page, "PUT", "/agent-profiles/claude/work",
-              {"label": "公司", "config_dir": str(work).replace("\\", "/"), "default": False})
-    assert res["status"] == 200, res
-    page.reload()
-    page.get_by_role("button", name="建立新會話", exact=True).wait_for(state="visible")
-    yield
+    """伺服器只有預設登入，再加一個沒勾預設的 Claude 帳號。回傳的函式先設好畫面大小再登入。"""
+    def setup(width, height, theme="dark"):
+        page.set_viewport_size({"width": width, "height": height})
+        page.emulate_media(color_scheme=theme)
+        login()
+        work = Path(app["root"]) / "claude-work"
+        work.mkdir(exist_ok=True)
+        res = api(page, "PUT", "/agent-profiles/claude/work",
+                  {"label": "公司", "config_dir": str(work).replace("\\", "/"), "default": False})
+        assert res["status"] == 200, res
+        page.reload()
+        page.get_by_role("button", name="建立新會話", exact=True).wait_for(state="visible")
+    yield setup
     api(page, "DELETE", "/agent-profiles/claude/work")
 
 
@@ -54,11 +57,12 @@ def picker(page):
 
 @pytest.mark.parametrize("width,height,theme", [(1280, 800, "dark"), (390, 844, "light")])
 def test_single_account_picker(page, one_account, width, height, theme):
-    page.set_viewport_size({"width": width, "height": height})
-    page.emulate_media(color_scheme=theme)
+    one_account(width, height, theme)
 
     # 新建會話：只有一個帳號也有選單，伺服器預設登入排第一、是預設，而且預設選它
     page.get_by_role("button", name="建立新會話", exact=True).click()
+    expect(page.get_by_text("新建會話", exact=True)).to_be_visible()
+    shot(page, f"{width}-{theme}-new-session-open")
     group = picker(page)
     expect(group).to_be_visible()
     radios = group.get_by_role("radio")
@@ -107,7 +111,7 @@ def test_single_account_picker(page, one_account, width, height, theme):
 
 def test_settings_marks_server_login_default(page, one_account):
     """設定頁：沒有帳號勾預設時，伺服器預設登入那一列標「預設」。"""
-    page.set_viewport_size({"width": 1280, "height": 800})
+    one_account(1280, 800)
     page.get_by_role("button", name="設定", exact=True).click()
     dialog = page.locator("dialog.ra-dialog-settings")
     expect(dialog).to_be_visible()
