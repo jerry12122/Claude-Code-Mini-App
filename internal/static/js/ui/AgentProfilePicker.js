@@ -40,3 +40,22 @@ function AgentProfilePicker({ agentType, value, onChange, disabled = false }) {
     </div>
   );
 }
+
+// 既有會話目前用的帳號（唯讀）。不同帳號的 CLI 對話紀錄不相通，所以會話建立後不能換帳號，只顯示。
+function AgentProfileCurrentAccount({ agentType, profile }) {
+  const data = useAgentProfiles();
+  const options = agentProfileOptions(data, agentType);
+  const value = sessionProfileValue(profile);
+  const p = options.find((o) => o.name === value) || (profile ? { name: profile } : null);
+  if (!p) return null;
+  const idText = agentIdentityText(p.identity);
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-wide text-gray-500 mb-1">帳號</div>
+      <p className="text-xs text-ra-t2 break-all" data-launch-account>
+        <span className="font-semibold">{agentProfileLabel(p) || p.name}</span>{idText ? ` · ${idText}` : ''}
+      </p>
+      <p className="text-xs text-ra-t4">不同帳號的對話紀錄不相通，會話建立後不能換帳號；要用別的帳號請開新會話。</p>
+    </div>
+  );
+}

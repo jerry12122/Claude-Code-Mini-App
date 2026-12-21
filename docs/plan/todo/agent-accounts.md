@@ -34,6 +34,8 @@ agy 的訂閱登入存在系統憑證管理員、整台機器一份，沒辦法�
   時在該目錄，否則在家目錄）與 `.credentials.json` 的 `subscriptionType`；Codex 解 `auth.json` 的 `id_token`（不驗簽，只顯示）
   取 email 與 `chatgpt_plan_type`。設了 API key 時只顯示「API key」。API 的 `identity`／`default_identity` 只給擁有者，不含 token。
   沒加帳號時，讀得到 email 或看得出已登入就在新建會話顯示伺服器預設登入。
+- 2026-12-21 使用者決定：同一個會話在不同帳號的對話紀錄不相通，既有會話的「切換啟動設定」只顯示帳號、不能切換，帳號只在新建會話時選。
+  後端 `POST /sessions/:id/launch` 仍接受 `agent_profile`（額度用完的切換卡片還在用），是否一起拿掉待決定。
 - 會話指定的帳號不存在時不執行、不退回預設帳號，避免把對話寫進別的帳號。
 - 環境變數的值不送到前端、分享頁、MCP 或日誌；網頁上只能設白名單內的變數（`agent.WebAllowedEnvKeys`）。
 

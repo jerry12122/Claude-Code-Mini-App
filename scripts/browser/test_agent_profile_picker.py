@@ -115,29 +115,36 @@ def test_single_account_picker(page, one_account, width, height):
     session = next(s for s in sessions if s["name"] == name)
     assert session["agent_profile"] == "", session
 
-    # 切換啟動設定：同一個選單，目前是伺服器預設登入，可以切到帳號再切回來
+    # 既有會話的啟動設定只顯示帳號，不能切（不同帳號的對話紀錄不相通）
     launch_button(page, SERVER).click()
     dialog = page.get_by_role("dialog", name="切換啟動設定")
     expect(dialog).to_be_visible()
-    radios = picker(dialog).get_by_role("radio")
-    expect(radios).to_have_count(2)
-    expect(radios.nth(0)).to_have_attribute("aria-checked", "true")
+    expect(picker(dialog)).to_have_count(0)
+    expect(dialog.locator("[data-launch-account]")).to_have_text(SERVER)
     shot(page, f"{width}-launch")
-    radios.nth(1).click()
-    expect(radios.nth(1)).to_have_attribute("aria-checked", "true")
-    dialog.get_by_role("button", name="切換", exact=True).click()
+    dialog.get_by_role("button", name="取消", exact=True).click()
     expect(dialog).to_have_count(0)
-    launch_button(page, "公司")
-    assert next(s for s in api(page, "GET", "/sessions")["data"] if s["id"] == session["id"])["agent_profile"] == "work"
 
+    # 建立時選「公司」：會話用那個帳號，啟動設定顯示它的 email
+    back = page.get_by_role("button", name="回到會話列表")
+    if back.is_visible():
+        back.click()
+    page.get_by_role("button", name="建立新會話", exact=True).click()
+    picker(page).get_by_role("radio").nth(1).click()
+    name = f"picker-work-{width}"
+    page.get_by_placeholder("會話名稱（選填，留空自動產生）").fill(name)
+    page.get_by_role("button", name="建立", exact=True).click()
+    expect(page.locator("textarea[data-chat-input]")).to_be_enabled()
+    session = next(s for s in api(page, "GET", "/sessions")["data"] if s["name"] == name)
+    assert session["agent_profile"] == "work", json.dumps(session, ensure_ascii=False)
     launch_button(page, "公司").click()
     dialog = page.get_by_role("dialog", name="切換啟動設定")
-    picker(dialog).get_by_role("radio").nth(0).click()
-    dialog.get_by_role("button", name="切換", exact=True).click()
-    expect(dialog).to_have_count(0)
-    launch_button(page, SERVER)
-    got = next(s for s in api(page, "GET", "/sessions")["data"] if s["id"] == session["id"])
-    assert got["agent_profile"] == "", json.dumps(got, ensure_ascii=False)
+    expect(dialog.locator("[data-launch-account]")).to_have_text("公司 · work@example.com · Pro")
+    expect(picker(dialog)).to_have_count(0)
+    shot(page, f"{width}-launch-work")
+    dialog.get_by_role("button", name="取消", exact=True).click()
+    # 還有會話在用的帳號不能刪：fixture 收尾前先刪掉這個會話
+    api(page, "DELETE", f"/sessions/{session['id']}")
 
 
 def test_settings_marks_server_login_default(page, one_account):
