@@ -54,13 +54,19 @@
     if (c.parentElement && c.parentElement.closest('.ra-set-seg, select, button')) continue;
     const rc = shown(c);
     if (!rc) continue;
-    // 被捲動容器裁掉、或被別的層蓋住（例如捲到對話框底列下面）的控制項看不到，不算。
-    const cx = rc.left + rc.width / 2;
-    const cy = rc.top + rc.height / 2;
-    if (cx >= 0 && cy >= 0 && cx < innerWidth && cy < innerHeight) {
-      const hit = document.elementFromPoint(cx, cy);
-      if (hit && !c.contains(hit) && !hit.contains(c)) continue;
+    // 只被捲動容器裁掉一部分（例如一半捲到對話框底列下面）的控制項，會和底列的線量到一起，不算；
+    // 整個捲出可視範圍的照樣量，版面位置不受捲動影響。
+    let clipped = false;
+    for (let p = c.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+      const pr = p.getBoundingClientRect();
+      const inside = rc.top >= pr.top - 1 && rc.bottom <= pr.bottom + 1 && rc.left >= pr.left - 1 && rc.right <= pr.right + 1;
+      const outside = rc.bottom <= pr.top || rc.top >= pr.bottom || rc.right <= pr.left || rc.left >= pr.right;
+      if (!inside && !outside) { clipped = true; break; }
     }
+    if (clipped) continue;
+    const layer = c.closest('dialog');
     for (const l of lines) {
       if (l.el === c || c.contains(l.el)) continue;
       const x1 = Math.max(l.x1, rc.left);
@@ -79,17 +85,8 @@
         continue; // 線穿過控制項，不是上下貼線
       }
       if (gap < -2 || gap >= minGap) continue;
-      // 線被別的東西蓋住（例如底部抽屜下面的區塊）就看不到，不算。取線上離控制項較遠的那一側、
-      // 左中右三點，三點都被蓋住才跳過；畫面外的量不到，照算。
-      const lineAbove = l.el.contains(c) ? l.side === 'top' : l.y2 <= rc.top + 2;
-      const my = lineAbove ? l.y1 + 0.2 : l.y2 - 0.2;
-      const xs = [x1 + 2, (x1 + x2) / 2, x2 - 2];
-      const covered = xs.every((mx) => {
-        if (mx < 0 || my < 0 || mx >= innerWidth || my >= innerHeight) return false;
-        const hit = document.elementFromPoint(mx, my);
-        return !!hit && hit !== l.el && !l.el.contains(hit) && !hit.contains(l.el);
-      });
-      if (covered) continue;
+      // 不同層（例如聊天工具抽屜和底下的聊天畫面）的線和控制項不會疊在一起看。
+      if (l.el.closest('dialog') !== layer) continue;
       const key = describe(c) + '|' + describe(l.el) + '|' + l.side;
       if (seen.has(key)) continue;
       seen.add(key);
