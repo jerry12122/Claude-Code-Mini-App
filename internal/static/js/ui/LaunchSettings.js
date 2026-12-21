@@ -1,4 +1,5 @@
-// 切換既有會話的「啟動設定」：帳號與工作目錄，下一回合生效（POST /sessions/:id/launch）。
+// 既有會話的「啟動設定」：工作目錄可以切換，下一回合生效（POST /sessions/:id/launch）。
+// 帳號只顯示不能切：不同帳號的 CLI 對話紀錄不相通，帳號只在新建會話時選。
 // 有 CLI 對話時可以選帶著對話過去（複製紀錄）或重新開始附上最近的對話摘錄。
 
 function launchSummary(session, profiles) {
@@ -14,8 +15,6 @@ function launchSummary(session, profiles) {
 function LaunchSettingsDialog({ session, onClose }) {
   const dialogRef = useRef(null);
   const titleId = React.useId();
-  const initialProfile = sessionProfileValue(session.agent_profile);
-  const [profile, setProfile] = useState(initialProfile);
   const [workDir, setWorkDir] = useState(session.work_dir || '');
   const [carry, setCarry] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -32,8 +31,8 @@ function LaunchSettingsDialog({ session, onClose }) {
     try {
       const res = await apiFetch(`/sessions/${encodeURIComponent(session.id)}/launch`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        // 沒動帳號就送空字串（不變），避免手上的會話資料過時時把帳號改回去
-        body: JSON.stringify({ agent_profile: profile === initialProfile ? '' : profile, work_dir: workDir.trim(), carry: hasConversation && supportsCopy && carry }),
+        // 帳號不送（空字串＝不變）
+        body: JSON.stringify({ work_dir: workDir.trim(), carry: hasConversation && supportsCopy && carry }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || '沒有切換成功，請稍後再試');
@@ -53,8 +52,8 @@ function LaunchSettingsDialog({ session, onClose }) {
       className="ra-dialog ra-dialog-confirm overflow-hidden rounded-2xl border border-ra-line bg-ra-bg shadow-2xl shadow-black/50 focus:outline-none">
       <form className="px-5 py-4 space-y-3" onSubmit={submit}>
         <h2 id={titleId} className="text-sm font-semibold text-ra-t1">切換啟動設定</h2>
-        <p className="text-xs leading-relaxed text-ra-t3">從下一則訊息開始生效。執行中、等授權或等回答時不能切換。</p>
-        <AgentProfilePicker agentType={session.agent_type} value={profile} onChange={setProfile} disabled={busy} />
+        <p className="text-xs leading-relaxed text-ra-t3">工作目錄從下一則訊息開始生效。執行中、等授權或等回答時不能切換。</p>
+        <AgentProfileCurrentAccount agentType={session.agent_type} profile={session.agent_profile} />
         {/* WorkDirPicker 自己帶「工作目錄」標題，這裡不要再加一個 */}
         <WorkDirPicker value={workDir} onChange={setWorkDir} />
         {hasConversation && supportsCopy && (
@@ -68,7 +67,6 @@ function LaunchSettingsDialog({ session, onClose }) {
               <input type="radio" name="launch-carry" checked={!carry} onChange={() => setCarry(false)} />
               重新開始，附上最近的對話摘錄
             </label>
-            {carry && <p className="text-xs text-ra-t4">換帳號時，對話內容會複製到另一個帳號的目錄，之後由那個帳號送給模型。</p>}
           </fieldset>
         )}
         {error ? <div role="alert" className="text-xs text-red-300">{error}</div> : null}
@@ -90,7 +88,7 @@ function LaunchSettingsButton({ session, busy = false, className = '' }) {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} disabled={busy}
-        title={busy ? '這一回合結束後才能切換帳號或工作目錄' : `切換啟動設定（${session.work_dir || '未設定工作目錄'}）`}
+        title={busy ? '這一回合結束後才能切換工作目錄' : `切換啟動設定（${session.work_dir || '未設定工作目錄'}）`}
         aria-label={`切換啟動設定：${label}`}
         className={`inline-flex items-center gap-1.5 rounded-[9px] border px-3 py-1.5 text-xs font-semibold transition-colors border-ra-line bg-ra-card text-ra-t4 hover:text-ra-t2 disabled:opacity-40 ${className}`}>
         {label}

@@ -40,18 +40,32 @@ const AGENT_SERVER_ACCOUNT = '@server';
 
 /**
  * 帳號選單的選項：伺服器預設登入排第一，後面是這個 agent 的帳號。
- * 這個 agent 沒有任何帳號時回空陣列，介面不顯示選單（只有伺服器預設登入可選）。
- * 沒有帳號勾預設時，伺服器預設登入就是預設。
+ * 沒有加任何帳號時，只要讀得到伺服器預設登入的 email 或登入資訊，也列出它（讓人看得出會用哪個帳號）；
+ * 兩者都沒有時回空陣列，介面不顯示選單。沒有帳號勾預設時，伺服器預設登入就是預設。
  */
 function agentProfileOptions(data, agentType) {
   const list = agentProfilesFor(data && data.profiles, agentType);
-  if (list.length === 0) return [];
-  const meta = ((data && data.agents) || []).find((a) => a.agent_type === agentType) || {};
+  const meta = ((data && data.agents) || []).find((a) => a.agent_type === agentType);
+  if (!meta && list.length === 0) return [];
+  const identity = (meta && meta.default_identity) || {};
+  const login = (meta && meta.default_login) || 'unknown';
+  if (list.length === 0 && !agentIdentityText(identity) && login !== 'yes') return [];
   const server = {
     name: AGENT_SERVER_ACCOUNT, label: '伺服器預設登入', server: true,
-    login: meta.default_login || 'unknown', default: !list.some((p) => p.default),
+    login, identity, default: !list.some((p) => p.default),
   };
   return [server, ...list];
+}
+
+/** 登入資訊的一行文字：email · 方案，或「API key」；讀不到時空字串。 */
+function agentIdentityText(identity) {
+  if (!identity) return '';
+  if (identity.method === 'api_key') return 'API key';
+  const parts = [];
+  if (identity.email) parts.push(identity.email);
+  if (identity.plan) parts.push(identity.plan.charAt(0).toUpperCase() + identity.plan.slice(1));
+  if (parts.length === 0 && identity.method === 'oauth') parts.push('已用訂閱登入');
+  return parts.join(' · ');
 }
 
 /** 選單目前選中的值：value 空字串＝跟著預設走（勾預設的帳號，沒有就是伺服器預設登入）。 */
