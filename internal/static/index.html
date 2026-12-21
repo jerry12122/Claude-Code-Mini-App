@@ -538,7 +538,11 @@
     .ra-set-row:not(.stack) > .ra-set-text { flex: 1 1 10rem; }
     .ra-set-group > .ra-set-row:last-child { border-bottom: 0; }
     .ra-set-row.stack { flex-direction: column; align-items: stretch; gap: 10px; }
+    /* 子設定（依附上一列，例如「錯誤內容最多」跟著「任務出錯時通知」）：和上一列算同一組，
+       中間不畫分隔線，靠上一列的下留白隔開；否則沒有說明文字的子列控制項會貼著上方的線。 */
     .ra-set-row.sub { padding-top: 0; }
+    .ra-set-row:has(+ .ra-set-row.sub) { border-bottom: 0; }
+    @supports not selector(:has(*)) { .ra-set-row.sub { padding-top: 16px; } }
     .ra-set-row[data-disabled="true"] .ra-set-text { opacity: .55; }
     label.ra-set-row { cursor: pointer; }
     .ra-set-text { flex: 1; min-width: 0; }
