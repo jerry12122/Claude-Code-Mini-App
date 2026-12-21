@@ -5,7 +5,7 @@ function launchSummary(session, profiles) {
   const list = agentProfilesFor(profiles, session.agent_type);
   const p = list.find((x) => x.name === session.agent_profile);
   const parts = [];
-  if (list.length > 1 || p) parts.push(p ? agentProfileLabel(p) : '伺服器預設帳號');
+  if (list.length > 0 || p) parts.push(p ? agentProfileLabel(p) : '伺服器預設登入');
   const dir = workDirGroupShortLabel(session.work_dir);
   if (dir && dir !== '（未設定工作目錄）') parts.push(dir);
   return parts.join(' · ');
@@ -14,7 +14,7 @@ function launchSummary(session, profiles) {
 function LaunchSettingsDialog({ session, onClose }) {
   const dialogRef = useRef(null);
   const titleId = React.useId();
-  const [profile, setProfile] = useState(session.agent_profile || '');
+  const [profile, setProfile] = useState(sessionProfileValue(session.agent_profile));
   const [workDir, setWorkDir] = useState(session.work_dir || '');
   const [carry, setCarry] = useState(true);
   const [busy, setBusy] = useState(false);

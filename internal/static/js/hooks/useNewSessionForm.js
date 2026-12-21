@@ -29,7 +29,8 @@ function useNewSessionForm(defaults = {}) {
   const [cliExtra, setCliExtra] = useState(defaults.cliExtra || '');
   const [model, setModel]       = useState(defaults.model || '');
   const [effort, setEffort]     = useState(defaults.effort || '');
-  // profile：Agent 帳號名稱；空字串＝預設帳號（由伺服器決定）。
+  // profile：Agent 帳號名稱；空字串＝預設帳號（由伺服器決定，沒勾預設就是伺服器預設登入）；
+  // AGENT_SERVER_ACCOUNT＝明確選伺服器預設登入。
   const [profile, setProfile]   = useState(defaults.profile || '');
   const [systemInstruction, setSystemInstruction] = useState(
     supportsSessionInstruction(agentTypeForCreate(defaults.agent)) ? (defaults.systemInstruction || '') : ''
@@ -75,7 +76,8 @@ function useNewSessionForm(defaults = {}) {
     setModel(extractModelFromCliArgs(parts));
     setCliExtra(cliArgsWithoutModel(parts).join('\n'));
     setEffort(a === 'cursor' ? '' : (s.effort || ''));
-    setProfile(s.agent_profile || '');
+    // 來源會話用伺服器預設登入（空字串）時要明講，否則新會話會跟著預設帳號走
+    setProfile(sessionProfileValue(s.agent_profile));
     setSystemInstruction(supportsSessionInstruction(a) ? (s.system_instruction || '') : '');
   };
 

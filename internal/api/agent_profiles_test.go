@@ -130,6 +130,16 @@ func TestChangeLaunchAPI(t *testing.T) {
 	if got.AgentProfile != "work" || got.AgentSessionID != "" || !got.LaunchHandoff {
 		t.Fatalf("got %+v", got)
 	}
+	// #67：切回伺服器預設登入
+	if code, body = doProfile(t, app, "POST", "/sessions/"+s.ID+"/launch", `{"agent_profile":"@server"}`, false); code != 200 || !strings.Contains(body, `"changed":true`) {
+		t.Fatalf("切回伺服器預設登入 %d %s", code, body)
+	}
+	if got, _ = database.GetSession(s.ID); got.AgentProfile != "" {
+		t.Fatalf("應存成空字串：%+v", got)
+	}
+	if code, body = doProfile(t, app, "POST", "/sessions/"+s.ID+"/launch", `{"agent_profile":"@server"}`, false); code != 200 || !strings.Contains(body, `"changed":false`) {
+		t.Fatalf("已經是伺服器預設登入時不算切換 %d %s", code, body)
+	}
 	if code, _ = doProfile(t, app, "POST", "/sessions/"+s.ID+"/launch", `{"agent_profile":"gone"}`, false); code != 400 {
 		t.Fatalf("不存在的帳號：%d", code)
 	}

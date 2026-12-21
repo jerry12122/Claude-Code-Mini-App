@@ -1,0 +1,119 @@
+"""#67：只加一個 Agent 帳號時，新建會話與切換啟動設定都要有帳號選單，並列出伺服器預設登入。
+
+沿用 conftest 的隔離正式版 server 與假 CLI。截圖在 test-results/agent-profile-picker/。
+
+    python -m pytest scripts/browser/test_agent_profile_picker.py -q --browser-channel msedge
+"""
+import json
+import re
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import expect
+
+OUT = Path("test-results/agent-profile-picker")
+SERVER = "伺服器預設登入"
+
+
+def shot(page, name):
+    path = OUT / f"{name}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(path), animations="disabled")
+
+
+def api(page, method, path, body=None):
+    """用頁面自己的 apiFetch 呼叫 API（帶登入狀態）。"""
+    return page.evaluate(
+        """async ([method, path, body]) => {
+          const res = await apiFetch(path, { method, headers: { 'Content-Type': 'application/json' },
+            body: body == null ? undefined : JSON.stringify(body) });
+          return { status: res.status, data: await res.json().catch(() => null) };
+        }""",
+        [method, path, body],
+    )
+
+
+@pytest.fixture
+def one_account(page, login, app):
+    """伺服器只有預設登入，再加一個沒勾預設的 Claude 帳號。"""
+    login()
+    work = Path(app["root"]) / "claude-work"
+    work.mkdir(exist_ok=True)
+    res = api(page, "PUT", "/agent-profiles/claude/work",
+              {"label": "公司", "config_dir": str(work).replace("\\", "/"), "default": False})
+    assert res["status"] == 200, res
+    page.reload()
+    page.get_by_role("button", name="建立新會話", exact=True).wait_for(state="visible")
+    yield
+    api(page, "DELETE", "/agent-profiles/claude/work")
+
+
+def picker(page):
+    return page.get_by_role("radiogroup", name="帳號")
+
+
+@pytest.mark.parametrize("width,height,theme", [(1280, 800, "dark"), (390, 844, "light")])
+def test_single_account_picker(page, one_account, width, height, theme):
+    page.set_viewport_size({"width": width, "height": height})
+    page.emulate_media(color_scheme=theme)
+
+    # 新建會話：只有一個帳號也有選單，伺服器預設登入排第一、是預設，而且預設選它
+    page.get_by_role("button", name="建立新會話", exact=True).click()
+    group = picker(page)
+    expect(group).to_be_visible()
+    radios = group.get_by_role("radio")
+    expect(radios).to_have_count(2)
+    expect(radios.nth(0)).to_have_text(f"{SERVER}（預設）")
+    expect(radios.nth(1)).to_have_text("公司")
+    expect(radios.nth(0)).to_have_attribute("aria-checked", "true")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    shot(page, f"{width}-{theme}-new-session")
+
+    # 沒動選單就建立：用伺服器預設登入，不是那個帳號
+    name = f"picker-{width}"
+    page.get_by_placeholder("會話名稱（選填，留空自動產生）").fill(name)
+    page.get_by_role("button", name="建立", exact=True).click()
+    expect(page.locator("textarea[data-chat-input]")).to_be_enabled()
+    sessions = api(page, "GET", "/sessions")["data"]
+    session = next(s for s in sessions if s["name"] == name)
+    assert session["agent_profile"] == "", session
+
+    # 切換啟動設定：同一個選單，目前是伺服器預設登入，可以切到帳號再切回來
+    launch = page.get_by_role("button", name=re.compile(f"^切換啟動設定：{SERVER}"))
+    expect(launch).to_be_visible()
+    launch.click()
+    dialog = page.get_by_role("dialog", name="切換啟動設定")
+    expect(dialog).to_be_visible()
+    radios = picker(dialog).get_by_role("radio")
+    expect(radios).to_have_count(2)
+    expect(radios.nth(0)).to_have_attribute("aria-checked", "true")
+    shot(page, f"{width}-{theme}-launch")
+    radios.nth(1).click()
+    expect(radios.nth(1)).to_have_attribute("aria-checked", "true")
+    dialog.get_by_role("button", name="切換", exact=True).click()
+    expect(dialog).to_have_count(0)
+    expect(page.get_by_role("button", name=re.compile("^切換啟動設定：公司"))).to_be_visible()
+    assert next(s for s in api(page, "GET", "/sessions")["data"] if s["id"] == session["id"])["agent_profile"] == "work"
+
+    page.get_by_role("button", name=re.compile("^切換啟動設定：公司")).click()
+    dialog = page.get_by_role("dialog", name="切換啟動設定")
+    picker(dialog).get_by_role("radio").nth(0).click()
+    dialog.get_by_role("button", name="切換", exact=True).click()
+    expect(dialog).to_have_count(0)
+    expect(page.get_by_role("button", name=re.compile(f"^切換啟動設定：{SERVER}"))).to_be_visible()
+    got = next(s for s in api(page, "GET", "/sessions")["data"] if s["id"] == session["id"])
+    assert got["agent_profile"] == "", json.dumps(got, ensure_ascii=False)
+
+
+def test_settings_marks_server_login_default(page, one_account):
+    """設定頁：沒有帳號勾預設時，伺服器預設登入那一列標「預設」。"""
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.get_by_role("button", name="設定", exact=True).click()
+    dialog = page.locator("dialog.ra-dialog-settings")
+    expect(dialog).to_be_visible()
+    dialog.get_by_role("navigation", name="設定分類").get_by_role("button", name=re.compile("^Agent 帳號")).click()
+    claude = dialog.locator(".ra-set-group").filter(
+        has=page.locator(".ra-set-group-title", has_text=re.compile("^Claude$")))
+    row = claude.locator(".ra-set-row", has_text=SERVER).first
+    expect(row).to_contain_text("預設")
+    shot(page, "settings-agent-profiles")

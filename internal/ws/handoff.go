@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 )
 
@@ -86,9 +87,14 @@ func startHandoff(database *db.DB, old *db.Session, lastPrompt string, cause err
 	if name == "" {
 		name = old.ID[:8]
 	}
+	// 舊會話用伺服器預設登入（空字串）時要明講，否則新會話會被套上預設帳號。
+	profile := old.AgentProfile
+	if profile == "" {
+		profile = agent.ServerAccountName
+	}
 	ns, err := CreateSession(database, db.Session{
 		Name: name + "（接手）", Description: "由 " + old.ID + " 自動交接",
-		WorkDir: old.WorkDir, PermissionMode: old.PermissionMode, AgentType: old.AgentType, AgentProfile: old.AgentProfile,
+		WorkDir: old.WorkDir, PermissionMode: old.PermissionMode, AgentType: old.AgentType, AgentProfile: profile,
 		CliExtraArgs: old.CliExtraArgs, InputMode: "agent", SystemInstruction: old.SystemInstruction,
 	})
 	if err != nil {

@@ -52,6 +52,11 @@ var (
 	envKeyRe      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 )
 
+// ServerAccountName 是請求裡代表「伺服器預設登入」的帳號名稱（沒套用任何帳號，用伺服器自己的環境）。
+// 會話存進資料庫時一律轉成空字串；帳號名稱只能是小寫英數開頭，不會跟它撞名。
+// 新建會話的空字串是「依預設帳號」，所以要明確選伺服器預設登入時得用這個名稱。
+const ServerAccountName = "@server"
+
 // ErrAccountsUnsupported 表示這個 agent 不支援多帳號。
 var ErrAccountsUnsupported = errors.New("這個 agent 不支援多帳號，目前只有 Claude 與 Codex 支援")
 
@@ -256,21 +261,15 @@ func MergeAccountDefs(fromConfig, fromSettings []AccountDef) []AccountDef {
 	return out
 }
 
-// DefaultAccountName 回傳某個 agent 的預設帳號：有勾預設的取第一個，否則列表第一個；沒有帳號時為空字串。
+// DefaultAccountName 回傳某個 agent 有勾「設為預設」的帳號（多個勾選時取第一個）。
+// 沒有帳號勾預設時回空字串，代表新會話用伺服器預設登入，不會自動改用列表第一個帳號。
 func DefaultAccountName(defs []AccountDef, agentType string) string {
-	first := ""
 	for _, d := range defs {
-		if d.Agent != agentType {
-			continue
-		}
-		if d.Default {
+		if d.Agent == agentType && d.Default {
 			return d.Name
 		}
-		if first == "" {
-			first = d.Name
-		}
 	}
-	return first
+	return ""
 }
 
 // FindAccountDef 依 agent 與名稱找定義。

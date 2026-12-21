@@ -31,6 +31,11 @@ func TestBuildAccountOffer(t *testing.T) {
 	if offer == nil || offer.Label != "公司" || len(offer.Candidates) != 1 || offer.Candidates[0].Name != "personal" || *offer.Candidates[0].Percent != 20 {
 		t.Fatalf("offer = %+v", offer)
 	}
+	// 用伺服器預設登入的會話（空字串）不能被當成預設帳號，預設帳號也要列進候選。
+	offer = buildAccountOffer(svc, agent.TypeClaude, "", 90)
+	if offer == nil || offer.Account != "" || offer.Label != "伺服器預設登入" || len(offer.Candidates) != 1 || offer.Candidates[0].Name != "personal" {
+		t.Fatalf("伺服器預設登入的 offer = %+v", offer)
+	}
 	if buildAccountOffer(svc, agent.TypeAntigravity, "", 90) != nil {
 		t.Fatal("agy 不支援多帳號，不提醒")
 	}

@@ -66,7 +66,14 @@ func TestMergeAndDefault(t *testing.T) {
 	if !d.FromConfig || d.Label != "從設定檔" {
 		t.Fatalf("同名應以 config.yaml 為準：%+v", d)
 	}
-	if DefaultAccountName(all, TypeClaude) != "home" || DefaultAccountName(all, TypeCodex) != "w" || DefaultAccountName(all, TypeCursor) != "" {
+	if DefaultAccountName(all, TypeClaude) != "home" || DefaultAccountName(all, TypeCursor) != "" {
 		t.Fatal("預設帳號不對")
+	}
+	// #67：沒有帳號勾預設時不取列表第一個，改用伺服器預設登入（空字串）。
+	if got := DefaultAccountName(all, TypeCodex); got != "" {
+		t.Fatalf("沒勾預設時應回空字串，got %q", got)
+	}
+	if ValidAccountName(ServerAccountName) {
+		t.Fatal("ServerAccountName 不能是合法的帳號名稱，否則會跟使用者的帳號撞名")
 	}
 }

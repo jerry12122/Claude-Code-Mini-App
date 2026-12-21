@@ -32,7 +32,7 @@ const AGENT_DEFAULT_DIR_SOURCE_TEXT = {
  * 沒選帳號時用的設定目錄：先自動找（伺服器環境變數 → ~/.claude、~/.codex），找到就從那裡讀登入與紀錄；
  * 找不到時可以指定位置。指定的資料夾必須已經存在。
  */
-function AgentDefaultDirRow({ meta, onSaved }) {
+function AgentDefaultDirRow({ meta, isDefault = false, onSaved }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
   const [saving, setSaving] = useState(false);
@@ -62,7 +62,7 @@ function AgentDefaultDirRow({ meta, onSaved }) {
   const status = missing ? '找不到這個資料夾' : (AGENT_PROFILE_LOGIN_TEXT[meta.default_login] || meta.default_login);
   return (
     <SettingRow stack name="伺服器預設登入"
-      badge={missing ? <> <SettingBadge tone="danger">找不到</SettingBadge></> : null}
+      badge={<>{isDefault ? <> <SettingBadge tone="warn">預設</SettingBadge></> : null}{missing ? <> <SettingBadge tone="danger">找不到</SettingBadge></> : null}</>}
       hint={`${meta.default_dir || '—'} · ${AGENT_DEFAULT_DIR_SOURCE_TEXT[meta.default_source] || meta.default_source} · ${status}`}>
       {missing && (
         <p className={settingsHintCls}>
@@ -146,7 +146,7 @@ function AgentProfileForm({ draft, setDraft, agents, saving, onSave, onCancel })
             </SettingRow>
           );
         })}
-        <SettingRow htmlFor={`${idPrefix}-default`} name="設為預設帳號" hint="新會話沒選帳號時用這個。"
+        <SettingRow htmlFor={`${idPrefix}-default`} name="設為預設帳號" hint="新會話沒選帳號時用這個；都沒設時用伺服器預設登入。"
           control={<SettingSwitch id={`${idPrefix}-default`} checked={draft.isDefault} onChange={(e) => set({ isDefault: e.target.checked })} />} />
         <div className="ra-set-actions">
           <button type="submit" disabled={saving} className={settingsPrimaryCls}>{saving ? '儲存中…' : '儲存帳號'}</button>
@@ -257,13 +257,13 @@ function AgentProfileSettings() {
     <div className="ra-set-body" ref={bodyRef}>
       <p className={settingsHintCls}>
         同一台伺服器上的 Claude、Codex 可以用不同帳號。每個帳號用一個設定目錄存登入，建立會話時選帳號，之後在會話的「啟動設定」可以切換。
-        沒有設定任何帳號時，一律用伺服器預設登入：先自動找伺服器的 CLAUDE_CONFIG_DIR／CODEX_HOME，再找 ~/.claude、~/.codex，找不到時可以指定位置。
+        沒有帳號設為預設時，新會話用伺服器預設登入：先自動找伺服器的 CLAUDE_CONFIG_DIR／CODEX_HOME，再找 ~/.claude、~/.codex，找不到時可以指定位置。
       </p>
       {(agents.length ? agents : [{ agent_type: 'claude' }, { agent_type: 'codex' }]).map((a) => {
         const list = agentProfilesFor(profiles, a.agent_type);
         return (
           <SettingsGroup key={a.agent_type} title={AGENT_PROFILE_AGENT_LABEL[a.agent_type] || a.agent_type}>
-            {a.default_source && <AgentDefaultDirRow meta={a} onSaved={(msg) => { setError(''); setMessage(msg); }} />}
+            {a.default_source && <AgentDefaultDirRow meta={a} isDefault={!list.some((p) => p.default)} onSaved={(msg) => { setError(''); setMessage(msg); }} />}
             {list.map((p) => (draft && !draft.isNew && draft.agentType === p.agent_type && draft.name === p.name
               ? <AgentProfileForm key={p.name} {...formProps} />
               : <AgentProfileRow key={p.name} p={p} onEdit={startEdit} onDelete={remove}

@@ -37,7 +37,7 @@ func ListAccountDefs() ([]agent.AccountDef, error) {
 	return list()
 }
 
-// DefaultAccountName 回傳 agent 的預設帳號名稱；沒有帳號時為空字串。
+// DefaultAccountName 回傳 agent 勾了預設的帳號名稱；沒有時為空字串（伺服器預設登入）。
 func DefaultAccountName(agentType string) (string, error) {
 	if !agent.SupportsAccounts(agentType) {
 		return "", nil
@@ -69,8 +69,12 @@ func ResolveAccount(agentType, name string) (*agent.Account, error) {
 	return def.Resolve("")
 }
 
-// normalizeSessionAccount 決定新會話的帳號：沒指定時用預設帳號；指定時必須存在。
+// normalizeSessionAccount 決定新會話的帳號：沒指定時用預設帳號（沒勾預設就是伺服器預設登入）；
+// ServerAccountName 明確指定伺服器預設登入；其他名稱必須存在。
 func normalizeSessionAccount(agentType, name string) (string, error) {
+	if name == agent.ServerAccountName {
+		return "", nil
+	}
 	if name == "" {
 		return DefaultAccountName(agentType)
 	}

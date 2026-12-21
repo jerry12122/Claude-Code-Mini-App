@@ -22,7 +22,7 @@ const launchExcerptRunes = 1500
 
 func launchAgentLabel(agentType, profile string) string {
 	if profile == "" {
-		return "伺服器預設帳號"
+		return "伺服器預設登入"
 	}
 	defs, _ := ListAccountDefs()
 	if d, ok := agent.FindAccountDef(defs, agentType, profile); ok && d.Label != "" {
@@ -32,6 +32,7 @@ func launchAgentLabel(agentType, profile string) string {
 }
 
 // LaunchRequest 是切換啟動設定的請求；Profile、WorkDir 空字串代表不變。
+// Profile 為 agent.ServerAccountName 時改用伺服器預設登入。
 type LaunchRequest struct {
 	Profile string
 	WorkDir string
@@ -90,8 +91,11 @@ func changeLaunchLocked(database *db.DB, sessionID string, req LaunchRequest) (L
 	}
 
 	profile := strings.TrimSpace(req.Profile)
-	if profile == "" {
+	switch profile {
+	case "":
 		profile = s.AgentProfile
+	case agent.ServerAccountName:
+		profile = ""
 	}
 	if profile != s.AgentProfile && !agent.SupportsAccounts(s.AgentType) {
 		return fail("invalid", agent.ErrAccountsUnsupported.Error())

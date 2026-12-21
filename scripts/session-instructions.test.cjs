@@ -17,6 +17,7 @@ function formHarness(defaults = {}) {
     extractModelFromCliArgs: () => '', cliArgsWithoutModel: value => value,
     mergeModelIntoCliExtraLines: value => value,
     parseCliExtraArgs: value => value.split('\n').filter(Boolean),
+    sessionProfileValue: profile => profile || '@server',
   });
   vm.runInContext(read('hooks/useNewSessionForm.js'), context);
   return () => { cursor = 0; return context.useNewSessionForm(defaults); };
@@ -76,6 +77,13 @@ async function main() {
     form = render();
     assert.equal(form.systemInstruction, ['claude', 'codex', 'antigravity'].includes(agent_type) ? instruction : '');
   }
+  // #67：複製自用伺服器預設登入的會話時要明講，不能變成「跟著預設帳號走」
+  form.applyFromSession({ agent_type: 'claude', agent_profile: '' });
+  form = render();
+  assert.equal(form.buildCreatePayload().agent_profile, '@server');
+  form.applyFromSession({ agent_type: 'claude', agent_profile: 'work' });
+  form = render();
+  assert.equal(form.buildCreatePayload().agent_profile, 'work');
   form.applyFromSession({ agent_type: 'claude', system_instruction: instruction });
   form = render();
   form.setSystemInstruction('edited copy');
