@@ -45,8 +45,9 @@ def one_account(page, login, app):
         res = api(page, "PUT", "/agent-profiles/claude/work",
                   {"label": "公司", "config_dir": str(work).replace("\\", "/"), "default": False})
         assert res["status"] == 200, res
-        page.reload()
-        page.get_by_role("button", name="建立新會話", exact=True).wait_for(state="visible")
+        # 不重新整理頁面：讓前端重讀帳號清單，跟設定頁存檔後一樣
+        page.evaluate("notifyAgentProfilesChanged()")
+        page.wait_for_function("() => (agentProfilesCache?.profiles || []).some((p) => p.name === 'work')")
     yield setup
     api(page, "DELETE", "/agent-profiles/claude/work")
 
