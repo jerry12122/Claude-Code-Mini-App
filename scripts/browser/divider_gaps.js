@@ -57,6 +57,7 @@
     // 只被捲動容器裁掉一部分（例如一半捲到對話框底列下面）的控制項，會和底列的線量到一起，不算；
     // 整個捲出可視範圍的照樣量，版面位置不受捲動影響。
     let clipped = false;
+    let scroller = null; // 控制項整個捲出這個容器時，只和容器裡的線比，不和容器外的底列比
     for (let p = c.parentElement; p && p !== document.documentElement; p = p.parentElement) {
       const cs = getComputedStyle(p);
       if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
@@ -64,6 +65,7 @@
       const inside = rc.top >= pr.top - 1 && rc.bottom <= pr.bottom + 1 && rc.left >= pr.left - 1 && rc.right <= pr.right + 1;
       const outside = rc.bottom <= pr.top || rc.top >= pr.bottom || rc.right <= pr.left || rc.left >= pr.right;
       if (!inside && !outside) { clipped = true; break; }
+      if (outside && !scroller) scroller = p;
     }
     if (clipped) continue;
     const layer = c.closest('dialog');
@@ -72,6 +74,7 @@
       const x1 = Math.max(l.x1, rc.left);
       const x2 = Math.min(l.x2, rc.right);
       if (x2 - x1 <= 4) continue;
+      if (scroller && !scroller.contains(l.el)) continue;
       let gap;
       if (l.el.contains(c)) {
         // 外框：控制項離框內緣。只包住控制項的小外框（例如輸入框外的膠囊）不算。
