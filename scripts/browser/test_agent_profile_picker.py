@@ -84,7 +84,12 @@ def launch_button(page, label):
 
 
 def assert_no_overflow(page):
-    """畫面不能左右捲；失敗時列出超出右邊的元素，方便找是哪一塊。"""
+    """畫面不能左右捲；失敗時列出超出右邊的元素，方便找是哪一塊。
+    手機開新建會話有滑入動畫（位移中會多算寬度），先等動畫跑完再量。"""
+    page.wait_for_function(
+        "() => document.getAnimations().every((a) => a.playState !== 'running'"
+        " || a.effect?.getTiming().iterations === Infinity)"
+    )
     result = page.evaluate(
         """() => {
           const w = innerWidth;
