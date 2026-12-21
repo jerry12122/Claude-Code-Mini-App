@@ -537,3 +537,35 @@ def test_settings_rows_do_not_squeeze_on_phone(page, login, width, height):
         )
         assert result == {"outside": [], "narrow": []}, (label, result)
         shot(page, f"narrow/{width}/{label}")
+
+
+DIVIDER_GAPS = "\n".join(
+    line for line in (Path(__file__).with_name("divider_gaps.js")).read_text(encoding="utf-8").splitlines()
+    if not line.startswith("//")
+)
+ALL_SECTIONS = ["一般", "外觀", "權限與自動化", "Agent 帳號", "MCP", "分享", "帳號", "鎖定", "伺服器", "系統資源與日誌", "關於與更新"]
+
+
+@pytest.mark.parametrize("width,height,theme", [(1280, 800, "dark"), (390, 844, "light")])
+def test_settings_controls_clear_dividers(page, login, width, height, theme):
+    """下拉選單、按鈕、開關、輸入框不能貼著設定列的分隔線（例如沒有說明文字的子設定列）。"""
+    page.set_viewport_size({"width": width, "height": height})
+    login()
+    _, dialog = open_settings(page)
+    enter(dialog, "外觀")
+    dialog.get_by_role("radio", name="淺色" if theme == "light" else "深色", exact=True).click()
+    found = {}
+    for label in ALL_SECTIONS:
+        enter(dialog, label)
+        if dialog.get_by_role("button", name="返回設定分類").count():
+            assert dialog_name(dialog) == label
+        page.wait_for_timeout(400)
+        if label == "伺服器":
+            dialog.get_by_role("button", name="檢查", exact=True).click()
+            expect(dialog.get_by_role("button", name="檢查", exact=True)).to_be_enabled(timeout=20000)
+        wait_animations(page)
+        gaps = page.evaluate(DIVIDER_GAPS, {"root": "dialog.ra-dialog-settings", "minGap": 4})
+        if gaps:
+            found[label] = gaps
+        shot(page, f"divider-gaps/{width}-{theme}/{label}")
+    assert found == {}
