@@ -1,5 +1,5 @@
 // 帳號選擇：新建會話與切換啟動設定共用。第一個選項是伺服器預設登入，後面是設定頁加的帳號；
-// 這個 agent 一個帳號都沒有時不顯示。
+// 每個選項下面一行是讀得到的 email／方案。沒加帳號、也讀不到伺服器預設登入的資訊時不顯示。
 // value 為空字串代表「跟著預設走」（伺服器決定）；AGENT_SERVER_ACCOUNT 代表伺服器預設登入。
 function AgentProfilePicker({ agentType, value, onChange, disabled = false }) {
   const data = useAgentProfiles();
@@ -13,6 +13,7 @@ function AgentProfilePicker({ agentType, value, onChange, disabled = false }) {
       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="帳號">
         {list.map((p) => {
           const active = p.name === current;
+          const idText = agentIdentityText(p.identity);
           return (
             <button
               key={p.name}
@@ -21,13 +22,14 @@ function AgentProfilePicker({ agentType, value, onChange, disabled = false }) {
               aria-checked={active}
               disabled={disabled}
               onClick={() => onChange(p.name)}
-              className={`inline-flex items-center gap-1.5 rounded-[9px] border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-w-0 max-w-full flex-col items-start rounded-[9px] border px-3 py-1.5 text-left text-xs font-semibold transition-colors ${
                 active
                   ? 'border-violet-500/60 bg-violet-500/15 text-violet-200'
                   : 'border-ra-line bg-ra-card text-ra-t4 hover:text-ra-t2'
               }`}
             >
-              {agentProfileLabel(p)}{p.default ? '（預設）' : ''}
+              <span>{agentProfileLabel(p)}{p.default && list.length > 1 ? '（預設）' : ''}</span>
+              {idText && <span className="max-w-full break-all text-[11px] font-normal opacity-80">{idText}</span>}
             </button>
           );
         })}

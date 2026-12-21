@@ -30,6 +30,10 @@ agy 的訂閱登入存在系統憑證管理員、整台機器一份，沒辦法�
   新會話沒指定時用預設帳號：有勾預設的取它，都沒勾時用伺服器預設登入（#67 之前是取列表第一個）。
   請求裡的 `@server`（`agent.ServerAccountName`）明確指定伺服器預設登入，存成空字串；帳號選單只要有一個帳號就顯示，
   第一個選項是伺服器預設登入。
+- 帳號資訊（`agent.ReadAccountIdentity`）：Claude 讀 `.claude.json` 的 `oauthAccount.emailAddress`（設了 `CLAUDE_CONFIG_DIR`
+  時在該目錄，否則在家目錄）與 `.credentials.json` 的 `subscriptionType`；Codex 解 `auth.json` 的 `id_token`（不驗簽，只顯示）
+  取 email 與 `chatgpt_plan_type`。設了 API key 時只顯示「API key」。API 的 `identity`／`default_identity` 只給擁有者，不含 token。
+  沒加帳號時，讀得到 email 或看得出已登入就在新建會話顯示伺服器預設登入。
 - 會話指定的帳號不存在時不執行、不退回預設帳號，避免把對話寫進別的帳號。
 - 環境變數的值不送到前端、分享頁、MCP 或日誌；網頁上只能設白名單內的變數（`agent.WebAllowedEnvKeys`）。
 

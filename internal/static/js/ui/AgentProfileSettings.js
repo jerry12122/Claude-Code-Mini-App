@@ -64,6 +64,9 @@ function AgentDefaultDirRow({ meta, isDefault = false, onSaved }) {
     <SettingRow stack name="伺服器預設登入"
       badge={<>{isDefault ? <> <SettingBadge tone="warn">預設</SettingBadge></> : null}{missing ? <> <SettingBadge tone="danger">找不到</SettingBadge></> : null}</>}
       hint={`${meta.default_dir || '—'} · ${AGENT_DEFAULT_DIR_SOURCE_TEXT[meta.default_source] || meta.default_source} · ${status}`}>
+      {agentIdentityText(meta.default_identity) && (
+        <p className={settingsHintCls}>登入的帳號：{agentIdentityText(meta.default_identity)}</p>
+      )}
       {missing && (
         <p className={settingsHintCls}>
           {name} 的登入和對話紀錄讀不到。如果 {name} 裝在別的位置（例如 miniapp 用別的使用者身分執行），請在下面填它的設定資料夾。
@@ -162,6 +165,9 @@ function AgentProfileRow({ p, onEdit, onDelete, confirming }) {
     <SettingRow stack name={<>{agentProfileLabel(p)}{p.label ? ` · ${p.name}` : ''}</>}
       badge={<>{p.default ? <> <SettingBadge tone="warn">預設</SettingBadge></> : null}{fromConfig ? <> <SettingBadge tone="warn">config.yaml</SettingBadge></> : null}</>}
       hint={p.error ? p.error : `${p.config_dir}${p.env_keys.length ? ` · 另設 ${p.env_keys.filter((k) => !/_(CONFIG_DIR|HOME)$/.test(k)).join('、') || '—'}` : ''}${p.unset.length ? ` · 拿掉 ${p.unset.join('、')}` : ''} · ${AGENT_PROFILE_LOGIN_TEXT[p.login] || p.login}${p.sessions_using ? ` · ${p.sessions_using} 個會話在用` : ''}`}>
+      {agentIdentityText(p.identity) && (
+        <p className={settingsHintCls}>登入的帳號：{agentIdentityText(p.identity)}</p>
+      )}
       {p.login === 'no' && (
         <p className={settingsHintCls}>在伺服器上執行，登入後重新整理這頁：<code>{agentProfileLoginCommand(p.agent_type, p.config_dir)}</code></p>
       )}
