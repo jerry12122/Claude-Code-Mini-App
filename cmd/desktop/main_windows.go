@@ -96,7 +96,10 @@ func main() {
 	}
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 
-	var show func()
+	var (
+		show         func()
+		handleFolder func(application.Window, string, *application.OriginInfo) bool // 視窗建立後才綁定
+	)
 	appOpts := application.Options{
 		Name:        "MiniApp",
 		Description: "本機視窗殼，網頁與 Telegram Mini App 仍走同一個 port",
@@ -108,6 +111,9 @@ func main() {
 		RawMessageHandler: func(w application.Window, msg string, origin *application.OriginInfo) {
 			if msg == "open-devtools" {
 				w.OpenDevTools()
+				return
+			}
+			if handleFolder != nil && handleFolder(w, msg, origin) {
 				return
 			}
 			if imediag.IsMessage(msg) {
@@ -200,6 +206,7 @@ func main() {
 		e.Cancel()
 	})
 	attachImeDiag(window, diag, originOf(started.URL()))
+	handleFolder = attachFolderPicker(app, window, started.URL)
 
 	if updates != nil {
 		// 狀態變更 → 主執行緒上以事件推送到前端（非首頁頁面因沒有 bridge 而不會派發）。

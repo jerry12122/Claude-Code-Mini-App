@@ -31,10 +31,13 @@ function SetupConfigDirs({ dirs, form, errors, onChange }) {
               </span>
               {!d.found && (
                 <>
-                  <input id={id} type="text" spellCheck={false} autoComplete="off" aria-label={`${name} 設定資料夾`}
-                    aria-invalid={!!error} aria-describedby={`${id}-error`} placeholder={d.agent_type === 'codex' ? '例如 D:\\codex 或 ~/.codex' : '例如 D:\\claude 或 ~/.claude'}
-                    value={(form.agent_config_dirs || {})[d.agent_type] || ''} onChange={(e) => onChange(d.agent_type, e.target.value)}
-                    className="mt-1 w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-sm text-gray-200" />
+                  <div className="mt-1 flex items-stretch gap-2">
+                    <input id={id} type="text" spellCheck={false} autoComplete="off" aria-label={`${name} 設定資料夾`}
+                      aria-invalid={!!error} aria-describedby={`${id}-error`} placeholder={d.agent_type === 'codex' ? '例如 D:\\codex 或 ~/.codex' : '例如 D:\\claude 或 ~/.claude'}
+                      value={(form.agent_config_dirs || {})[d.agent_type] || ''} onChange={(e) => onChange(d.agent_type, e.target.value)}
+                      className="min-w-0 flex-1 bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-sm text-gray-200" />
+                    <FolderPickButton value={(form.agent_config_dirs || {})[d.agent_type] || ''} onPick={(dir) => onChange(d.agent_type, dir)} label={`${name} 設定資料夾`} />
+                  </div>
                   <div id={`${id}-error`} className="text-red-400 text-xs" aria-live="polite">{error || ''}</div>
                 </>
               )}

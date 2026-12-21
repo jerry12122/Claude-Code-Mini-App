@@ -43,6 +43,15 @@ function AgentDefaultDirRow({ meta, isDefault = false, onSaved }) {
   const missing = !meta.default_exists;
   const showForm = editing || (missing && meta.default_source !== 'settings');
 
+  // 桌面版直接開資料夾選擇視窗；選好後仍要按「使用這個位置」才會儲存。
+  const startEditing = async () => {
+    const current = meta.settings_dir || '';
+    setEditing(true); setValue(current);
+    if (!desktopFolderPickerReady()) return;
+    const r = await pickDesktopFolder(current || meta.default_dir);
+    if (r.status === 'picked' && r.path) setValue(r.path);
+  };
+
   const submit = async (dir) => {
     if (saving) return;
     setSaving(true); setError('');
@@ -75,15 +84,18 @@ function AgentDefaultDirRow({ meta, isDefault = false, onSaved }) {
       {showForm ? (
         <form className="flex flex-wrap items-center gap-3" aria-label={`指定 ${name} 設定目錄`}
           onSubmit={(e) => { e.preventDefault(); if (value.trim()) submit(value.trim()); }}>
-          <input id={id} value={value} spellCheck={false} autoComplete="off" aria-label={`${name} 設定目錄`}
-            placeholder={meta.auto_dir || (agentType === 'codex' ? '~/.codex' : '~/.claude')}
-            onChange={(e) => setValue(e.target.value)} className={`${settingsControlCls} w-full min-w-0`} />
+          <div className="flex w-full min-w-0 items-stretch gap-2">
+            <input id={id} value={value} spellCheck={false} autoComplete="off" aria-label={`${name} 設定目錄`}
+              placeholder={meta.auto_dir || (agentType === 'codex' ? '~/.codex' : '~/.claude')}
+              onChange={(e) => setValue(e.target.value)} className={`${settingsControlCls} min-w-0 flex-1`} />
+            <FolderPickButton value={value || meta.default_dir} onPick={setValue} label={`${name} 設定目錄`} />
+          </div>
           <button type="submit" disabled={saving || !value.trim()} className={settingsPrimaryCls}>{saving ? '儲存中…' : '使用這個位置'}</button>
           {editing && <button type="button" className={settingsGhostCls} onClick={() => { setEditing(false); setError(''); }}>取消</button>}
         </form>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={settingsBtnCls} onClick={() => { setEditing(true); setValue(meta.settings_dir || ''); }}>指定其他位置</button>
+          <button type="button" className={settingsBtnCls} onClick={startEditing}>指定其他位置</button>
           {meta.settings_dir && (
             <button type="button" className={settingsBtnCls} disabled={saving} onClick={() => submit('')}>
               {meta.config_yaml_dir ? '改回 config.yaml 的位置' : '改回自動偵測'}
@@ -129,8 +141,11 @@ function AgentProfileForm({ draft, setDraft, agents, saving, onSave, onCancel })
             className={`${settingsControlCls} w-full min-w-0`} />} />
         <SettingRow stack htmlFor={`${idPrefix}-dir`} name={`設定目錄（${meta.config_dir_key}）`}
           hint={`登入就存在這裡，每個帳號用不同目錄。可以用 ~/ 開頭；留空＝伺服器預設登入的 ${meta.default_dir}。`}
-          control={<input id={`${idPrefix}-dir`} value={draft.configDir} spellCheck={false} placeholder="~/.claude-work"
-            onChange={(e) => set({ configDir: e.target.value })} className={`${settingsControlCls} w-full min-w-0`} />} />
+          control={<div className="flex w-full min-w-0 items-stretch gap-2">
+            <input id={`${idPrefix}-dir`} value={draft.configDir} spellCheck={false} placeholder="~/.claude-work"
+              onChange={(e) => set({ configDir: e.target.value })} className={`${settingsControlCls} min-w-0 flex-1`} />
+            <FolderPickButton value={draft.configDir} onPick={(dir) => set({ configDir: dir })} label="設定目錄" />
+          </div>} />
         <SettingRow stack htmlFor={`${idPrefix}-unset`} name="要拿掉的伺服器變數" hint="以逗號分隔，例如 ANTHROPIC_API_KEY。伺服器設了 API key 時 CLI 會優先用它，蓋過這個帳號的登入。"
           control={<input id={`${idPrefix}-unset`} value={draft.unset} spellCheck={false}
             onChange={(e) => set({ unset: e.target.value })} className={`${settingsControlCls} w-full min-w-0`} />} />
