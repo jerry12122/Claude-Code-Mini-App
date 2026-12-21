@@ -5,16 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 )
 
-// 切換既有會話的「啟動設定」：帳號與工作目錄。下一回合開始生效。
-// 有 CLI 對話時預設把紀錄複製到新帳號／新目錄（carry），失敗或使用者選不帶時改成重開，
+// 切換既有會話的帳號，下一回合開始生效。只有額度用完的切換卡會用（POST /sessions/:id/launch）；
+// 工作目錄不能換，會話建立後固定。
+// 有 CLI 對話時預設把紀錄複製到新帳號（carry），失敗或使用者選不帶時改成重開，
 // 下一輪附上最近的對話摘錄。執行中、等授權、等回答時不能切。
 
 const launchExcerptMessages = 12
@@ -31,11 +30,10 @@ func launchAgentLabel(agentType, profile string) string {
 	return profile
 }
 
-// LaunchRequest 是切換啟動設定的請求；Profile、WorkDir 空字串代表不變。
-// Profile 為 agent.ServerAccountName 時改用伺服器預設登入。
+// LaunchRequest 是切換帳號的請求；Profile 空字串代表不變，
+// 為 agent.ServerAccountName 時改用伺服器預設登入。
 type LaunchRequest struct {
 	Profile string
-	WorkDir string
 	Carry   bool
 }
 
@@ -56,7 +54,7 @@ type LaunchError struct {
 
 func (e *LaunchError) Error() string { return e.Msg }
 
-// ChangeLaunch 切換會話的帳號與工作目錄，下一回合生效。只給擁有者呼叫（api 層檢查）。
+// ChangeLaunch 切換會話的帳號，下一回合生效。只給擁有者呼叫（api 層檢查）。
 func ChangeLaunch(database *db.DB, sessionID string, req LaunchRequest) (LaunchResult, error) {
 	release, err := admitWork()
 	if err != nil {
@@ -78,13 +76,13 @@ func changeLaunchLocked(database *db.DB, sessionID string, req LaunchRequest) (L
 		return fail("failed", "找不到這個會話")
 	}
 	if s.AgentType == agent.TypeTelegram {
-		return fail("invalid", "Telegram 會話沒有帳號或工作目錄可以切換")
+		return fail("invalid", "Telegram 會話沒有帳號可以切換")
 	}
 	_, permWait := permPending(sessionID)
 	if modeExitPending(sessionID) || taskIsActive(sessionID) || shellTaskActive(sessionID) || runNowPending(sessionID) != nil ||
 		permWait || questionPending(sessionID) != nil || peekShellPending(sessionID) != nil ||
 		strings.TrimSpace(s.PendingDenials) != "" || strings.TrimSpace(s.ShellPending) != "" || s.Status != db.SessionStatusIdle {
-		return fail("busy", "這一回合結束後才能切換帳號或工作目錄")
+		return fail("busy", "這一回合結束後才能切換帳號")
 	}
 	if codexCleanupBlocked(s) {
 		return fail("busy", codexCleanupMessage)
@@ -104,20 +102,9 @@ func changeLaunchLocked(database *db.DB, sessionID string, req LaunchRequest) (L
 	if err != nil {
 		return fail("invalid", err.Error())
 	}
-	workDir := strings.TrimSpace(req.WorkDir)
-	if workDir == "" {
-		workDir = s.WorkDir
-	}
-	if workDir != s.WorkDir {
-		if !filepath.IsAbs(workDir) {
-			return fail("invalid", "工作目錄必須是絕對路徑")
-		}
-		if st, err := os.Stat(workDir); err != nil || !st.IsDir() {
-			return fail("invalid", "找不到這個工作目錄")
-		}
-	}
+	workDir := s.WorkDir
 	res := LaunchResult{Profile: profile, WorkDir: workDir}
-	if profile == s.AgentProfile && workDir == s.WorkDir {
+	if profile == s.AgentProfile {
 		return res, nil
 	}
 	res.Changed = true
@@ -137,13 +124,13 @@ func changeLaunchLocked(database *db.DB, sessionID string, req LaunchRequest) (L
 		if errors.Is(err, db.ErrLaunchBusy) {
 			return fail("busy", err.Error())
 		}
-		return fail("failed", "無法儲存啟動設定，請稍後再試")
+		return fail("failed", "無法切換帳號，請稍後再試")
 	}
 	if err := database.CancelQuotaResume(sessionID); err != nil {
 		slog.Info(fmt.Sprintf("[ws] launch cancel quota resume: %v", err))
 	}
 
-	note := fmt.Sprintf("已切換啟動設定：帳號「%s」，工作目錄 %s。", launchAgentLabel(s.AgentType, profile), workDir)
+	note := fmt.Sprintf("已切換到帳號「%s」。", launchAgentLabel(s.AgentType, profile))
 	switch {
 	case s.AgentSessionID == "":
 	case res.Carried:
@@ -162,7 +149,7 @@ func changeLaunchLocked(database *db.DB, sessionID string, req LaunchRequest) (L
 	return res, nil
 }
 
-// copyTranscript 把 CLI 對話紀錄複製到新帳號／新目錄；runner 不支援或失敗時回 false。
+// copyTranscript 把 CLI 對話紀錄複製到新帳號；runner 不支援或失敗時回 false。
 func copyTranscript(s *db.Session, providerID string, oldAcc, newAcc *agent.Account, workDir string) bool {
 	runner, err := agent.NewRunner(s.AgentType)
 	if err != nil {
@@ -176,7 +163,7 @@ func copyTranscript(s *db.Session, providerID string, oldAcc, newAcc *agent.Acco
 		agent.TranscriptPlace{Account: oldAcc, WorkDir: s.WorkDir},
 		agent.TranscriptPlace{Account: newAcc, WorkDir: workDir})
 	if err != nil {
-		slog.Info(fmt.Sprintf("[ws] 切換啟動設定時複製對話紀錄失敗 session=%s: %v", s.ID, err))
+		slog.Info(fmt.Sprintf("[ws] 切換帳號時複製對話紀錄失敗 session=%s: %v", s.ID, err))
 		return false
 	}
 	return true

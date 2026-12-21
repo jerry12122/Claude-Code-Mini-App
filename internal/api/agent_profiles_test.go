@@ -122,12 +122,20 @@ func TestChangeLaunchAPI(t *testing.T) {
 	h := NewAgentProfileHandler(database, nil)
 	app.Post("/sessions/:id/launch", h.ChangeLaunch)
 	// 找不到原本的紀錄時改成重開，下一輪附摘錄
+	// 既有會話不能換工作目錄：帶 work_dir 一律拒絕，帳號也不會換
 	code, body := doProfile(t, app, "POST", "/sessions/"+s.ID+"/launch", `{"agent_profile":"work","work_dir":"`+filepath.ToSlash(newDir)+`","carry":true}`, false)
+	if code != 400 || !strings.Contains(body, "不能換工作目錄") {
+		t.Fatalf("帶 work_dir 應拒絕：%d %s", code, body)
+	}
+	if got, _ := database.GetSession(s.ID); got.AgentProfile != "" || got.WorkDir != oldDir {
+		t.Fatalf("拒絕後不應改動：%+v", got)
+	}
+	code, body = doProfile(t, app, "POST", "/sessions/"+s.ID+"/launch", `{"agent_profile":"work","carry":true}`, false)
 	if code != 200 || !strings.Contains(body, `"fresh":true`) {
 		t.Fatalf("launch %d %s", code, body)
 	}
 	got, _ := database.GetSession(s.ID)
-	if got.AgentProfile != "work" || got.AgentSessionID != "" || !got.LaunchHandoff {
+	if got.AgentProfile != "work" || got.AgentSessionID != "" || !got.LaunchHandoff || got.WorkDir != oldDir {
 		t.Fatalf("got %+v", got)
 	}
 	// #67：切回伺服器預設登入
@@ -142,9 +150,6 @@ func TestChangeLaunchAPI(t *testing.T) {
 	}
 	if code, _ = doProfile(t, app, "POST", "/sessions/"+s.ID+"/launch", `{"agent_profile":"gone"}`, false); code != 400 {
 		t.Fatalf("不存在的帳號：%d", code)
-	}
-	if code, _ = doProfile(t, app, "POST", "/sessions/"+s.ID+"/launch", `{"work_dir":"relative/dir"}`, false); code != 400 {
-		t.Fatalf("相對路徑：%d", code)
 	}
 }
 

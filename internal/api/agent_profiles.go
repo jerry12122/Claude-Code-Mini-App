@@ -294,7 +294,8 @@ func (h *AgentProfileHandler) Delete(c *fiber.Ctx) error {
 	return h.List(c)
 }
 
-// ChangeLaunch POST /sessions/:id/launch — 切換既有會話的帳號與工作目錄，下一回合生效。
+// ChangeLaunch POST /sessions/:id/launch — 切換既有會話的帳號，下一回合生效（額度用完的切換卡用）。
+// 工作目錄不能換：舊版的 work_dir 欄位不再接受。
 func (h *AgentProfileHandler) ChangeLaunch(c *fiber.Ctx) error {
 	if err := forbidAgentCredential(c); err != nil {
 		return err
@@ -305,9 +306,12 @@ func (h *AgentProfileHandler) ChangeLaunch(c *fiber.Ctx) error {
 		Carry   bool   `json:"carry"`
 	}
 	if err := c.BodyParser(&body); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "無效的啟動設定"})
+		return c.Status(400).JSON(fiber.Map{"error": "無效的切換請求"})
 	}
-	res, err := ws.ChangeLaunch(h.db, c.Params("id"), ws.LaunchRequest{Profile: body.Profile, WorkDir: body.WorkDir, Carry: body.Carry})
+	if strings.TrimSpace(body.WorkDir) != "" {
+		return c.Status(400).JSON(fiber.Map{"error": "既有會話不能換工作目錄，請開新會話", "code": "invalid"})
+	}
+	res, err := ws.ChangeLaunch(h.db, c.Params("id"), ws.LaunchRequest{Profile: body.Profile, Carry: body.Carry})
 	if err != nil {
 		var le *ws.LaunchError
 		if errors.As(err, &le) {
@@ -320,7 +324,7 @@ func (h *AgentProfileHandler) ChangeLaunch(c *fiber.Ctx) error {
 			}
 			return c.Status(status).JSON(fiber.Map{"error": le.Msg, "code": le.Code})
 		}
-		return c.Status(500).JSON(fiber.Map{"error": "無法切換啟動設定"})
+		return c.Status(500).JSON(fiber.Map{"error": "無法切換帳號"})
 	}
 	return c.JSON(res)
 }

@@ -1,4 +1,5 @@
-"""#67：只加一個 Agent 帳號時，新建會話與切換啟動設定都要有帳號選單，並列出伺服器預設登入。
+"""#67：只加一個 Agent 帳號時，新建會話要有帳號選單，並列出伺服器預設登入。
+既有會話不能換帳號或工作目錄，標題列沒有「切換啟動設定」。
 不論有幾個帳號，讀得到 email 或登入資訊就在設定頁與新建會話顯示。
 
 沿用 conftest 的隔離正式版 server 與假 CLI。截圖在 test-results/agent-profile-picker/。
@@ -67,20 +68,13 @@ def one_account(page, login, app):
     api(page, "DELETE", "/agent-profiles/claude/work")
 
 
-def launch_button(page, label):
-    """標題列的啟動設定按鈕；手機收在「會話資訊與操作」裡，先展開。"""
-    button = page.get_by_role("button", name=re.compile(f"^切換啟動設定：{label}"))
+def assert_no_launch_settings(page):
+    """既有會話的「切換啟動設定」拿掉了：桌面標題列和手機的會話資訊裡都沒有。"""
     summary = page.locator("summary[title='會話資訊與操作']")
-    for _ in range(3):
-        try:
-            expect(button).to_be_visible(timeout=2000)
-            return button
-        except AssertionError:
-            # 切換後標題列會重畫，手機的會話資訊會收起來
-            if summary.is_visible() and summary.evaluate("el => !el.parentElement.open"):
-                summary.click()
-    expect(button).to_be_visible()
-    return button
+    if summary.is_visible() and summary.evaluate("el => !el.parentElement.open"):
+        summary.click()
+    expect(page.get_by_role("button", name=re.compile("切換啟動設定"))).to_have_count(0)
+    expect(page.locator("[data-launch-account]")).to_have_count(0)
 
 
 def assert_no_overflow(page):
@@ -134,17 +128,12 @@ def test_single_account_picker(page, one_account, width, height):
     session = next(s for s in sessions if s["name"] == name)
     assert session["agent_profile"] == "", session
 
-    # 既有會話的啟動設定只顯示帳號，不能切（不同帳號的對話紀錄不相通）
-    launch_button(page, SERVER).click()
-    dialog = page.get_by_role("dialog", name="切換啟動設定")
-    expect(dialog).to_be_visible()
-    expect(picker(dialog)).to_have_count(0)
-    expect(dialog.locator("[data-launch-account]")).to_have_text(SERVER)
-    shot(page, f"{width}-launch")
-    dialog.get_by_role("button", name="取消", exact=True).click()
-    expect(dialog).to_have_count(0)
+    # 既有會話不能換帳號或工作目錄，標題列沒有切換啟動設定
+    assert_no_launch_settings(page)
+    assert_no_overflow(page)
+    shot(page, f"{width}-session")
 
-    # 建立時選「公司」：會話用那個帳號，啟動設定顯示它的 email
+    # 建立時選「公司」：會話用那個帳號
     back = page.get_by_role("button", name="回到會話列表")
     if back.is_visible():
         back.click()
@@ -156,12 +145,8 @@ def test_single_account_picker(page, one_account, width, height):
     expect(page.locator("textarea[data-chat-input]")).to_be_enabled()
     session = next(s for s in api(page, "GET", "/sessions")["data"] if s["name"] == name)
     assert session["agent_profile"] == "work", json.dumps(session, ensure_ascii=False)
-    launch_button(page, "公司").click()
-    dialog = page.get_by_role("dialog", name="切換啟動設定")
-    expect(dialog.locator("[data-launch-account]")).to_have_text("公司 · work@example.com · Pro")
-    expect(picker(dialog)).to_have_count(0)
-    shot(page, f"{width}-launch-work")
-    dialog.get_by_role("button", name="取消", exact=True).click()
+    assert_no_launch_settings(page)
+    shot(page, f"{width}-session-work")
     # 還有會話在用的帳號不能刪：fixture 收尾前先刪掉這個會話
     api(page, "DELETE", f"/sessions/{session['id']}")
 
