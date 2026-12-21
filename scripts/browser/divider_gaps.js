@@ -54,6 +54,13 @@
     if (c.parentElement && c.parentElement.closest('.ra-set-seg, select, button')) continue;
     const rc = shown(c);
     if (!rc) continue;
+    // 被捲動容器裁掉、或被別的層蓋住（例如捲到對話框底列下面）的控制項看不到，不算。
+    const cx = rc.left + rc.width / 2;
+    const cy = rc.top + rc.height / 2;
+    if (cx >= 0 && cy >= 0 && cx < innerWidth && cy < innerHeight) {
+      const hit = document.elementFromPoint(cx, cy);
+      if (hit && !c.contains(hit) && !hit.contains(c)) continue;
+    }
     for (const l of lines) {
       if (l.el === c || c.contains(l.el)) continue;
       const x1 = Math.max(l.x1, rc.left);
@@ -72,13 +79,17 @@
         continue; // 線穿過控制項，不是上下貼線
       }
       if (gap < -2 || gap >= minGap) continue;
-      // 線被別的東西蓋住（例如底部抽屜下面的區塊）就看不到，不算。畫面外的量不到，照算。
-      const mx = (x1 + x2) / 2;
-      const my = (l.y1 + l.y2) / 2;
-      if (mx >= 0 && my >= 0 && mx < innerWidth && my < innerHeight) {
+      // 線被別的東西蓋住（例如底部抽屜下面的區塊）就看不到，不算。取線上離控制項較遠的那一側、
+      // 左中右三點，三點都被蓋住才跳過；畫面外的量不到，照算。
+      const lineAbove = l.el.contains(c) ? l.side === 'top' : l.y2 <= rc.top + 2;
+      const my = lineAbove ? l.y1 + 0.2 : l.y2 - 0.2;
+      const xs = [x1 + 2, (x1 + x2) / 2, x2 - 2];
+      const covered = xs.every((mx) => {
+        if (mx < 0 || my < 0 || mx >= innerWidth || my >= innerHeight) return false;
         const hit = document.elementFromPoint(mx, my);
-        if (hit && hit !== l.el && !l.el.contains(hit) && !hit.contains(l.el)) continue;
-      }
+        return !!hit && hit !== l.el && !l.el.contains(hit) && !hit.contains(l.el);
+      });
+      if (covered) continue;
       const key = describe(c) + '|' + describe(l.el) + '|' + l.side;
       if (seen.has(key)) continue;
       seen.add(key);
