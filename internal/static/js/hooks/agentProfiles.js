@@ -61,6 +61,20 @@ function agentProfileCurrent(options, value) {
   return d ? d.name : AGENT_SERVER_ACCOUNT;
 }
 
+/** 會話切換了帳號或工作目錄時發出的事件；App 收到後更新手上的會話資料。 */
+const SESSION_LAUNCH_EVENT = 'ra-session-launch-changed';
+
+/**
+ * 通知 App 某個會話的啟動設定變了。手機在聊天畫面時沒有掛側欄，不會重抓會話清單，
+ * 不通知的話標題列和「切換啟動設定」會一直停在舊帳號。
+ */
+function notifySessionLaunchChanged(sessionId, agentProfile, workDir) {
+  if (!sessionId) return;
+  window.dispatchEvent(new CustomEvent(SESSION_LAUNCH_EVENT, {
+    detail: { id: sessionId, agent_profile: agentProfile || '', work_dir: workDir || '' },
+  }));
+}
+
 /** 既有會話存的帳號轉成選單值：空字串是伺服器預設登入，不是「跟著預設走」。 */
 function sessionProfileValue(profile) {
   return profile || AGENT_SERVER_ACCOUNT;

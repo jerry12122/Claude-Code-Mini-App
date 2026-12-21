@@ -485,6 +485,8 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
         }
         if (msg.type === 'launch_changed') {
           setAccountOffer(null);
+          // 伺服器預設登入時 agent_profile 是空字串，JSON 會省略
+          notifySessionLaunchChanged(activeSessionRef.current, msg.agent_profile, msg.work_dir);
           return;
         }
         if (msg.type === 'codex_mode_changed') {

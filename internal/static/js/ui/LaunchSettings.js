@@ -14,7 +14,8 @@ function launchSummary(session, profiles) {
 function LaunchSettingsDialog({ session, onClose }) {
   const dialogRef = useRef(null);
   const titleId = React.useId();
-  const [profile, setProfile] = useState(sessionProfileValue(session.agent_profile));
+  const initialProfile = sessionProfileValue(session.agent_profile);
+  const [profile, setProfile] = useState(initialProfile);
   const [workDir, setWorkDir] = useState(session.work_dir || '');
   const [carry, setCarry] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -31,11 +32,13 @@ function LaunchSettingsDialog({ session, onClose }) {
     try {
       const res = await apiFetch(`/sessions/${encodeURIComponent(session.id)}/launch`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ agent_profile: profile, work_dir: workDir.trim(), carry: hasConversation && supportsCopy && carry }),
+        // 沒動帳號就送空字串（不變），避免手上的會話資料過時時把帳號改回去
+        body: JSON.stringify({ agent_profile: profile === initialProfile ? '' : profile, work_dir: workDir.trim(), carry: hasConversation && supportsCopy && carry }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || '沒有切換成功，請稍後再試');
       if (data.changed) {
+        notifySessionLaunchChanged(session.id, data.agent_profile, data.work_dir);
         showToast(data.fresh ? '已切換，對話紀錄沒帶過去，下一則會附上最近的對話摘錄' : '已切換，下一則訊息開始生效');
       }
       dialogRef.current?.close();
