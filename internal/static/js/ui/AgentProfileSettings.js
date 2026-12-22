@@ -15,7 +15,7 @@ function AgentLoginStatus({ login, missing = false }) {
 function AgentLoginHint({ agentType, dir }) {
   return (
     <p className="ra-acct-note">
-      尚未登入。在伺服器上執行這一行，登入後重新整理這頁：
+      在伺服器上執行這一行，登入後重新整理這頁：
       <code className="ra-mono">{agentProfileLoginCommand(agentType, dir)}</code>
     </p>
   );

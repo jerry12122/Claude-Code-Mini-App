@@ -99,7 +99,7 @@ function SharesSection({ onJumpToSession = null }) {
   const visible = shares.filter((s) => filter === 'all' || (filter === 'active' ? isActive(s) : !isActive(s)));
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="ra-set-body flex min-w-0 flex-col gap-6">
       {/* 標題已在設定頁頂端，這裡不再重複「分享」兩字 */}
       <p className="text-[13px] leading-5 text-ra-t3">管理連結與 PIN。結束分享會立刻請訪客離開；清除紀錄不會刪會話。</p>
       <div className="flex flex-wrap items-center gap-2">

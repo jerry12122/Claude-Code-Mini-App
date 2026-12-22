@@ -319,8 +319,9 @@ def test_settings_contrast_spacing_and_focus(page, login):
     login()
     _, dialog = open_settings(page)
     enter(dialog, "一般")
+    # 一般頁每組只有一列，組內最後一列本來就不畫底線；這裡只量留白，底線看外觀頁
     general = group_gaps(page, "以一般使用者權限開啟 VSCode")
-    assert general["titleGap"] >= 16 and general["groupGap"] >= 16 and general["border"] >= 1, general
+    assert general["titleGap"] >= 16 and general["groupGap"] >= 16, general
     shot(page, "desktop/general")
     enter(dialog, "外觀")
     appearance = group_gaps(page, "Markdown 顏色")
@@ -467,7 +468,8 @@ def test_settings_real_shares(page, login):
             """() => {
               const dialog = document.querySelector('dialog.ra-dialog-settings');
               const d = dialog.getBoundingClientRect();
-              return [...dialog.querySelectorAll('[data-share-id]')].map((row) => {
+              // 已結束的分享只留狀態列，沒有連結可複製
+              return [...dialog.querySelectorAll('[data-share-id]')].filter((row) => row.querySelector('button[aria-label="複製連結"]')).map((row) => {
                 const copy = row.querySelector('button[aria-label="複製連結"]');
                 copy.scrollIntoView({block: 'nearest', inline: 'nearest'});
                 const b = copy.getBoundingClientRect();
@@ -528,7 +530,7 @@ def test_settings_rows_do_not_squeeze_on_phone(page, login, width, height):
     _, dialog = open_settings(page)
     for label in NARROW_SECTIONS:
         enter(dialog, label)
-        expect(dialog.locator(".ra-set-row").first).to_be_visible()
+        expect(dialog.locator(".ra-set-body").first).to_be_visible()
         result = page.evaluate(
             """() => {
               const dialog = document.querySelector('dialog.ra-dialog-settings');

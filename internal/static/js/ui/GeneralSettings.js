@@ -293,7 +293,7 @@ function GeneralSection({ part = 'general' } = {}) {
     <div className="ra-set-body">
       {errorNote}
       <SettingsGroup title="模型">
-        <SettingRow name="模型清單" hint="啟動時會向各 CLI 取得可用模型。選單裡沒看到新模型時按這裡，不必重啟。聊天的模型選單最下面也有同一個按鈕。"
+        <SettingRow name="模型清單" hint="選單裡沒看到新模型時按這裡，不必重啟。聊天的模型選單最下面也有同一項。"
           control={<button type="button" onClick={refreshModels} disabled={refreshingModels} className={settingsBtnCls}>
             <RaIcon name="refresh" className={`w-4 h-4${refreshingModels ? ' animate-spin motion-reduce:animate-none' : ''}`} />
             {refreshingModels ? '更新中…' : '重新抓取模型清單'}
