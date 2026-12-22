@@ -130,7 +130,7 @@ function MCPSettings() {
             {passwordField('mcp-enable-password')}
             <div className="flex flex-wrap gap-2">
               <button type="submit" className="ra-btn ra-btn-danger" disabled={busy}>{busy ? '開啟中…' : '開啟'}</button>
-              <button type="button" className={settingsGhostCls} onClick={() => { setEnabling(false); setPassword(''); setError(''); }}>取消</button>
+              <button type="button" className={settingsBtnCls} onClick={() => { setEnabling(false); setPassword(''); setError(''); }}>取消</button>
             </div>
           </form>
         )}
@@ -149,7 +149,7 @@ function MCPSettings() {
             <code className="ra-mono block select-all break-all rounded-lg border border-ra-line bg-ra-bg px-3 py-2 text-sm text-ra-t1">{secret.value}</code>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={settingsPrimaryCls} onClick={() => copy(secret.value, ' token')}>複製 token</button>
-              <button type="button" className={settingsGhostCls} onClick={() => setSecret(null)}>我存好了</button>
+              <button type="button" className={settingsBtnCls} onClick={() => setSecret(null)}>我存好了</button>
             </div>
           </div>
         )}
@@ -167,7 +167,7 @@ function MCPSettings() {
             {passwordField('mcp-token-password')}
             <div className="flex flex-wrap gap-2">
               <button type="submit" className={settingsPrimaryCls} disabled={busy}>{busy ? '產生中…' : '產生'}</button>
-              <button type="button" className={settingsGhostCls} onClick={() => { setCreating(false); setPassword(''); setError(''); }}>取消</button>
+              <button type="button" className={settingsBtnCls} onClick={() => { setCreating(false); setPassword(''); setError(''); }}>取消</button>
             </div>
           </form>
         ) : (

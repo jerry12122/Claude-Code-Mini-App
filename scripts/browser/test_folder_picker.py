@@ -87,7 +87,7 @@ def test_desktop_folder_picker(page, login, app, width, height, theme):
     dialog = open_agent_profiles(page)
     claude = dialog.locator(".ra-set-group").filter(
         has=page.locator(".ra-set-group-title", has_text=re.compile("^Claude$")))
-    expect(claude.locator(".ra-set-row", has_text="伺服器預設登入").first).to_be_visible()
+    expect(claude.locator(".ra-acct", has_text="伺服器預設登入").first).to_be_visible()
     other = claude.get_by_role("button", name="指定其他位置", exact=True)
     field = claude.get_by_label("Claude 設定目錄", exact=True)
     if other.count():

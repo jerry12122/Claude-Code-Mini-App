@@ -36,7 +36,7 @@ function AccountSwitchCard({ session, offer, onContinue, onDismiss }) {
             {c.percent != null && busy !== c.name ? `（已用 ${Math.round(c.percent)}%）` : ''}
           </button>
         ))}
-        <button type="button" disabled={!!busy} onClick={onDismiss} className="ra-btn ra-btn-quiet">先不要</button>
+        <button type="button" disabled={!!busy} onClick={onDismiss} className="ra-btn">先不要</button>
       </div>
       {error ? <div role="alert" className="mt-1 text-xs text-red-300">{error}</div> : null}
     </div>

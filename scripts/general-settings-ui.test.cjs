@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
 const core = fs.readFileSync(path.join(root, 'internal/static/js/core/core.js'), 'utf8');
-const modal = fs.readFileSync(path.join(root, 'internal/static/js/ui/SettingsModal.js'), 'utf8');
+const modal = fs.readFileSync(path.join(root, 'internal/static/js/ui/GeneralSettings.js'), 'utf8');
 
 function sliceBetween(source, startMark, endMark) {
   const start = source.indexOf(startMark);
@@ -163,7 +163,7 @@ assert.equal(rolled.general.quotaGuardPercent, 75);
 assert.equal(rolled.general.vscodeNoAdmin, true);
 assert.equal(rolled.error, '伺服器未存到');
 
-const section = sliceBetween(modal, 'function GeneralSection', 'const THEME_FIELD_OPTIONS');
+const section = modal.slice(modal.indexOf('function GeneralSection'));
 const shown = section.match(/\{error\}/g) || [];
 assert.equal(shown.length, 1, '一般設定錯誤只呈現一次');
 assert.equal((section.match(/role="alert"/g) || []).length, 1);

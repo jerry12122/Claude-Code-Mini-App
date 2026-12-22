@@ -99,28 +99,23 @@ function SharesSection({ onJumpToSession = null }) {
   const visible = shares.filter((s) => filter === 'all' || (filter === 'active' ? isActive(s) : !isActive(s)));
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <h3 className="text-[15px] font-medium leading-6 text-ra-t1">分享</h3>
-        <p className="text-[13px] leading-5 text-ra-t3">管理連結與 PIN。結束分享會立刻請訪客離開；清除紀錄不會刪會話。</p>
-      </div>
+    <div className="ra-set-body flex min-w-0 flex-col gap-6">
+      {/* 標題已在設定頁頂端，這裡不再重複「分享」兩字 */}
+      <p className="text-[13px] leading-5 text-ra-t3">管理連結與 PIN。結束分享會立刻請訪客離開；清除紀錄不會刪會話。</p>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-ra-line bg-ra-sunken p-1" role="group" aria-label="分享狀態">
+        <div className="ra-set-seg max-w-full flex-wrap" role="group" aria-label="分享狀態">
           {SHARE_FILTERS.map((f) => (
-            <button key={f.id} type="button" onClick={() => setFilter(f.id)}
-              aria-pressed={filter === f.id}
-              className={`min-h-12 rounded-md px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text sm:min-h-10 ${filter === f.id ? 'bg-ra-card font-medium text-ra-t1' : 'text-ra-t3 hover:text-ra-t1'}`}>
+            <button key={f.id} type="button" onClick={() => setFilter(f.id)} aria-pressed={filter === f.id}>
               {f.label}
             </button>
           ))}
         </div>
-        <button type="button" onClick={revokeAll} disabled={activeCount === 0}
-          className="ra-btn ra-btn-danger">
-          結束全部（{activeCount}）
-        </button>
-        <button type="button" onClick={() => clearEnded()} disabled={!endedCount || clearing}
-          className="min-h-12 rounded-lg border border-ra-line bg-ra-card px-3 text-sm font-medium text-ra-t1 hover:bg-ra-raised disabled:cursor-default disabled:opacity-40 sm:min-h-10">
+        <span className="flex-1" aria-hidden="true" />
+        <button type="button" onClick={() => clearEnded()} disabled={!endedCount || clearing} className="ra-btn">
           {clearing ? '清除中…' : `清除已結束（${endedCount}）`}
+        </button>
+        <button type="button" onClick={revokeAll} disabled={activeCount === 0} className="ra-btn ra-btn-danger">
+          結束全部（{activeCount}）
         </button>
       </div>
 
