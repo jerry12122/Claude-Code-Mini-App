@@ -242,6 +242,14 @@ func TestEmptyWorkDirDoesNotOccupyFolder(t *testing.T) {
 	if got := NextToRun(occupying, waiting, defaultLimits()); len(got) != 0 {
 		t.Fatalf("Windows 磁碟根目錄應視為同一個：got %v", ids(got))
 	}
+
+	// path.Clean("") 會變成 "."，空字串必須在 Clean 之前就當成沒選資料夾。
+	occupying = []Job{job("dot", "claude", ".", false)}
+	waiting = []Job{job("empty", "codex", "", false)}
+	got = NextToRun(occupying, waiting, defaultLimits())
+	if len(got) != 1 || got[0].ID != "empty" {
+		t.Fatalf("空資料夾不該被 path.Clean 收成 . 而互擋：got %v", ids(got))
+	}
 }
 
 func TestCleanedPathsShareFolder(t *testing.T) {
@@ -255,6 +263,14 @@ func TestCleanedPathsShareFolder(t *testing.T) {
 	waiting = []Job{job("dotdot", "codex", `C:\r\a\..\a`, false)}
 	if got := NextToRun(occupying, waiting, defaultLimits()); len(got) != 0 {
 		t.Fatalf("Windows 路徑整理後同一資料夾應排隊：got %v", ids(got))
+	}
+
+	// 上層與子資料夾不算同一個，這是刻意保留的行為。
+	occupying = []Job{job("parent", "claude", "/r", false)}
+	waiting = []Job{job("child", "codex", "/r/sub", false)}
+	got := NextToRun(occupying, waiting, defaultLimits())
+	if len(got) != 1 || got[0].ID != "child" {
+		t.Fatalf("上層與子資料夾應可同時跑：got %v", ids(got))
 	}
 }
 
@@ -363,4 +379,43 @@ func TestReportBatchWindowStartsAtReportTime(t *testing.T) {
 	if len(flushed) != 2 || flushed[0].TaskID != "a" || flushed[1].TaskID != "b" {
 		t.Fatalf("從第一筆 At 起算滿 3 秒應交出：%+v", flushed)
 	}
+}
+
+func TestMergeReportsAgreesWithReportBatch(t *testing.T) {
+	base := time.Date(2026, 12, 22, 11, 0, 0, 0, time.UTC)
+	reports := []Report{
+		{TaskID: "t1", At: base},
+		{TaskID: "t2", At: base.Add(2 * time.Second)},
+		{TaskID: "t3", At: base.Add(3 * time.Second)},
+		{TaskID: "t4", At: base.Add(5 * time.Second)},
+	}
+	window := 3 * time.Second
+	want := MergeReports(reports, window)
+
+	b := NewReportBatch(window)
+	var got [][]Report
+	for _, r := range reports {
+		if flushed := b.Add(r, r.At); len(flushed) > 0 {
+			got = append(got, flushed)
+		}
+	}
+	if flushed := b.FlushDue(reports[len(reports)-1].At.Add(window)); len(flushed) > 0 {
+		got = append(got, flushed)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("兩種寫法批數不同：batch=%d merge=%d", len(got), len(want))
+	}
+	for i := range want {
+		if reportIDs(got[i]) != reportIDs(want[i]) {
+			t.Fatalf("第 %d 批不一致：batch=%s merge=%s", i, reportIDs(got[i]), reportIDs(want[i]))
+		}
+	}
+}
+
+func reportIDs(reports []Report) string {
+	ids := make([]string, len(reports))
+	for i, r := range reports {
+		ids[i] = r.TaskID
+	}
+	return strings.Join(ids, ",")
 }
