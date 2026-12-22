@@ -4,7 +4,7 @@
 
 ## Agents & sessions
 
-- **Multi-agent** — Claude Code, Cursor Agent, Codex, Antigravity (`agy`, NDJSON streaming), Kiro ACP (interactive permission prompts over Agent Client Protocol); per session. Existing Kiro CLI sessions keep working, but new ones use Kiro ACP. Legacy `gemini` sessions use the Antigravity runner; choose Antigravity for new sessions. Supported model lists are fetched from each CLI on startup (Claude included) and can be refreshed without a restart from Settings → General
+- **Multi-agent** — Claude Code, Cursor Agent, Codex, Antigravity (`agy`, NDJSON streaming), Kiro ACP (interactive permission prompts over Agent Client Protocol); per session. Existing Kiro CLI sessions keep working, but new ones use Kiro ACP. Legacy `gemini` sessions use the Antigravity runner; choose Antigravity for new sessions. Supported model lists are fetched from each CLI on startup (Claude included) and can be refreshed without a restart from the bottom of the model selector or Settings → General
 - **Sessions** — Multiple conversations, each with its own agent, `work_dir` and permission mode
 - **Permissions** — Shows the full command / file content. Claude prompt-tool and Kiro ACP approve a single operation; the legacy Claude denial flow allows the listed tools for the retry run. Edit tools can also be allowed with auto-accept edits
 - **Usage bars** — The session header shows account usage as progress bars (e.g. Claude `5h 16% · Week 9%`, with the plan when known). Antigravity shows separate Gemini and Claude/GPT allowances; the compact mobile badge shows the highest usage percentage
@@ -48,7 +48,7 @@ go build -tags production -ldflags "-H windowsgui" -o claude-miniapp-desktop.exe
 
 Put the exe next to `config.yaml` and `internal/static/` (same layout as the server binary). From a repo checkout, `go run ./cmd/desktop` uses the working directory's config. `-tags production` embeds the frontend in the exe and turns off Wails debug logging. The in-app updater needs it, so release builds always use it. `go run ./cmd/desktop` stays in development mode and reads `internal/static/` from disk.
 
-Frontend files are served from disk, so editing `internal/static/` only needs a reload (F5), not a rebuild. If a change still doesn't show up, use Settings → General → "Clear cache & reload".
+Frontend files are served from disk, so editing `internal/static/` only needs a reload (F5), not a rebuild. If a change still doesn't show up, use Settings → About & updates (關於與更新) → "Clear cache & reload".
 
 ### Desktop auto-update
 

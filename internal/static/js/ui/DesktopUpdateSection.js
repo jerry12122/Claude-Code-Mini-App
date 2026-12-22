@@ -33,8 +33,8 @@ function DesktopUpdateSection({ status, laterVersion = '', request, later, showO
     request('restart');
   };
 
-  const updatePrimaryCls = 'inline-flex min-h-12 items-center justify-center rounded-lg bg-ra-t1 px-3 text-sm font-medium text-ra-bg hover:bg-ra-t2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ra-accent-text disabled:opacity-40 sm:min-h-10';
-  const updateSecondaryCls = 'inline-flex min-h-12 items-center justify-center rounded-lg border border-ra-line bg-ra-card px-3 text-sm font-medium text-ra-t1 hover:bg-ra-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text disabled:opacity-40 sm:min-h-10';
+  const updatePrimaryCls = 'ra-btn ra-btn-primary';
+  const updateSecondaryCls = 'ra-btn';
 
   return (
     <div className="flex flex-col gap-4">

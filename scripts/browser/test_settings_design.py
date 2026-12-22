@@ -266,7 +266,14 @@ def test_general_keeps_its_own_save(page, login):
     enter(dialog, "一般")
     expect(dialog.get_by_role("button", name="儲存", exact=True)).to_have_count(0)
     expect(dialog.get_by_role("button", name="還原預設", exact=True)).to_have_count(0)
+    # 一般頁只放常用的幾項，模型清單在最上面；全域指令搬到「Agent 指令」
+    first = dialog.locator(".ra-set-group-title").first
+    expect(first).to_have_text("模型")
+    expect(dialog.get_by_role("button", name="重新抓取模型清單")).to_be_in_viewport()
+    expect(dialog.get_by_role("button", name="儲存全域指令")).to_have_count(0)
+    enter(dialog, "Agent 指令")
     expect(dialog.get_by_role("button", name="儲存全域指令")).to_be_visible()
+    enter(dialog, "一般")
     box = page.locator("#vscode-no-admin")
     expect(box).to_be_enabled()
     with page.expect_response(lambda r: r.url.endswith("/settings/general") and r.request.method == "PUT") as saved:
@@ -345,8 +352,8 @@ def test_settings_contrast_spacing_and_focus(page, login):
     assert dialog_name(dialog) == "外觀"
     assert save.bounding_box()["height"] >= 47
     shot(page, "mobile/appearance")
-    enter(dialog, "一般")
-    assert dialog_name(dialog) == "一般"
+    enter(dialog, "Agent 指令")
+    assert dialog_name(dialog) == "Agent 指令"
     instruction = dialog.get_by_role("button", name="儲存全域指令")
     assert instruction.bounding_box()["height"] >= 47
     shot(page, "mobile/general")
@@ -510,7 +517,7 @@ def test_agent_profile_form_opens_in_place(page, login, width, height):
     expect(add).to_be_focused()
 
 
-NARROW_SECTIONS = ["Agent 帳號", "MCP", "鎖定", "伺服器"]
+NARROW_SECTIONS = ["Agent 帳號", "MCP", "登入與鎖定", "伺服器"]
 
 
 @pytest.mark.parametrize("width,height", [(390, 844), (320, 640)])
@@ -543,7 +550,7 @@ DIVIDER_GAPS = "\n".join(
     line for line in (Path(__file__).with_name("divider_gaps.js")).read_text(encoding="utf-8").splitlines()
     if not line.startswith("//")
 )
-ALL_SECTIONS = ["一般", "外觀", "權限與自動化", "Agent 帳號", "MCP", "分享", "帳號", "鎖定", "伺服器", "系統資源與日誌", "關於與更新"]
+ALL_SECTIONS = ["一般", "外觀", "通知", "Agent 帳號", "Agent 指令", "權限與自動化", "MCP", "分享", "登入與鎖定", "伺服器", "系統資源與日誌", "關於與更新"]
 
 
 @pytest.mark.parametrize("width,height,theme", [(1280, 800, "dark"), (390, 844, "light")])

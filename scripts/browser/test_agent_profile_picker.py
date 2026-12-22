@@ -179,9 +179,9 @@ def test_settings_marks_server_login_default(page, one_account):
     dialog.get_by_role("navigation", name="設定分類").get_by_role("button", name=re.compile("^Agent 帳號")).click()
     claude = dialog.locator(".ra-set-group").filter(
         has=page.locator(".ra-set-group-title", has_text=re.compile("^Claude$")))
-    row = claude.locator(".ra-set-row", has_text=SERVER).first
+    row = claude.locator(".ra-acct", has_text=SERVER).first
     expect(row).to_contain_text("預設")
-    expect(claude.locator(".ra-set-row", has_text="公司").first).to_contain_text("登入的帳號：work@example.com · Pro")
+    expect(claude.locator(".ra-acct", has_text="公司").first).to_contain_text("登入的帳號：work@example.com · Pro")
     shot(page, "settings-agent-profiles")
 
 
@@ -230,7 +230,7 @@ def test_identity_without_accounts(page, server_login, width, height, theme):
     dialog.get_by_role("navigation", name="設定分類").get_by_role("button", name=re.compile("^Agent 帳號")).click()
     claude = dialog.locator(".ra-set-group").filter(
         has=page.locator(".ra-set-group-title", has_text=re.compile("^Claude$")))
-    row = claude.locator(".ra-set-row", has_text=SERVER).first
+    row = claude.locator(".ra-acct", has_text=SERVER).first
     expect(row).to_contain_text("登入的帳號：server@example.com · Max")
     row.scroll_into_view_if_needed()
     shot(page, f"identity/{width}-{theme}-settings")

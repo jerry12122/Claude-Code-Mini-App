@@ -29,7 +29,7 @@ const LogRow = React.memo(function LogRow({ e }) {
   );
 });
 
-const logBtnCls = 'inline-flex min-h-12 items-center justify-center self-end rounded-lg border border-ra-line bg-ra-card px-3 text-sm font-medium text-ra-t1 hover:bg-ra-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text disabled:opacity-40 sm:min-h-10';
+const logBtnCls = 'ra-btn self-end';
 const logControlCls = 'min-h-12 rounded-lg border border-ra-line bg-ra-bg px-3 text-base text-ra-t1 placeholder:text-ra-t5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text sm:min-h-10';
 
 function LogsSection() {

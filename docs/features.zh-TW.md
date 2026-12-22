@@ -4,7 +4,7 @@
 
 ## 代理與 Session
 
-- **多代理** — Claude Code、Cursor Agent、Codex、Antigravity（`agy`，NDJSON 串流）、Kiro ACP（透過 Agent Client Protocol 提供互動式授權提示）；依 Session 選擇。既有 Kiro CLI Session 仍可執行，新建請改用 Kiro ACP；舊 `gemini` Session 使用 Antigravity runner，新建請選 Antigravity。支援的模型清單於啟動時向各 CLI 取得（含 Claude），也可在 設定 → 一般 不重啟直接重新抓取
+- **多代理** — Claude Code、Cursor Agent、Codex、Antigravity（`agy`，NDJSON 串流）、Kiro ACP（透過 Agent Client Protocol 提供互動式授權提示）；依 Session 選擇。既有 Kiro CLI Session 仍可執行，新建請改用 Kiro ACP；舊 `gemini` Session 使用 Antigravity runner，新建請選 Antigravity。支援的模型清單於啟動時向各 CLI 取得（含 Claude），也可在模型選單最下面或 設定 → 一般 不重啟直接重新抓取
 - **Session 管理** — 多對話、各自綁定代理、`work_dir` 與權限模式
 - **權限流程** — 顯示完整指令／檔案內容；Claude prompt-tool 與 Kiro ACP 可允許單次操作。舊 Claude 遭拒後選「允許工具並重試」，會在本次重試放行列出的工具；編輯類工具另可允許並自動允許編輯
 - **用量進度條** — Session header 以進度條顯示帳戶用量（如 Claude `5h 16% · Week 9%`，已知方案時一併顯示）；Antigravity 分別顯示 Gemini 與 Claude/GPT 額度，手機精簡徽章顯示最高使用率
@@ -48,7 +48,7 @@ go build -tags production -ldflags "-H windowsgui" -o claude-miniapp-desktop.exe
 
 exe 要跟 `config.yaml`、`internal/static/` 放在一起（與伺服器版相同）。在專案根目錄開發時，`go run ./cmd/desktop` 會用目前工作目錄的設定。`-tags production` 會把前端嵌入執行檔，並關掉 Wails 的 debug log。桌面程式內更新需要此標籤，發佈版一律使用。`go run ./cmd/desktop` 維持開發模式，讀取磁碟上的 `internal/static/`。
 
-前端檔案是直接從磁碟讀取，改 `internal/static/` 只需重新載入（F5），不必重新編譯。若改了仍沒生效，到 設定 → 一般 →「清除快取並重新載入」。
+前端檔案是直接從磁碟讀取，改 `internal/static/` 只需重新載入（F5），不必重新編譯。若改了仍沒生效，到 設定 → 關於與更新 →「清除快取並重新載入」。
 
 ### 桌面版自動更新
 
