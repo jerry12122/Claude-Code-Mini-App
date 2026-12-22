@@ -67,6 +67,28 @@
   <link id="hljs-theme-light" rel="stylesheet" href="./js/vendor/github.min.css" disabled />
   <style>
     .room-screen { container-type: inline-size; display: flex; flex-direction: column; height: 100%; max-height: 100%; min-height: 0; min-width: 0; }
+    .task-screen { container-type: inline-size; display: flex; flex-direction: column; height: 100%; max-height: 100%; min-height: 0; min-width: 0; background: oklch(var(--ra-bg)); }
+    .task-header { flex-wrap: wrap; min-width: 0; max-width: 100%; padding-top: calc(0.35rem + env(safe-area-inset-top) + var(--tg-content-safe-top)); }
+    .task-header.flex-col { flex-wrap: nowrap; }
+    .task-workspace { position: relative; display: flex; min-height: 0; min-width: 0; }
+    .task-drawer, .task-members-pane { display: none; min-width: 0; min-height: 0; background: oklch(var(--ra-sunken)); }
+    .task-drawer.is-open, .task-members-pane.is-open { display: flex; flex-direction: column; }
+    .task-main { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; }
+    .task-main > * { flex: 1 1 0; min-height: 0; min-width: 0; }
+    .task-drawer-backdrop, .task-members-backdrop { position: absolute; inset: 0; border: 0; background: #0008; z-index: 20; }
+    .task-icon-btn, .task-list-item, .task-member-row { min-block-size: 44px; min-height: 44px; }
+    @container (max-width: 959px) {
+      .task-drawer.is-open { position: absolute; inset: 0 auto 0 0; z-index: 30; width: min(20rem, 86vw); box-shadow: 8px 0 24px #0006; }
+      .task-members-pane.is-open { position: absolute; inset: auto 0 0; z-index: 30; max-height: min(70dvh, 28rem); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px #0006; }
+    }
+    @container (min-width: 960px) {
+      .task-workspace { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr) minmax(12rem, 16rem); }
+      .task-screen-sidebar .task-workspace { grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem); }
+      .task-drawer, .task-members-pane, .task-drawer.is-open, .task-members-pane.is-open { display: flex; flex-direction: column; position: static; width: auto; max-height: none; box-shadow: none; }
+      .task-drawer { border-right: 1px solid oklch(var(--ra-line-soft)); }
+      .task-members-pane { border-left: 1px solid oklch(var(--ra-line-soft)); background: oklch(var(--ra-card)); }
+      .task-drawer-backdrop, .task-members-backdrop { display: none; }
+    }
     .ra-session-card.room-list-card { padding: 0; }
     .room-list-card button.room-list-open,
     .room-list-card button.room-list-menu { position: relative; }
@@ -1148,6 +1170,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/systemStats.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/fileBrowser.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/rooms.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/hooks/useTasks.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/roomPoller.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/useRoomTimeline.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/useRoomApproval.js"></script>
@@ -1207,6 +1230,9 @@
 <script type="text/babel" data-presets="react-classic" src="./js/session/RoomApprovalCard.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/RoomView.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/RoomFormModal.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/session/TaskMembers.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/session/TaskFormModal.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/session/TasksSection.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/RoomsSection.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/SessionCategories.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/SessionView.js"></script>
@@ -1222,6 +1248,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/chat/QuotaResumeBanner.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/chat/AccountSwitchCard.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/chat/ChatView.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/session/TaskView.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/setup/setupForm.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/setup/SetupWizard.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/app.js"></script>

@@ -458,7 +458,10 @@ function App() {
     if (s) selectSession(s); else showToast('找不到這個會話（可能已被刪除）', { error: true });
   };
   const roomScreen = openRoomId
-    ? <RoomView key={openRoomId} roomId={openRoomId} sessions={sidebarSortedSessions} onClose={closeRoom} onOpenSession={openRoomMember} />
+    ? (roomIsTasksModeId(openRoomId)
+      ? <TaskView key={openRoomId} roomId={openRoomId} sessions={sidebarSortedSessions} onClose={closeRoom} onOpenComposer={openComposer}
+          sidebarVisible={isWideScreen && !sidebarCollapsed} />
+      : <RoomView key={openRoomId} roomId={openRoomId} sessions={sidebarSortedSessions} onClose={closeRoom} onOpenSession={openRoomMember} />)
     : null;
   const roomListProps = { activeRoomId: openRoomId, onOpenRoom: openRoom, onRoomDeleted: (id) => { if (id === openRoomId) setOpenRoomId(null); } };
 
@@ -467,7 +470,34 @@ function App() {
       if (creating) {
         return <NewSessionComposer prefill={composerPrefill} onCreated={handleCreated} onCancel={closeComposer} />;
       }
-      if (roomScreen) return roomScreen;
+      if (roomScreen) {
+        // 窄螢幕開任務空間時仍掛著 SessionView，/events 才收得到 tasks_changed。畫面本身藏起來。
+        // 一般工作室維持原本只顯示 roomScreen，避免改到既有行為。寬螢幕側欄本來就掛著 SessionView，這裡不再加第二條連線。
+        if (!roomIsTasksModeId(openRoomId)) return roomScreen;
+        return (
+          <>
+            <div hidden>
+              <SessionView
+                onEnter={selectSession}
+                onSessionsLoaded={mergeSessionMetaFromList}
+                onSortedSessionsChange={setSidebarSortedSessions}
+                activeSessionId={activePane === 'secondary' ? secondarySession?.id : session?.id}
+                onCreateNew={openComposer}
+                onOpenSettings={() => setSettingsOpen(true)}
+                hasUpdate={desktopUpdate.hasUpdate}
+                onOpenUpdate={desktopUpdate.openUpdate}
+                isSplit={isSplit}
+                onToggleSplit={toggleSplit}
+                isWideScreen={false}
+                onOpenOtherPane={openInOtherPane}
+                canOpenOtherPane={canOpenOtherPane}
+                {...roomListProps}
+              />
+            </div>
+            {roomScreen}
+          </>
+        );
+      }
       if (session && !mobileSessionList) {
         if (isSplit) {
           const effectiveSecondary = secondarySession || (Array.isArray(sidebarSortedSessions) ? sidebarSortedSessions.find((s) => s.id !== session.id) : null);

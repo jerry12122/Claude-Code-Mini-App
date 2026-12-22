@@ -1,0 +1,252 @@
+// ── 任務模式的純邏輯與 hook（無 JSX）────────────────────────
+// 網址、排序、表單與讀寫都放這裡。core/core.js 已接近行數上限，不再加任務網址。
+// GET /rooms 的項目要有 mode: "tasks" 才走新畫面；缺這個欄位時行為與舊工作室相同。
+
+const TASKS_CHANGED_EVENT = 'miniapp:tasks-changed';
+const TASK_OPEN_EVENT = 'miniapp:task-open';
+const TASK_TITLE_MAX = 100;
+const TASK_GOAL_MAX = 4000;
+const TASK_STATE_LABEL = {
+  queued: '排隊', running: '執行中', needs_you: '等你',
+  result: '有結果', done: '完成', stopped: '停止',
+};
+const TASK_STATE_RANK = { needs_you: 0, running: 1, result: 2, queued: 3, stopped: 4, done: 5 };
+
+const roomModeById = new Map();
+let pendingOpenTask = { roomId: '', taskId: '' };
+
+function roomTasksUrl(roomId) { return `/rooms/${encodeURIComponent(roomId)}/tasks`; }
+function taskUrl(id) { return `/tasks/${encodeURIComponent(id)}`; }
+function taskActionUrl(id, action) { return `${taskUrl(id)}/${encodeURIComponent(action)}`; }
+
+function roomIsTasksMode(room) {
+  return !!(room && room.mode === 'tasks');
+}
+
+function rememberRoomModes(rooms) {
+  roomModeById.clear();
+  for (const room of Array.isArray(rooms) ? rooms : []) {
+    if (room && room.id) roomModeById.set(room.id, room.mode === 'tasks' ? 'tasks' : 'workroom');
+  }
+}
+
+function roomIsTasksModeId(roomId) {
+  return roomModeById.get(roomId) === 'tasks';
+}
+
+function rememberOpenTask(roomId, taskId) {
+  pendingOpenTask = { roomId: String(roomId || ''), taskId: String(taskId || '') };
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(TASK_OPEN_EVENT, { detail: pendingOpenTask }));
+  }
+}
+
+function readOpenTask(roomId) {
+  return pendingOpenTask.roomId === roomId ? pendingOpenTask.taskId : '';
+}
+
+function taskStateLabel(state) {
+  return TASK_STATE_LABEL[state] || state || '';
+}
+
+function taskIsClosed(task) {
+  return !!(task && (task.state === 'done' || task.phase === 'done'));
+}
+
+/** 「需要你」最上面，其餘未完成依狀態，完成的另外收合。同狀態維持原順序。 */
+function splitTasksForList(tasks) {
+  const list = Array.isArray(tasks) ? tasks.slice() : [];
+  const open = [];
+  const done = [];
+  for (const task of list) (taskIsClosed(task) ? done : open).push(task);
+  const rank = (task) => {
+    const n = TASK_STATE_RANK[task && task.state];
+    return Number.isFinite(n) ? n : 9;
+  };
+  open.sort((a, b) => rank(a) - rank(b));
+  return { open, done };
+}
+
+function pickDefaultTaskId(tasks, preferredId) {
+  const list = Array.isArray(tasks) ? tasks : [];
+  if (preferredId && list.some((task) => task.id === preferredId)) return preferredId;
+  const { open, done } = splitTasksForList(list);
+  return (open[0] || done[0] || {}).id || '';
+}
+
+function taskAgentLabel(agentType) {
+  return (typeof AGENT_LABEL === 'object' && AGENT_LABEL[agentType]) || agentType || 'Claude';
+}
+
+function taskChatSession(task) {
+  if (!task) return null;
+  const session = task.session && typeof task.session === 'object' ? task.session : null;
+  if (session && session.id) return session;
+  if (!task.session_id) return null;
+  return {
+    id: task.session_id,
+    name: task.title || '任務',
+    agent_type: task.agent_type || 'claude',
+    work_dir: task.work_dir || '',
+    model: task.model || '',
+    effort: task.effort || '',
+    permission_mode: task.permission_mode || 'default',
+    status: task.state === 'running' ? 'running' : 'idle',
+  };
+}
+
+function taskCanCancel(task) {
+  const state = task && task.state;
+  return state === 'queued' || state === 'running' || state === 'needs_you' || state === 'result';
+}
+
+function taskCanDone(task) {
+  const state = task && task.state;
+  return state === 'result' || state === 'needs_you' || state === 'running' || state === 'stopped';
+}
+
+function taskCanReopen(task) {
+  const state = task && task.state;
+  return state === 'done' || state === 'stopped';
+}
+
+function taskFormInit(defaults) {
+  const d = defaults || {};
+  return {
+    title: '',
+    goal: '',
+    agent_type: d.agent_type || 'claude',
+    model: d.model || '',
+    effort: d.effort || '',
+    permission_mode: d.permission_mode || 'default',
+    work_dir: d.work_dir || '',
+  };
+}
+
+function taskFormError(form) {
+  const title = String(form && form.title || '').trim();
+  if (!title) return '請輸入任務標題';
+  if (title.length > TASK_TITLE_MAX) return `任務標題最多 ${TASK_TITLE_MAX} 個字`;
+  if (String(form && form.goal || '').length > TASK_GOAL_MAX) return `目標最多 ${TASK_GOAL_MAX} 個字`;
+  if (!String(form && form.agent_type || '').trim()) return '請選擇 agent';
+  if (!String(form && form.work_dir || '').trim()) return '請選擇資料夾';
+  return '';
+}
+
+function taskFormBody(form) {
+  return {
+    title: String(form.title || '').trim(),
+    goal: String(form.goal || '').trim(),
+    agent_type: form.agent_type || 'claude',
+    model: form.model || '',
+    effort: form.agent_type === 'cursor' ? '' : (form.effort || ''),
+    permission_mode: form.permission_mode || 'default',
+    work_dir: String(form.work_dir || '').trim(),
+  };
+}
+
+async function taskReadError(res, fallback) {
+  try {
+    const data = await res.json();
+    if (data && data.error) return data.error;
+  } catch (_) {}
+  return fallback;
+}
+
+function useRoomTasks(roomId) {
+  const [tasks, setTasks] = useState([]);
+  const [needsYou, setNeedsYou] = useState(0);
+  const [unread, setUnread] = useState(0);
+  const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);
+  const generation = useRef(0);
+
+  const load = useCallback(async () => {
+    if (!roomId) return;
+    const mine = ++generation.current;
+    try {
+      const res = await apiFetch(roomTasksUrl(roomId));
+      if (mine !== generation.current) return;
+      if (!res.ok) { setError(await taskReadError(res, '載入任務失敗')); return; }
+      const data = await res.json();
+      if (mine !== generation.current) return;
+      setTasks(Array.isArray(data && data.tasks) ? data.tasks : []);
+      setNeedsYou(Number(data && data.needs_you) || 0);
+      setUnread(Number(data && data.unread) || 0);
+      setError('');
+      setLoaded(true);
+    } catch (_) {
+      if (mine === generation.current) setError('載入任務失敗');
+    }
+  }, [roomId]);
+
+  useEffect(() => {
+    setLoaded(false);
+    setTasks([]);
+    load();
+    const onChanged = (event) => {
+      const detail = event && event.detail;
+      if (detail && detail.room_id && detail.room_id !== roomId) return;
+      load();
+    };
+    window.addEventListener(TASKS_CHANGED_EVENT, onChanged);
+    return () => { ++generation.current; window.removeEventListener(TASKS_CHANGED_EVENT, onChanged); };
+  }, [load, roomId]);
+
+  return { tasks, needsYou, unread, error, loaded, reload: load };
+}
+
+function useTaskDetail(taskId) {
+  const [task, setTask] = useState(null);
+  const [error, setError] = useState('');
+  const generation = useRef(0);
+
+  const load = useCallback(async () => {
+    if (!taskId) { setTask(null); setError(''); return; }
+    const mine = ++generation.current;
+    try {
+      const res = await apiFetch(taskUrl(taskId));
+      if (mine !== generation.current) return;
+      if (!res.ok) { setError(await taskReadError(res, '載入任務失敗')); setTask(null); return; }
+      const data = await res.json();
+      if (mine !== generation.current) return;
+      setTask(data);
+      setError('');
+    } catch (_) {
+      if (mine === generation.current) setError('載入任務失敗');
+    }
+  }, [taskId]);
+
+  useEffect(() => {
+    load();
+    const onChanged = (event) => {
+      const detail = event && event.detail;
+      if (detail && detail.task_id && detail.task_id !== taskId) return;
+      load();
+    };
+    window.addEventListener(TASKS_CHANGED_EVENT, onChanged);
+    return () => { ++generation.current; window.removeEventListener(TASKS_CHANGED_EVENT, onChanged); };
+  }, [load, taskId]);
+
+  return { task, error, reload: load };
+}
+
+async function postTaskAction(task, action) {
+  const res = await apiFetch(taskActionUrl(task.id, action), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revision: task.revision }),
+  });
+  if (!res.ok) throw new Error(await taskReadError(res, '更新任務失敗'));
+  return res.json();
+}
+
+async function createRoomTask(roomId, form) {
+  const res = await apiFetch(roomTasksUrl(roomId), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(taskFormBody(form)),
+  });
+  if (!res.ok) throw new Error(await taskReadError(res, '建立任務失敗'));
+  return res.json();
+}

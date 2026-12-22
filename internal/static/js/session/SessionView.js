@@ -118,7 +118,9 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
       ws.onopen = () => { retryDelay = 1000; load(); };
       ws.onmessage = (e) => {
         try {
-          if (JSON.parse(e.data).type !== 'sessions_changed') return;
+          const msg = JSON.parse(e.data);
+          if (msg.type === 'tasks_changed') window.dispatchEvent(new CustomEvent(TASKS_CHANGED_EVENT, { detail: msg }));
+          if (msg.type !== 'sessions_changed') return;
         } catch (_) { return; }
         clearTimeout(debounce);
         debounce = setTimeout(load, 150);

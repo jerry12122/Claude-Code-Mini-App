@@ -35,6 +35,17 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
   const [deleting, setDeleting] = useState(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const generation = useRef(0);
+  const [openTask, setOpenTask] = useState(() => ({ roomId: '', taskId: '' }));
+
+  useEffect(() => {
+    const sync = (event) => {
+      const detail = event && event.detail;
+      if (!detail) return;
+      setOpenTask({ roomId: String(detail.roomId || ''), taskId: String(detail.taskId || '') });
+    };
+    window.addEventListener(TASK_OPEN_EVENT, sync);
+    return () => window.removeEventListener(TASK_OPEN_EVENT, sync);
+  }, []);
 
   const load = useCallback(async () => {
     const mine = ++generation.current;
@@ -44,7 +55,9 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
       if (!res.ok) { setError(await readApiError(res, '載入工作室失敗')); return; }
       const data = await res.json();
       if (mine !== generation.current) return;
-      setRooms(Array.isArray(data) ? data : []);
+      const list = Array.isArray(data) ? data : [];
+      rememberRoomModes(list);
+      setRooms(list);
       setError(''); setLoaded(true);
     } catch (_) {
       if (mine === generation.current) setError('載入工作室失敗');
@@ -125,6 +138,10 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
                   className="room-list-menu shrink-0 min-w-[32px] rounded-lg text-ra-t4 hover:bg-ra-raised hover:text-ra-t1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400"
                   onClick={(e) => { e.stopPropagation(); setMenu(openContextPayload(e, { roomId: r.id }, touch)); }}>⋯</button>
               </div>
+              {roomIsTasksMode(r) ? (
+                <TasksSection room={r} activeTaskId={openTask.roomId === r.id ? openTask.taskId : ''} touch={touch}
+                  onOpenTask={(roomId) => onOpenRoom(roomId)} />
+              ) : null}
             </li>
           );
         })}
