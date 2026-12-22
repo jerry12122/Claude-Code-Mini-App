@@ -99,14 +99,33 @@ function agentProfileLabel(p) {
   return p.label || p.name;
 }
 
-function useAgentProfiles() {
+/** enabled 為 false 時不向伺服器要清單（訪客沒有權限讀帳號）。 */
+function useAgentProfiles(enabled = true) {
   const [data, setData] = useState(agentProfilesCache || { profiles: [], agents: [] });
   useEffect(() => {
+    if (!enabled) return undefined;
     let alive = true;
     const sync = () => { if (alive && agentProfilesCache) setData(agentProfilesCache); };
     loadAgentProfiles().then(sync);
     window.addEventListener(AGENT_PROFILES_EVENT, sync);
     return () => { alive = false; window.removeEventListener(AGENT_PROFILES_EVENT, sync); };
-  }, []);
+  }, [enabled]);
   return data;
+}
+
+/**
+ * 既有會話用的帳號（唯讀）：不同帳號的 CLI 對話紀錄不相通，會話建立後不能換帳號，只顯示。
+ * 回傳 { label, idText, text }；沒加帳號、也讀不到伺服器預設登入的資訊時回 null（不顯示）。
+ */
+function sessionAccountInfo(data, session, agentType) {
+  if (!session) return null;
+  const type = session.agent_type || agentType;
+  if (!type || type === 'telegram') return null;
+  const options = agentProfileOptions(data, type);
+  const value = sessionProfileValue(session.agent_profile);
+  const p = options.find((o) => o.name === value) || (session.agent_profile ? { name: session.agent_profile } : null);
+  if (!p) return null;
+  const label = agentProfileLabel(p) || p.name;
+  const idText = agentIdentityText(p.identity);
+  return { label, idText, text: idText ? `${label} · ${idText}` : label };
 }

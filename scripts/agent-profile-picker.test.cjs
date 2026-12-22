@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../internal/static/js/hooks/agentProfiles.js'), 'utf8');
 const context = vm.createContext({ console, window: { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} }, Event: class {} });
 vm.runInContext(source, context);
-const { agentProfileOptions, agentProfileCurrent, sessionProfileValue, agentIdentityText } = context;
+const { agentProfileOptions, agentProfileCurrent, sessionProfileValue, agentIdentityText, sessionAccountInfo } = context;
 const SERVER = '@server';
 
 const agents = [{ agent_type: 'claude', default_login: 'yes' }, { agent_type: 'codex', default_login: 'no' }];
@@ -70,4 +70,26 @@ test('既有會話的空帳號是伺服器預設登入', () => {
   assert.strictEqual(sessionProfileValue(''), SERVER);
   assert.strictEqual(sessionProfileValue(undefined), SERVER);
   assert.strictEqual(sessionProfileValue('work'), 'work');
+});
+
+test('既有會話唯讀顯示用哪個帳號', () => {
+  const withId = [{ agent_type: 'claude', default_login: 'yes', default_identity: { email: 'me@example.com', plan: 'max', method: 'oauth' } }];
+  const profiles = [{ agent_type: 'claude', name: 'work', label: '公司', identity: { email: 'work@example.com', plan: 'pro', method: 'oauth' } }];
+  const data = { profiles, agents: withId };
+  // 空字串是伺服器預設登入（不是「勾預設的帳號」）
+  const server = sessionAccountInfo(data, { agent_type: 'claude', agent_profile: '' });
+  assert.strictEqual(server.text, '伺服器預設登入 · me@example.com · Max');
+  const work = sessionAccountInfo(data, { agent_type: 'claude', agent_profile: 'work' });
+  assert.strictEqual(work.label, '公司');
+  assert.strictEqual(work.text, '公司 · work@example.com · Pro');
+  // 會話沒有 agent_type 時用標題列傳進來的 agent
+  assert.strictEqual(sessionAccountInfo(data, { agent_profile: 'work' }, 'claude').label, '公司');
+  // 帳號已從設定頁刪掉：仍顯示名稱
+  assert.strictEqual(sessionAccountInfo(data, { agent_type: 'claude', agent_profile: 'gone' }).text, 'gone');
+  // 沒加帳號、也讀不到伺服器預設登入：不顯示
+  const unknown = { profiles: [], agents: [{ agent_type: 'claude', default_login: 'no', default_identity: {} }] };
+  assert.strictEqual(sessionAccountInfo(unknown, { agent_type: 'claude', agent_profile: '' }), null);
+  // Telegram 會話沒有帳號
+  assert.strictEqual(sessionAccountInfo(data, { agent_type: 'telegram', agent_profile: '' }), null);
+  assert.strictEqual(sessionAccountInfo(data, null), null);
 });
