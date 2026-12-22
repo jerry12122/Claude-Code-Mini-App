@@ -458,7 +458,9 @@ function App() {
     if (s) selectSession(s); else showToast('找不到這個會話（可能已被刪除）', { error: true });
   };
   const roomScreen = openRoomId
-    ? <RoomView key={openRoomId} roomId={openRoomId} sessions={sidebarSortedSessions} onClose={closeRoom} onOpenSession={openRoomMember} />
+    ? (roomIsTasksModeId(openRoomId)
+      ? <TaskView key={openRoomId} roomId={openRoomId} sessions={sidebarSortedSessions} onClose={closeRoom} onOpenComposer={openComposer} />
+      : <RoomView key={openRoomId} roomId={openRoomId} sessions={sidebarSortedSessions} onClose={closeRoom} onOpenSession={openRoomMember} />)
     : null;
   const roomListProps = { activeRoomId: openRoomId, onOpenRoom: openRoom, onRoomDeleted: (id) => { if (id === openRoomId) setOpenRoomId(null); } };
 

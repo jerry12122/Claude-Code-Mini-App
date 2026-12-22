@@ -1,0 +1,106 @@
+// 任務模式前端：網址、排序、表單、模式判斷與接線。
+// 執行：node --test scripts/tasks-ui.test.cjs
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const test = require('node:test');
+
+const ROOT = path.join(__dirname, '..');
+const JS = path.join(ROOT, 'internal/static/js');
+const read = (rel) => fs.readFileSync(path.join(JS, rel), 'utf8');
+const readRoot = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+const ctx = vm.createContext({
+  URL, CustomEvent: class CustomEvent { constructor(type, init) { this.type = type; this.detail = init && init.detail; } },
+  window: { dispatchEvent() {} },
+});
+vm.runInContext('const AGENT_LABEL = { claude: "Claude", codex: "Codex", cursor: "Cursor" };', ctx);
+vm.runInContext(read('hooks/useTasks.js'), ctx, { filename: 'hooks/useTasks.js' });
+const g = vm.runInContext(`({
+  roomTasksUrl, taskUrl, taskActionUrl, roomIsTasksMode, rememberRoomModes, roomIsTasksModeId,
+  splitTasksForList, pickDefaultTaskId, taskStateLabel, taskFormInit, taskFormError, taskFormBody,
+  taskChatSession, taskCanCancel, taskCanDone, taskCanReopen, TASKS_CHANGED_EVENT,
+})`, ctx);
+
+test('任務網址會編碼識別碼', () => {
+  assert.equal(g.roomTasksUrl('r/1'), '/rooms/r%2F1/tasks');
+  assert.equal(g.taskUrl('t 1'), '/tasks/t%201');
+  assert.equal(g.taskActionUrl('t1', 'cancel'), '/tasks/t1/cancel');
+});
+
+test('只有 mode 為 tasks 才算任務模式', () => {
+  assert.equal(g.roomIsTasksMode({ id: 'r1', mode: 'tasks' }), true);
+  assert.equal(g.roomIsTasksMode({ id: 'r1', mode: 'workroom' }), false);
+  assert.equal(g.roomIsTasksMode({ id: 'r1' }), false);
+  g.rememberRoomModes([{ id: 'r1', mode: 'tasks' }, { id: 'r2' }]);
+  assert.equal(g.roomIsTasksModeId('r1'), true);
+  assert.equal(g.roomIsTasksModeId('r2'), false);
+});
+
+test('需要你排最上面，完成的另外收合', () => {
+  const tasks = [
+    { id: 'a', title: '完成項', state: 'done' },
+    { id: 'b', title: '執行中', state: 'running' },
+    { id: 'c', title: '等你處理', state: 'needs_you' },
+    { id: 'd', title: '排隊', state: 'queued' },
+  ];
+  const { open, done } = g.splitTasksForList(tasks);
+  assert.deepEqual(JSON.parse(JSON.stringify(open.map((t) => t.id))), ['c', 'b', 'd']);
+  assert.deepEqual(JSON.parse(JSON.stringify(done.map((t) => t.id))), ['a']);
+  assert.equal(g.pickDefaultTaskId(tasks, ''), 'c');
+  assert.equal(g.pickDefaultTaskId(tasks, 'b'), 'b');
+  assert.equal(g.taskStateLabel('needs_you'), '等你');
+});
+
+test('新增任務表單檢查必填欄位', () => {
+  const form = g.taskFormInit({ work_dir: 'C:\\\\work\\\\app' });
+  assert.equal(g.taskFormError(form), '請輸入任務標題');
+  form.title = '修登入錯誤';
+  assert.equal(g.taskFormError(form), '');
+  const body = g.taskFormBody({ ...form, goal: '顯示原因', agent_type: 'cursor', effort: 'high' });
+  assert.equal(body.effort, '');
+  assert.equal(body.work_dir, 'C:\\\\work\\\\app');
+});
+
+test('聊天畫面優先使用任務附上的 session', () => {
+  const session = g.taskChatSession({
+    session_id: 's1', title: '修登入錯誤', agent_type: 'claude',
+    session: { id: 's1', name: '匿名會話', agent_type: 'claude' },
+  });
+  assert.equal(session.id, 's1');
+  assert.equal(session.name, '匿名會話');
+  assert.equal(g.taskCanCancel({ state: 'running' }), true);
+  assert.equal(g.taskCanDone({ state: 'result' }), true);
+  assert.equal(g.taskCanReopen({ state: 'done' }), true);
+});
+
+test('新檔已依依賴順序登記，對話框使用原生 dialog', () => {
+  const html = readRoot('internal/static/index.html');
+  const order = [...html.matchAll(/src="\.\/js\/([^"]+)"/g)].map((m) => m[1]);
+  const idx = (name) => order.indexOf(name);
+  assert.ok(idx('hooks/useTasks.js') > idx('hooks/rooms.js'));
+  assert.ok(idx('session/TasksSection.js') > idx('session/TaskFormModal.js'));
+  assert.ok(idx('session/RoomsSection.js') > idx('session/TasksSection.js'));
+  assert.ok(idx('session/TaskView.js') > idx('chat/ChatView.js'));
+  assert.ok(idx('app.js') > idx('session/TaskView.js'));
+  const modal = read('session/TaskFormModal.js');
+  assert.match(modal, /<dialog\b/);
+  assert.match(modal, /ra-dialog/);
+  assert.match(modal, /\.showModal\(\)/);
+  assert.doesNotMatch(modal, /role="dialog"/);
+});
+
+test('SessionView 只轉發 tasks_changed，app 依模式切換畫面', () => {
+  const sessionView = read('session/SessionView.js');
+  assert.match(sessionView, /tasks_changed/);
+  assert.match(sessionView, /TASKS_CHANGED_EVENT/);
+  assert.ok(sessionView.split('\n').length <= 850);
+  const app = read('app.js');
+  assert.match(app, /roomIsTasksModeId\(openRoomId\)/);
+  assert.match(app, /<TaskView /);
+  assert.match(app, /<RoomView /);
+  const rooms = read('session/RoomsSection.js');
+  assert.match(rooms, /roomIsTasksMode\(r\)/);
+  assert.match(rooms, /<TasksSection /);
+});
