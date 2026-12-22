@@ -210,9 +210,41 @@ function PermModeSelect({ agentType, value, onChange, disabled, title, id, class
   );
 }
 
-/** Model 下拉選單：選項打 GET /model-options/:agentType，固定含「預設（不指定）」。 */
+const MODEL_OPTIONS_EVENT = 'miniapp:model-options';
+const MODEL_REFRESH_VALUE = '__refresh_models__';
+
+/**
+ * 請伺服器重新向各 CLI 抓模型清單（數秒，等全部抓完才回），成功後通知畫面上的模型選單重新讀。
+ * 設定 → 一般與聊天的模型選單共用。failed 是抓取失敗的 agent_type（kiro 與 kiroacp 共用同一次抓取，會一起列）。
+ */
+async function refreshModelOptions() {
+  try {
+    const res = await apiFetch('/model-options/refresh', { method: 'POST', timeoutMs: 120000 });
+    if (!res.ok) throw new Error(String(res.status));
+    const { failed = [] } = await res.json();
+    window.dispatchEvent(new CustomEvent(MODEL_OPTIONS_EVENT));
+    if (failed.length) showToast(`已更新，但 ${[...new Set(failed)].join('、')} 抓取失敗（見日誌）`, { error: true, duration: 3500 });
+    else showToast('模型清單已更新');
+    return true;
+  } catch (_) {
+    showToast('更新模型清單失敗', { error: true });
+    return false;
+  }
+}
+
+/**
+ * Model 下拉選單：選項打 GET /model-options/:agentType，固定含「預設（不指定）」。
+ * 最後一項是「重新抓取模型清單」：選它不會改模型，只觸發 refreshModelOptions，抓完選單自己重讀。
+ */
 function ModelSelect({ agentType, value, onChange, disabled, id, className, compact, sheet }) {
   const [opts, setOpts] = useState([]);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  useEffect(() => {
+    const bump = () => setReloadKey((k) => k + 1);
+    window.addEventListener(MODEL_OPTIONS_EVENT, bump);
+    return () => window.removeEventListener(MODEL_OPTIONS_EVENT, bump);
+  }, []);
   useEffect(() => {
     let cancelled = false;
     apiFetch(`/model-options/${encodeURIComponent(agentType)}`)
@@ -220,10 +252,17 @@ function ModelSelect({ agentType, value, onChange, disabled, id, className, comp
       .then((list) => { if (!cancelled) setOpts(Array.isArray(list) ? list : []); })
       .catch(() => { if (!cancelled) setOpts([]); });
     return () => { cancelled = true; };
-  }, [agentType]);
+  }, [agentType, reloadKey]);
+  const refreshLabel = refreshing ? '更新模型清單中…' : '↻ 重新抓取模型清單';
+  const pick = (next) => {
+    if (next !== MODEL_REFRESH_VALUE) { onChange(next); return; }
+    if (refreshing) return;
+    setRefreshing(true);
+    refreshModelOptions().finally(() => setRefreshing(false));
+  };
   if (sheet) return <ComposerToolChoice id={id || 'model'} label="模型" value={value || ''}
-    options={[{ value: '', label: '預設' }, ...opts.map(opt => ({ value: opt.model_id, label: opt.label }))]}
-    onChange={onChange} disabled={disabled} sheet={sheet} />;
+    options={[{ value: '', label: '預設' }, ...opts.map(opt => ({ value: opt.model_id, label: opt.label })), { value: MODEL_REFRESH_VALUE, label: refreshLabel }]}
+    onChange={pick} disabled={disabled} sheet={sheet} />;
   return (
     <div className={selectWrapClass(compact, className)}>
       <span className="ra-select-label" aria-hidden="true">模型</span>
@@ -232,13 +271,14 @@ function ModelSelect({ agentType, value, onChange, disabled, id, className, comp
         aria-label="Model"
         value={value || ''}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => pick(e.target.value)}
         className={selectClass(compact, false, className)}
       >
         <option value="">預設</option>
         {opts.map((opt) => (
           <option key={opt.model_id} value={opt.model_id}>{opt.label}</option>
         ))}
+        <option value={MODEL_REFRESH_VALUE} disabled={refreshing}>{refreshLabel}</option>
       </select>
       <SelectChevron compact={compact} />
     </div>

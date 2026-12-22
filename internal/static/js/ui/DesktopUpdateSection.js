@@ -33,8 +33,8 @@ function DesktopUpdateSection({ status, laterVersion = '', request, later, showO
     request('restart');
   };
 
-  const updatePrimaryCls = 'inline-flex min-h-12 items-center justify-center rounded-lg bg-ra-t1 px-3 text-sm font-medium text-ra-bg hover:bg-ra-t2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ra-accent-text disabled:opacity-40 sm:min-h-10';
-  const updateSecondaryCls = 'inline-flex min-h-12 items-center justify-center rounded-lg border border-ra-line bg-ra-card px-3 text-sm font-medium text-ra-t1 hover:bg-ra-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text disabled:opacity-40 sm:min-h-10';
+  const updatePrimaryCls = 'ra-btn ra-btn-primary';
+  const updateSecondaryCls = 'ra-btn';
 
   return (
     <div className="flex flex-col gap-4">
@@ -130,7 +130,7 @@ function WebUpdateSection({ status }) {
   const newer = st.availableVersion;
   return (
     <div className="flex flex-col gap-3 text-sm leading-6 text-ra-t2">
-      <h3 className="text-lg font-medium text-ra-t1">版本資訊</h3>
+      <h3 className="text-[15px] font-medium leading-6 text-ra-t1">版本資訊</h3>
       <p>主機版本 v{st.currentVersion || '—'}{newer ? ` · 最新正式版 v${newer}` : ''}</p>
       <p>{st.reloadRequired ? '主機已更新。草稿會保留，請自行重新整理載入新版。' : newer ? '有新版可用，請由主機管理者更新程式。網頁版僅提供通知。' : '每小時檢查新版；此頁不會安裝或重新啟動主機程式。'}</p>
       {newer && <a className="w-fit text-ra-accent-text underline underline-offset-2" href={`https://github.com/jerry12122/Claude-Code-Mini-App/releases/tag/v${newer}`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">查看正式版</a>}

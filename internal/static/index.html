@@ -520,7 +520,7 @@
     .ra-dialog-task { width: min(34rem, calc(100vw - 1rem)); max-height: min(88dvh, 40rem); }
     .ra-dialog-task[open] { display: flex; flex-direction: column; }
     .ra-dialog-confirm { width: min(24rem, calc(100vw - 2rem)); }
-    /* 共用按鈕：主要用強調紫、刪除用同一種紅、次要只有框線。各對話框統一用這幾種，不再各自配色。 */
+    /* 共用按鈕只有三種：主要（強調紫）、危險（紅）、其他一律是有框的一般按鈕。不再有無框的文字按鈕，各對話框不各自配色。 */
     .ra-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid oklch(var(--ra-line)); border-radius: 8px; background: oklch(var(--ra-card)); color: oklch(var(--ra-t1)); font: inherit; font-size: 14px; font-weight: 500; line-height: 1.2; white-space: nowrap; cursor: pointer; }
     .ra-btn:hover:not(:disabled) { background: oklch(var(--ra-raised)); }
     .ra-btn:focus-visible { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: 2px; }
@@ -530,8 +530,6 @@
     .ra-btn-primary:hover:not(:disabled) { background: oklch(0.49 0.19 275); }
     .ra-btn-danger { border-color: transparent; background: oklch(0.55 0.19 25); color: #fff; }
     .ra-btn-danger:hover:not(:disabled) { background: oklch(0.5 0.19 25); }
-    .ra-btn-quiet { border-color: transparent; background: transparent; color: oklch(var(--ra-t3)); }
-    .ra-btn-quiet:hover:not(:disabled) { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); }
     @media (pointer: coarse) { .ra-btn { min-height: 44px; } }
 
     /* 設定頁：左側分類加圖示，右側一列一個設定（名稱與說明在左、控制項在右）。 */
@@ -552,8 +550,9 @@
     .ra-set-chev { margin-left: auto; color: oklch(var(--ra-t5)); }
     .ra-set-dot + .ra-set-chev { margin-left: 8px; }
     .ra-set-body { max-width: 680px; }
-    .ra-set-group + .ra-set-group { margin-top: 28px; }
-    .ra-set-group-title { margin: 0 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: oklch(var(--ra-t4)); }
+    .ra-set-group + .ra-set-group, .ra-set-body + .ra-set-body { margin-top: 32px; }
+    /* 分組標題要掃得到：跟設定名稱同級的粗字，不是小灰字 */
+    .ra-set-group-title { margin: 0 0 4px; font-size: 14px; font-weight: 650; line-height: 1.5; color: oklch(var(--ra-t2)); }
     .ra-set-row { display: flex; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid oklch(var(--ra-line-soft)); }
     /* 控制項（長路徑、IP 清單、網址、長選單）放不下時整個換到下一行，不要把左邊說明擠成一字一行。 */
     .ra-set-row:not(.stack) { flex-wrap: wrap; row-gap: 10px; }
@@ -574,6 +573,8 @@
     .ra-set-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; line-height: 1.6; }
     .ra-set-badge.warn { background: oklch(var(--ra-warn) / 16%); color: oklch(var(--ra-warn)); }
     .ra-set-badge.danger { background: oklch(0.65 0.2 25 / 16%); color: oklch(0.72 0.16 25); }
+    .ra-set-badge.accent { background: oklch(0.62 0.19 275 / 18%); color: oklch(var(--ra-accent-text)); }
+    .ra-set-badge.neutral { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t3)); }
     .ra-set-control { flex-shrink: 0; min-width: 0; max-width: 100%; }
     .ra-set-row code { overflow-wrap: anywhere; }
     .ra-set-body > :not(.ra-set-group) + .ra-set-group { margin-top: 20px; }
@@ -587,12 +588,31 @@
     .ra-set-input:disabled { opacity: .45; }
     .ra-set-seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid oklch(var(--ra-line)); border-radius: 9px; background: oklch(var(--ra-sunken)); }
     .ra-set-seg > button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: oklch(var(--ra-t3)); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
-    .ra-set-seg > button[aria-checked="true"], .ra-set-seg > button[aria-selected="true"] { background: oklch(var(--ra-card)); color: oklch(var(--ra-accent-text)); box-shadow: 0 1px 2px #0003; }
+    .ra-set-seg > button[aria-checked="true"], .ra-set-seg > button[aria-selected="true"], .ra-set-seg > button[aria-pressed="true"] { background: oklch(var(--ra-card)); color: oklch(var(--ra-accent-text)); box-shadow: 0 1px 2px #0003; }
     .ra-set-seg > button:focus-visible { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: -2px; }
     .ra-set-confirm { margin: 0 0 14px; padding: 14px; border: 1px solid oklch(0.65 0.2 25 / 45%); border-radius: 12px; background: oklch(0.65 0.2 25 / 8%); }
     .ra-set-confirm p { margin: 0 0 12px; font-size: 13px; line-height: 1.6; color: oklch(var(--ra-t2)); }
     .ra-set-confirm > div { display: flex; justify-content: flex-end; gap: 8px; }
     .ra-set-saved { font-size: 13px; color: oklch(var(--ra-ok)); }
+    /* Agent 帳號：一個帳號一張卡。名稱與登入狀態在第一行，登入的帳號第二行，資料夾路徑最後、用小字。 */
+    .ra-acct { margin: 8px 0 0; padding: 14px 16px; border: 1px solid oklch(var(--ra-line)); border-radius: 12px; background: oklch(var(--ra-card)); }
+    .ra-acct-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+    .ra-acct-name { font-size: 15px; font-weight: 600; line-height: 1.5; color: oklch(var(--ra-t1)); overflow-wrap: anywhere; }
+    .ra-acct-status { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 13px; font-weight: 500; color: oklch(var(--ra-t3)); white-space: nowrap; }
+    .ra-acct-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: oklch(var(--ra-t4)); }
+    .ra-acct-status[data-tone="ok"] { color: oklch(var(--ra-ok)); }
+    .ra-acct-status[data-tone="ok"]::before { background: oklch(var(--ra-ok)); }
+    .ra-acct-status[data-tone="warn"] { color: oklch(var(--ra-warn)); }
+    .ra-acct-status[data-tone="warn"]::before { background: oklch(var(--ra-warn)); }
+    .ra-acct-status[data-tone="danger"] { color: oklch(0.72 0.16 25); }
+    .ra-acct-status[data-tone="danger"]::before { background: oklch(0.65 0.2 25); }
+    .ra-acct-who { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: oklch(var(--ra-t2)); overflow-wrap: anywhere; }
+    .ra-acct-meta { margin: 4px 0 0; font-size: 12px; line-height: 1.55; color: oklch(var(--ra-t4)); overflow-wrap: anywhere; }
+    .ra-acct-note { margin: 10px 0 0; font-size: 13px; line-height: 1.55; color: oklch(var(--ra-t3)); }
+    .ra-acct-note code { display: block; margin-top: 6px; padding: 6px 10px; border: 1px solid oklch(var(--ra-line)); border-radius: 8px; background: oklch(var(--ra-sunken)); color: oklch(var(--ra-t2)); overflow-wrap: anywhere; user-select: all; }
+    .ra-acct .ra-set-actions { padding-top: 12px; }
+    .ra-acct + .ra-set-actions { padding-top: 12px; }
+    .ra-set-intro { margin: 0 0 4px; font-size: 13px; line-height: 1.6; color: oklch(var(--ra-t3)); }
     .ra-switch { appearance: none; -webkit-appearance: none; position: relative; flex-shrink: 0; width: 44px; height: 26px; margin: 0; border-radius: 13px; background: oklch(var(--ra-line-strong)); cursor: pointer; transition: background-color .15s; }
     .ra-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0004; transition: transform .15s cubic-bezier(.22, 1, .36, 1); }
     .ra-switch:checked { background: var(--ra-accent); }
@@ -1182,6 +1202,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/ui/MCPSettings.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/RuntimePrefsSettings.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/ServerSettings.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/ui/GeneralSettings.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/SettingsModal.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/QuickSwitcher.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/tabGroups.js"></script>

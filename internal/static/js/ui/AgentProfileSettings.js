@@ -1,7 +1,25 @@
 // 設定 → Agent 帳號：Claude、Codex 各自可以有多個登入（各用一個設定目錄）。
+// 一個帳號一張卡（.ra-acct）：名稱、標記與登入狀態在第一行，登入的 email 第二行，資料夾路徑最後用小字。
 // 環境變數的值伺服器不回傳；已設定的變數只顯示名稱，要改就整個重填。寫在 config.yaml 的帳號唯讀。
 const AGENT_PROFILE_AGENT_LABEL = { claude: 'Claude', codex: 'Codex' };
 const AGENT_PROFILE_LOGIN_TEXT = { yes: '已登入', no: '尚未登入', unknown: '登入狀態不明' };
+const AGENT_PROFILE_LOGIN_TONE = { yes: 'ok', no: 'warn' };
+
+/** 帳號卡第一行右邊的登入狀態（圓點＋字）。 */
+function AgentLoginStatus({ login, missing = false }) {
+  if (missing) return <span className="ra-acct-status" data-tone="danger">找不到資料夾</span>;
+  return <span className="ra-acct-status" data-tone={AGENT_PROFILE_LOGIN_TONE[login] || ''}>{AGENT_PROFILE_LOGIN_TEXT[login] || login}</span>;
+}
+
+/** 尚未登入時告訴使用者在伺服器上跑哪一行。 */
+function AgentLoginHint({ agentType, dir }) {
+  return (
+    <p className="ra-acct-note">
+      在伺服器上執行這一行，登入後重新整理這頁：
+      <code className="ra-mono">{agentProfileLoginCommand(agentType, dir)}</code>
+    </p>
+  );
+}
 
 function agentProfileLoginCommand(agentType, dir) {
   const win = /^[A-Za-z]:[\\/]/.test(dir || '');
@@ -68,24 +86,25 @@ function AgentDefaultDirRow({ meta, isDefault = false, onSaved }) {
     } finally { setSaving(false); }
   };
 
-  const status = missing ? '找不到這個資料夾' : (AGENT_PROFILE_LOGIN_TEXT[meta.default_login] || meta.default_login);
   return (
-    <SettingRow stack name="伺服器預設登入"
-      badge={<>{isDefault ? <> <SettingBadge tone="warn">預設</SettingBadge></> : null}{missing ? <> <SettingBadge tone="danger">找不到</SettingBadge></> : null}</>}
-      hint={`${meta.default_dir || '—'} · ${AGENT_DEFAULT_DIR_SOURCE_TEXT[meta.default_source] || meta.default_source} · ${status}`}>
+    <div className="ra-acct" data-agent-default={agentType}>
+      <div className="ra-acct-head">
+        <span className="ra-acct-name">伺服器預設登入</span>
+        {isDefault && <SettingBadge tone="accent">預設</SettingBadge>}
+        <AgentLoginStatus login={meta.default_login} missing={missing} />
+      </div>
       {agentIdentityText(meta.default_identity) && (
-        <p className={settingsHintCls}>登入的帳號：{agentIdentityText(meta.default_identity)}</p>
+        <p className="ra-acct-who">登入的帳號：{agentIdentityText(meta.default_identity)}</p>
       )}
+      <p className="ra-acct-meta"><span className="ra-mono">{meta.default_dir || '—'}</span> · {AGENT_DEFAULT_DIR_SOURCE_TEXT[meta.default_source] || meta.default_source}</p>
       {missing && (
-        <p className={settingsHintCls}>
-          {name} 的登入和對話紀錄讀不到。如果 {name} 裝在別的位置（例如 miniapp 用別的使用者身分執行），請在下面填它的設定資料夾。
+        <p className="ra-acct-note">
+          讀不到 {name} 的登入和對話紀錄。如果 {name} 裝在別的位置（例如 miniapp 用別的使用者身分執行），請在下面填它的設定資料夾。
         </p>
       )}
-      {!missing && meta.default_login === 'no' && (
-        <p className={settingsHintCls}>在伺服器上執行，登入後重新整理這頁：<code>{agentProfileLoginCommand(agentType, meta.default_dir)}</code></p>
-      )}
+      {!missing && meta.default_login === 'no' && <AgentLoginHint agentType={agentType} dir={meta.default_dir} />}
       {showForm ? (
-        <form className="flex flex-wrap items-center gap-3" aria-label={`指定 ${name} 設定目錄`}
+        <form className="ra-set-actions" aria-label={`指定 ${name} 設定目錄`}
           onSubmit={(e) => { e.preventDefault(); if (value.trim()) submit(value.trim()); }}>
           <div className="flex w-full min-w-0 items-stretch gap-2">
             <input id={id} value={value} spellCheck={false} autoComplete="off" aria-label={`${name} 設定目錄`}
@@ -94,10 +113,10 @@ function AgentDefaultDirRow({ meta, isDefault = false, onSaved }) {
             <FolderPickButton value={value || meta.default_dir} onPick={setValue} label={`${name} 設定目錄`} />
           </div>
           <button type="submit" disabled={saving || !value.trim()} className={settingsPrimaryCls}>{saving ? '儲存中…' : '使用這個位置'}</button>
-          {editing && <button type="button" className={settingsGhostCls} onClick={() => { setEditing(false); setError(''); }}>取消</button>}
+          {editing && <button type="button" className={settingsBtnCls} onClick={() => { setEditing(false); setError(''); }}>取消</button>}
         </form>
       ) : (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="ra-set-actions">
           <button type="button" className={settingsBtnCls} onClick={startEditing}>指定其他位置</button>
           {meta.settings_dir && (
             <button type="button" className={settingsBtnCls} disabled={saving} onClick={() => submit('')}>
@@ -106,8 +125,8 @@ function AgentDefaultDirRow({ meta, isDefault = false, onSaved }) {
           )}
         </div>
       )}
-      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
-    </SettingRow>
+      {error && <p role="alert" className="mt-2 text-sm text-red-400">{error}</p>}
+    </div>
   );
 }
 
@@ -160,7 +179,7 @@ function AgentProfileForm({ draft, setDraft, agents, saving, onSave, onCancel })
               control={<input id={`${idPrefix}-env-${k}`} type="password" autoComplete="off" value={draft.env[k] || ''}
                 placeholder={kept ? '已設定' : ''}
                 onChange={(e) => set({ env: { ...draft.env, [k]: e.target.value } })} className={`${settingsControlCls} w-full min-w-0`} />}>
-              {kept && <button type="button" className={settingsGhostCls} onClick={() => set({ keep: draft.keep.filter((x) => x !== k) })}>清除</button>}
+              {kept && <button type="button" className={settingsBtnCls} onClick={() => set({ keep: draft.keep.filter((x) => x !== k) })}>清除</button>}
             </SettingRow>
           );
         })}
@@ -168,7 +187,7 @@ function AgentProfileForm({ draft, setDraft, agents, saving, onSave, onCancel })
           control={<SettingSwitch id={`${idPrefix}-default`} checked={draft.isDefault} onChange={(e) => set({ isDefault: e.target.checked })} />} />
         <div className="ra-set-actions">
           <button type="submit" disabled={saving} className={settingsPrimaryCls}>{saving ? '儲存中…' : '儲存帳號'}</button>
-          <button type="button" className={settingsGhostCls} onClick={onCancel}>取消</button>
+          <button type="button" className={settingsBtnCls} onClick={onCancel}>取消</button>
         </div>
     </form>
   );
@@ -176,26 +195,37 @@ function AgentProfileForm({ draft, setDraft, agents, saving, onSave, onCancel })
 
 function AgentProfileRow({ p, onEdit, onDelete, confirming }) {
   const fromConfig = p.source === 'config';
+  const extraEnv = p.env_keys.filter((k) => !/_(CONFIG_DIR|HOME)$/.test(k));
+  const meta = [
+    extraEnv.length ? `另設 ${extraEnv.join('、')}` : '',
+    p.unset.length ? `拿掉 ${p.unset.join('、')}` : '',
+    p.sessions_using ? `${p.sessions_using} 個會話在用` : '',
+  ].filter(Boolean);
   return (
-    <SettingRow stack name={<>{agentProfileLabel(p)}{p.label ? ` · ${p.name}` : ''}</>}
-      badge={<>{p.default ? <> <SettingBadge tone="warn">預設</SettingBadge></> : null}{fromConfig ? <> <SettingBadge tone="warn">config.yaml</SettingBadge></> : null}</>}
-      hint={p.error ? p.error : `${p.config_dir}${p.env_keys.length ? ` · 另設 ${p.env_keys.filter((k) => !/_(CONFIG_DIR|HOME)$/.test(k)).join('、') || '—'}` : ''}${p.unset.length ? ` · 拿掉 ${p.unset.join('、')}` : ''} · ${AGENT_PROFILE_LOGIN_TEXT[p.login] || p.login}${p.sessions_using ? ` · ${p.sessions_using} 個會話在用` : ''}`}>
-      {agentIdentityText(p.identity) && (
-        <p className={settingsHintCls}>登入的帳號：{agentIdentityText(p.identity)}</p>
-      )}
-      {p.login === 'no' && (
-        <p className={settingsHintCls}>在伺服器上執行，登入後重新整理這頁：<code>{agentProfileLoginCommand(p.agent_type, p.config_dir)}</code></p>
-      )}
-      {!fromConfig && (
-        <div className="flex flex-wrap items-center gap-3">
+    <div className="ra-acct" data-agent-profile={`${p.agent_type}/${p.name}`}>
+      <div className="ra-acct-head">
+        <span className="ra-acct-name">{agentProfileLabel(p)}</span>
+        {p.label && <span className="ra-mono text-[13px] text-ra-t4">{p.name}</span>}
+        {p.default && <SettingBadge tone="accent">預設</SettingBadge>}
+        {fromConfig && <SettingBadge tone="neutral">config.yaml</SettingBadge>}
+        <AgentLoginStatus login={p.login} />
+      </div>
+      {agentIdentityText(p.identity) && <p className="ra-acct-who">登入的帳號：{agentIdentityText(p.identity)}</p>}
+      {p.error && <p role="alert" className="ra-acct-note text-red-400">{p.error}</p>}
+      <p className="ra-acct-meta"><span className="ra-mono">{p.config_dir}</span>{meta.length ? ` · ${meta.join(' · ')}` : ''}</p>
+      {p.login === 'no' && <AgentLoginHint agentType={p.agent_type} dir={p.config_dir} />}
+      {fromConfig ? (
+        <p className="ra-acct-note">寫在 config.yaml，要改請改 config.yaml。</p>
+      ) : (
+        <div className="ra-set-actions">
           <button type="button" className={settingsBtnCls} data-agent-profile-edit={`${p.agent_type}/${p.name}`} onClick={() => onEdit(p)}>編輯</button>
-          <button type="button" className={settingsBtnCls} disabled={p.sessions_using > 0} onClick={() => onDelete(p)}
+          <button type="button" className={confirming ? 'ra-btn ra-btn-danger' : settingsBtnCls} disabled={p.sessions_using > 0} onClick={() => onDelete(p)}
             title={p.sessions_using > 0 ? '還有會話在用，先切到別的帳號' : undefined}>
             {confirming ? '確定刪除' : '刪除'}
           </button>
         </div>
       )}
-    </SettingRow>
+    </div>
   );
 }
 
@@ -276,9 +306,8 @@ function AgentProfileSettings() {
 
   return (
     <div className="ra-set-body" ref={bodyRef}>
-      <p className={settingsHintCls}>
-        同一台伺服器上的 Claude、Codex 可以用不同帳號。每個帳號用一個設定目錄存登入，建立會話時選帳號；不同帳號的對話紀錄不相通，會話建立後不能換帳號。
-        沒有帳號設為預設時，新會話用伺服器預設登入：先自動找伺服器的 CLAUDE_CONFIG_DIR／CODEX_HOME，再找 ~/.claude、~/.codex，找不到時可以指定位置。
+      <p className="ra-set-intro">
+        Claude、Codex 可以各自登入不同帳號，建立會話時選要用哪一個。會話建立後不能換帳號，不同帳號的對話紀錄也不相通。
       </p>
       {(agents.length ? agents : [{ agent_type: 'claude' }, { agent_type: 'codex' }]).map((a) => {
         const list = agentProfilesFor(profiles, a.agent_type);
@@ -292,7 +321,6 @@ function AgentProfileSettings() {
             {draft && draft.isNew && draft.agentType === a.agent_type && <AgentProfileForm key="new" {...formProps} />}
             {!draft && (
               <div className="ra-set-actions">
-                {list.length === 0 && <p className={`${settingsHintCls} min-w-0 flex-1`}>還沒有帳號，會用伺服器預設登入。</p>}
                 <button type="button" className={settingsBtnCls} data-agent-profile-add={a.agent_type}
                   onClick={() => { setDraft(emptyAgentProfileDraft(a.agent_type)); setMessage(''); setError(''); }}>
                   ＋ 新增 {AGENT_PROFILE_AGENT_LABEL[a.agent_type]} 帳號

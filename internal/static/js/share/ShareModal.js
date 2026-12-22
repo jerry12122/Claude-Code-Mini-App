@@ -90,9 +90,7 @@ function ShareRow({ share, onRevoke, onClear = null, clearing = false, showSessi
 
   const dot = info.key === 'active' ? 'bg-emerald-400' : info.key === 'locked' ? 'bg-amber-400' : 'bg-gray-600';
   const settings = variant === 'settings';
-  const rowBtn = settings
-    ? 'inline-flex min-h-12 items-center justify-center rounded-lg border border-ra-line bg-ra-card px-3 text-sm text-ra-t1 hover:bg-ra-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ra-accent-text disabled:opacity-40 sm:min-h-10'
-    : shareBtnCls;
+  const rowBtn = settings ? 'ra-btn' : shareBtnCls;
 
   return (
     <div className={`max-w-full min-w-0 border border-ra-line bg-ra-card p-3 text-sm ${settings ? 'space-y-3 rounded-lg' : 'space-y-2 rounded-xl'} ${ended ? 'opacity-55' : ''}`} data-share-id={share.id}>

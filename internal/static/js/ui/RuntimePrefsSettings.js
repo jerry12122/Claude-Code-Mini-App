@@ -1,4 +1,5 @@
-// 設定 → 一般：Telegram 任務通知、網頁登入的預設通知對象與登入有效期。
+// 設定 → 通知（part="notify"）：Telegram 任務通知、網頁登入時通知誰。
+// 設定 → 登入與鎖定（part="login"）：登入有效期。兩頁讀寫同一個 /settings/runtime。
 // 這些原本只在 config.yaml；設定頁存過以後以設定頁為準，改了立即生效。
 
 const NOTIFY_ERROR_LEN_OPTIONS = [200, 800, 2000];
@@ -14,7 +15,7 @@ function withCurrent(options, current) {
   return options.includes(current) ? options : [...options, current].sort((a, b) => a - b);
 }
 
-function RuntimePrefsSettings() {
+function RuntimePrefsSettings({ part = 'notify' } = {}) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -63,6 +64,21 @@ function RuntimePrefsSettings() {
       </select>} />
   );
 
+  const errorNote = error && <p role="alert" className="text-sm text-red-400">{error}</p>;
+  if (part === 'login') return (
+    <div className="ra-set-body">
+      <SettingsGroup title="登入">
+        <SettingRow htmlFor="session-ttl" name="登入有效期"
+          hint="網頁、桌面版與 Telegram Mini App 多久沒用就要重新登入。套用到之後的登入；想更快鎖住畫面請用上面的鎖定。"
+          control={<select id="session-ttl" value={data.sessionTtlHours} disabled={saving}
+            onChange={(e) => save({ sessionTtlHours: Number(e.target.value) })} className={`${settingsControlCls} min-w-0`}>
+            {withCurrent(data.sessionTtlChoices, data.sessionTtlHours).map((h) => <option key={h} value={h}>{ttlLabel(h)}</option>)}
+          </select>} />
+      </SettingsGroup>
+      {errorNote}
+    </div>
+  );
+
   return (
     <div className="ra-set-body">
       <SettingsGroup title="Telegram 通知">
@@ -81,15 +97,7 @@ function RuntimePrefsSettings() {
             {data.users.map((id) => <option key={id} value={id}>{id}</option>)}
           </select>} />
       </SettingsGroup>
-      <SettingsGroup title="登入">
-        <SettingRow htmlFor="session-ttl" name="登入有效期"
-          hint="網頁、桌面版與 Telegram Mini App 多久沒用就要重新登入。套用到之後的登入與每次延長；想更快鎖住畫面請用「鎖定」。"
-          control={<select id="session-ttl" value={data.sessionTtlHours} disabled={saving}
-            onChange={(e) => save({ sessionTtlHours: Number(e.target.value) })} className={`${settingsControlCls} min-w-0`}>
-            {withCurrent(data.sessionTtlChoices, data.sessionTtlHours).map((h) => <option key={h} value={h}>{ttlLabel(h)}</option>)}
-          </select>} />
-      </SettingsGroup>
-      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      {errorNote}
     </div>
   );
 }

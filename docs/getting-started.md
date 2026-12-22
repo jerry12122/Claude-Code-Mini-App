@@ -102,7 +102,7 @@ The desktop window uses this same password. See the [configuration example](../c
 
 ### Change the web password
 
-While signed in with the web password, open **Settings → Account (帳號) → Change web password**. Enter the current and new password; symbols, Unicode and spaces are preserved within the same 8-character/72-UTF-8-byte rules. Saving stores only bcrypt and signs out every password-based device, including its open WebSockets. Sign in again with the new password. Telegram, share and MCP credentials, history and drafts are kept. A wrong current password or failed save keeps the existing login and password.
+While signed in with the web password, open **Settings → Sign-in & lock (登入與鎖定) → Web password**. Enter the current and new password; symbols, Unicode and spaces are preserved within the same 8-character/72-UTF-8-byte rules. Saving stores only bcrypt and signs out every password-based device, including its open WebSockets. Sign in again with the new password. Telegram, share and MCP credentials, history and drafts are kept. A wrong current password or failed save keeps the existing login and password.
 
 ## 4. Start and sign in
 
@@ -139,7 +139,7 @@ If an agent requests approval, inspect the operation before allowing it. You do 
 
 When Claude shows **需要你的回答** (Your answer is needed), select one or more options as indicated, or enter **其他回答** (Other answer). Answer every question, then click **送出回答** (Submit answers). The session shows **待回答** (Awaiting answer), and Claude resumes the same task after submission. Pending questions return after reconnecting; click **中斷** (Interrupt) to stop instead. No `mcp_token` configuration is required. Restarting the server ends pending questions; ask Claude again afterward.
 
-Models load in the background. If the selector only shows **預設** (Default), let startup fetching finish, or refresh models under **設定 → 一般** (Settings → General), then reopen the conversation. Fetch failures for agents you have not installed do not prevent using your installed agent.
+Models load in the background. If the selector only shows **預設** (Default), let startup fetching finish, or pick **↻ 重新抓取模型清單** (Refresh model list) at the bottom of the model selector, or under **設定 → 一般** (Settings → General), then reopen the conversation. Fetch failures for agents you have not installed do not prevent using your installed agent.
 
 ## 6. Optional: Open from Telegram
 
@@ -197,7 +197,7 @@ Pasting the public URL into an ordinary browser does not supply Telegram identit
 | `executable file not found` | Use `Get-Command` / `command -v` for the command in step 2 under the same user and environment. Fix PATH and restart. Cursor requires `cursor-agent` |
 | Not authenticated / quota exhausted | Get the CLI to complete a conversation independently under the same user account. The console does not sign in or purchase quota for you |
 | Working directory not found | Use an existing, accessible absolute path on the server; do not mix Windows and WSL paths |
-| Empty model selector | Refresh in Settings → General and reopen the conversation. Ignore failures for uninstalled agents; inspect logs for installed ones |
+| Empty model selector | Pick ↻ at the bottom of the model selector (or refresh in Settings → General) and reopen the conversation. Ignore failures for uninstalled agents; inspect logs for installed ones |
 | Blank / unstyled page | React, Babel, Tailwind, and other frontend assets require CDN access. Check connectivity or blocking rules, then reload. This is not a fully offline bundle |
 | Telegram cannot open / 502 | Keep the host awake and both server and tunnel running; confirm the bot menu uses the current HTTPS URL |
 | Telegram authentication fails | The token must belong to the bot whose menu you use; allowlist your own User ID. Close the Mini App and reopen through the bot menu |

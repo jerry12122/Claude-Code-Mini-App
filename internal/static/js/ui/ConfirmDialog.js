@@ -40,7 +40,7 @@ function ConfirmDialog({ title, description = null, confirmLabel = '確認', bus
         {description ? <p id={descId} className="mt-2 text-xs leading-relaxed text-ra-t3 [overflow-wrap:anywhere]">{description}</p> : null}
         {error ? <div role="alert" className="mt-2 text-xs text-red-300">{error}</div> : null}
         <div className="mt-4 flex justify-end gap-2">
-          <button type="button" autoFocus onClick={() => dialogRef.current?.close()} className="ra-btn ra-btn-quiet">取消</button>
+          <button type="button" autoFocus onClick={() => dialogRef.current?.close()} className="ra-btn">取消</button>
           <button type="button" onClick={confirm} disabled={busy} className={danger ? 'ra-btn ra-btn-danger' : 'ra-btn ra-btn-primary'}>
             {busy && busyLabel ? busyLabel : confirmLabel}
           </button>
