@@ -68,7 +68,8 @@
   <style>
     .room-screen { container-type: inline-size; display: flex; flex-direction: column; height: 100%; max-height: 100%; min-height: 0; min-width: 0; }
     .task-screen { container-type: inline-size; display: flex; flex-direction: column; height: 100%; max-height: 100%; min-height: 0; min-width: 0; background: oklch(var(--ra-bg)); }
-    .task-header { flex-wrap: wrap; padding-top: calc(0.35rem + env(safe-area-inset-top) + var(--tg-content-safe-top)); }
+    .task-header { flex-wrap: wrap; min-width: 0; max-width: 100%; padding-top: calc(0.35rem + env(safe-area-inset-top) + var(--tg-content-safe-top)); }
+    .task-header.flex-col { flex-wrap: nowrap; }
     .task-workspace { position: relative; display: flex; min-height: 0; min-width: 0; }
     .task-drawer, .task-members-pane { display: none; min-width: 0; min-height: 0; background: oklch(var(--ra-sunken)); }
     .task-drawer.is-open, .task-members-pane.is-open { display: flex; flex-direction: column; }

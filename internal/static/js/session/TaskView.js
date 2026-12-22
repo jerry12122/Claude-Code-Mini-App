@@ -52,7 +52,10 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
   useEffect(() => {
     if (!loaded) return;
     const next = pickDefaultTaskId(tasks, taskId || readOpenTask(roomId));
-    if (next && next !== taskId) setTaskId(next);
+    if (next && next !== taskId) {
+      rememberOpenTask(roomId, next);
+      setTaskId(next);
+    }
   }, [loaded, tasks, taskId, roomId]);
 
   const session = taskChatSession(task);
@@ -91,8 +94,8 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
   return (
     <section ref={screenRef} className={'task-screen h-app' + (sidebarVisible ? ' task-screen-sidebar' : '')}
       data-task-screen={roomId} aria-label={room ? room.name : '任務'}>
-      <header className={'task-header flex shrink-0 border-b border-ra-line-soft bg-ra-card px-2 py-1.5 ' + (compact ? 'flex-col gap-1' : 'items-center gap-2')}>
-        <div className="flex min-w-0 items-center gap-1">
+      <header className={'task-header flex min-w-0 shrink-0 border-b border-ra-line-soft bg-ra-card px-2 py-1.5 ' + (compact ? 'w-full flex-col flex-nowrap gap-1 overflow-hidden' : 'items-center gap-2')}>
+        <div className="flex w-full min-w-0 items-center gap-1">
           <button type="button" onClick={onClose} aria-label="關閉任務空間" title="關閉任務空間"
             className="task-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ra-t3 hover:bg-ra-raised">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
@@ -141,7 +144,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
             className="task-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg font-semibold text-violet-400 hover:bg-violet-500/10">＋</button>
         </div>
         {compact ? (
-          <div className="flex min-w-0 items-center gap-2 px-1">
+          <div className="flex w-full min-w-0 items-center gap-2 px-1">
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-base font-bold text-ra-t1" title={task ? task.title : (room && room.name) || '任務'}>
                 {task ? task.title : (room && room.name) || '任務'}

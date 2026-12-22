@@ -21,6 +21,7 @@ styles = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", index_html, re.S))
 script_names = re.findall(r'<script[^>]*src="\./(js/[^"]+)"[^>]*></script>', index_html.split("<body", 1)[1])
 bundle_js = ""
 TASKS_MODE = False
+TASKS_LIVE = None
 
 SESSION = {
     "id": "s1", "name": "任務會話", "status": "idle", "unread_count": 0,
@@ -100,8 +101,12 @@ def json_response(handler, code, payload):
     handler.wfile.write(body)
 
 
+def live_tasks():
+    return TASKS_LIVE if TASKS_LIVE is not None else TASKS
+
+
 def task_detail(task_id):
-    task = next(item for item in TASKS if item["id"] == task_id)
+    task = next(item for item in live_tasks() if item["id"] == task_id)
     agents = [
         {"session_id": "s1", "agent_type": task["agent_type"], "model": task["model"], "reason": "start",
          "joined_at": "2026-12-22T08:00:00Z", "left_at": ""},
@@ -183,7 +188,9 @@ class Handler(BaseHTTPRequestHandler):
             json_response(self, 200, {**TASK_ROOM, "members": [], "task_defaults": {"work_dir": "/tmp/app"}})
             return
         if path == "/rooms/r1/tasks" and method == "GET":
-            json_response(self, 200, {"tasks": TASKS, "needs_you": 1, "unread": 1})
+            tasks = live_tasks()
+            needs_you = sum(1 for item in tasks if item.get("state") == "needs_you")
+            json_response(self, 200, {"tasks": tasks, "needs_you": needs_you, "unread": needs_you})
             return
         if path == "/rooms/r1/tasks" and method == "POST":
             json_response(self, 201, task_detail("t-need"))
@@ -245,6 +252,55 @@ def open_app(page, origin):
     expect(page.get_by_role("heading", name="工作室")).to_be_visible(timeout=15000)
 
 
+def attach_sockets(ctx, events):
+    def on_ws(ws):
+        if "/events" in ws.url:
+            events.append(ws)
+            ws.on_close(lambda: events.remove(ws) if ws in events else None)
+        elif "/sessions/" in ws.url:
+            ws.send(json.dumps(SYNC))
+    ctx.route_web_socket(re.compile(r".*"), on_ws)
+
+
+def wait_events(page, events):
+    for _ in range(50):
+        if len(events) == 1:
+            return events[0]
+        page.wait_for_timeout(100)
+    raise AssertionError(f"/events 作用中連線數 {len(events)}，預期 1")
+
+
+def assert_task_layout(page, width):
+    screen_width = page.locator("[data-task-screen='r1']").evaluate("el => el.clientWidth")
+    sidebar = width >= 1024
+    if sidebar:
+        expect(page.locator(".task-screen .task-drawer")).to_have_count(0)
+        expect(page.locator("[data-task-list='r1']")).to_be_visible()
+        expect(page.locator("[data-task-list='r1']:visible")).to_have_count(1)
+    elif screen_width < 960:
+        expect(page.get_by_role("button", name="開啟任務列表")).to_be_visible()
+        page.get_by_role("button", name="開啟任務列表").click()
+        expect(page.locator(".task-drawer.is-open")).to_be_visible()
+        page.get_by_role("button", name="關閉任務列表").first.click()
+    else:
+        expect(page.locator(".task-drawer")).to_be_visible()
+        expect(page.locator("[data-task-list='r1']:visible")).to_have_count(1)
+    if screen_width < 960:
+        expect(page.get_by_role("button", name="開啟成員")).to_be_visible()
+        expect(page.locator(".task-members")).to_be_hidden()
+        page.get_by_role("button", name="開啟成員").click()
+        expect(page.locator(".task-members-pane.is-open")).to_be_visible()
+        expect(page.get_by_role("heading", name="已離開")).to_be_visible()
+        page.get_by_role("button", name="關閉成員").first.click()
+    else:
+        expect(page.locator(".task-members")).to_be_visible()
+        expect(page.get_by_role("heading", name="已離開")).to_be_visible()
+        expect(page.get_by_role("button", name="開啟成員")).to_have_count(0)
+    main_width = page.locator(".task-main").evaluate("el => el.clientWidth")
+    assert main_width >= 280, f"width {width}: 聊天區太窄 {main_width}（主區 {screen_width}）"
+    return screen_width
+
+
 def assert_no_overflow(page, label, require_touch=False):
     measured = page.evaluate(MEASURE)
     assert measured["overflow"] <= 1, f"{label}: 水平溢出 {measured['overflow']}"
@@ -255,7 +311,7 @@ def assert_no_overflow(page, label, require_touch=False):
 
 
 def main():
-    global bundle_js, TASKS_MODE
+    global bundle_js, TASKS_MODE, TASKS_LIVE
     bundle_js = compile_bundle()
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -269,7 +325,8 @@ def main():
                 TASKS_MODE = False
                 for width, height in ((390, 844), (1280, 800)):
                     ctx = browser.new_context(viewport={"width": width, "height": height})
-                    ctx.route_web_socket(re.compile(r".*"), lambda ws: ws.send(json.dumps(SYNC)) if "/sessions/" in ws.url else None)
+                    events = []
+                    attach_sockets(ctx, events)
                     page = ctx.new_page()
                     page.on("pageerror", lambda err, w=width: errors.append(f"{w}: {err}"))
                     open_app(page, origin)
@@ -278,17 +335,26 @@ def main():
                     expect(page.locator("[data-task-screen]")).to_have_count(0)
                     page.locator("button.room-list-open", has_text="舊工作室").click()
                     expect(page.locator(".room-screen")).to_be_visible(timeout=10000)
+                    expect(page.locator(".room-screen h1")).to_contain_text("舊工作室")
                     expect(page.locator("[data-task-screen]")).to_have_count(0)
                     expect(page.locator(".task-screen")).to_have_count(0)
+                    if width < 1024:
+                        expect(page.locator("section[aria-label='工作室']")).to_have_count(0)
                     ctx.close()
 
                 TASKS_MODE = True
-                for width, height, touch in ((320, 640, True), (390, 844, True), (960, 800, False), (1280, 800, False)):
+                widths = (
+                    (320, 640, True), (390, 844, True), (960, 800, False),
+                    (1024, 800, False), (1100, 800, False), (1240, 800, False), (1280, 800, False),
+                )
+                for width, height, touch in widths:
+                    TASKS_LIVE = [dict(item) for item in TASKS]
                     ctx = browser.new_context(
                         viewport={"width": width, "height": height},
                         has_touch=touch, is_mobile=touch,
                     )
-                    ctx.route_web_socket(re.compile(r".*"), lambda ws: ws.send(json.dumps(SYNC)) if "/sessions/" in ws.url else None)
+                    events = []
+                    attach_sockets(ctx, events)
                     page = ctx.new_page()
                     page.on("pageerror", lambda err, w=width: errors.append(f"{w}: {err}"))
                     if touch:
@@ -310,27 +376,18 @@ def main():
                     expect(page.locator(".task-screen h1")).to_contain_text("等你批准")
                     title_box = page.locator(".task-screen h1").bounding_box()
                     assert title_box and title_box["width"] >= 72, f"width {width}: 任務標題被擠得太窄 {title_box}"
-                    screen_width = page.locator("[data-task-screen='r1']").evaluate("el => el.clientWidth")
-                    sidebar = width >= 1024
-                    if sidebar:
-                        expect(page.locator(".task-screen .task-drawer")).to_have_count(0)
-                        expect(page.locator("[data-task-list='r1']")).to_be_visible()
-                    elif screen_width < 960:
-                        expect(page.get_by_role("button", name="開啟任務列表")).to_be_visible()
+                    wait_events(page, events)
+                    assert_task_layout(page, width)
+                    if width >= 1024:
+                        page.locator("[data-task-list='r1'] .task-list-item", has_text="執行中的長標題").click()
+                        current = page.locator("[data-task-list='r1'] .task-list-item[aria-current='true']")
+                        expect(current).to_contain_text("執行中的長標題")
+                    elif page.get_by_role("button", name="開啟任務列表").count():
                         page.get_by_role("button", name="開啟任務列表").click()
-                        expect(page.locator(".task-drawer.is-open")).to_be_visible()
-                        page.get_by_role("button", name="關閉任務列表").first.click()
+                        page.locator(".task-drawer .task-list-item", has_text="執行中的長標題").click()
                     else:
-                        expect(page.locator(".task-drawer")).to_be_visible()
-                    if screen_width < 960:
-                        expect(page.get_by_role("button", name="開啟成員")).to_be_visible()
-                        page.get_by_role("button", name="開啟成員").click()
-                        expect(page.locator(".task-members-pane.is-open")).to_be_visible()
-                        expect(page.get_by_role("heading", name="已離開")).to_be_visible()
-                        page.get_by_role("button", name="關閉成員").first.click()
-                    else:
-                        expect(page.locator(".task-members")).to_be_visible()
-                        expect(page.get_by_role("heading", name="已離開")).to_be_visible()
+                        page.locator(".task-screen .task-list-item", has_text="執行中的長標題").click()
+                    expect(page.locator(".task-screen h1")).to_contain_text("執行中的長標題")
                     expect(page.get_by_role("button", name="停止", exact=True)).to_be_visible()
                     expect(page.get_by_role("button", name="完成", exact=True)).to_be_visible()
                     page.locator("[data-task-screen='r1']").get_by_role("button", name="新增任務", exact=True).click()
@@ -342,10 +399,37 @@ def main():
                     expect(dialog).to_have_count(0)
                     assert_no_overflow(page, f"width {width}", require_touch=touch)
                     ctx.close()
+
+                TASKS_LIVE = [dict(item) for item in TASKS]
+                ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+                events = []
+                attach_sockets(ctx, events)
+                page = ctx.new_page()
+                page.on("pageerror", lambda err: errors.append(f"tasks_changed: {err}"))
+                page.context.new_cdp_session(page).send("Emulation.setEmulatedMedia", {
+                    "media": "screen",
+                    "features": [
+                        {"name": "pointer", "value": "coarse"},
+                        {"name": "hover", "value": "none"},
+                        {"name": "any-pointer", "value": "coarse"},
+                    ],
+                })
+                open_app(page, origin)
+                page.locator("button.room-list-open", has_text="任務空間").click()
+                expect(page.locator("[data-task-screen='r1']")).to_be_visible(timeout=10000)
+                expect(page.locator(".task-screen h1")).to_contain_text("等你批准")
+                ws = wait_events(page, events)
+                TASKS_LIVE[1]["title"] = "已更新的任務"
+                TASKS_LIVE[1]["state"] = "running"
+                ws.send(json.dumps({"type": "tasks_changed", "room_id": "r1", "task_id": "t-need"}))
+                expect(page.locator(".task-screen h1")).to_contain_text("已更新的任務")
+                expect(page.locator(".task-screen")).to_contain_text("執行中")
+                ctx.close()
             finally:
                 browser.close()
     finally:
         server.shutdown()
+        TASKS_LIVE = None
     if errors:
         raise SystemExit("page errors: " + "; ".join(errors))
     print("tasks-ui layout checks passed")
