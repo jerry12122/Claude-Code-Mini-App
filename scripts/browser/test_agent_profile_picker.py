@@ -1,5 +1,5 @@
 """#67：只加一個 Agent 帳號時，新建會話要有帳號選單，並列出伺服器預設登入。
-既有會話不能換帳號或工作目錄，標題列沒有「切換啟動設定」。
+既有會話不能換帳號或工作目錄，標題列沒有「切換啟動設定」，但會唯讀顯示用哪個帳號。
 不論有幾個帳號，讀得到 email 或登入資訊就在設定頁與新建會話顯示。
 
 沿用 conftest 的隔離正式版 server 與假 CLI。截圖在 test-results/agent-profile-picker/。
@@ -77,6 +77,19 @@ def assert_no_launch_settings(page):
     expect(page.locator("[data-launch-account]")).to_have_count(0)
 
 
+def assert_session_account(page, text):
+    """既有會話唯讀顯示用哪個帳號：桌面在會話名稱下面，手機在「會話資訊與操作」裡（先展開）。
+    桌面和手機的標題列都在 DOM 裡（另一個用 CSS 藏起來），只看看得到的那個。"""
+    summary = page.locator("summary[title='會話資訊與操作']")
+    if summary.is_visible() and summary.evaluate("el => !el.parentElement.open"):
+        summary.click()
+    account = page.locator("[data-session-account]:visible")
+    expect(account).to_have_count(1)
+    expect(account).to_contain_text(text)
+    # 只顯示、不能點
+    expect(account.locator("button, a, select, input")).to_have_count(0)
+
+
 def assert_no_overflow(page):
     """畫面不能左右捲；失敗時列出超出右邊的元素，方便找是哪一塊。
     手機開新建會話有滑入動畫（位移中會多算寬度），先等動畫跑完再量。"""
@@ -130,6 +143,7 @@ def test_single_account_picker(page, one_account, width, height):
 
     # 既有會話不能換帳號或工作目錄，標題列沒有切換啟動設定
     assert_no_launch_settings(page)
+    assert_session_account(page, SERVER)
     assert_no_overflow(page)
     shot(page, f"{width}-session")
 
@@ -146,6 +160,8 @@ def test_single_account_picker(page, one_account, width, height):
     session = next(s for s in api(page, "GET", "/sessions")["data"] if s["name"] == name)
     assert session["agent_profile"] == "work", json.dumps(session, ensure_ascii=False)
     assert_no_launch_settings(page)
+    assert_session_account(page, "公司 · work@example.com · Pro")
+    assert_no_overflow(page)
     shot(page, f"{width}-session-work")
     # 還有會話在用的帳號不能刪：fixture 收尾前先刪掉這個會話
     api(page, "DELETE", f"/sessions/{session['id']}")

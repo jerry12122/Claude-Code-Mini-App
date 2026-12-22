@@ -135,6 +135,9 @@ function ChatSessionHeader({
     : session.git_branch ? <GitControls key={session.id} session={session} state={state} git={git} /> : null;
   const displayAgent = sessionDisplayAgent(session) || agentType;
   const showOpenButtons = !isGuest && ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname) && !!(session.work_dir && String(session.work_dir).trim());
+  // 會話用哪個帳號（唯讀，不能切）：手機收在會話資訊裡，桌面放在工作目錄前面
+  const account = sessionAccountInfo(useAgentProfiles(!isGuest), session, agentType);
+  const accountTitle = account ? `帳號：${account.text}（會話建立後不能換帳號，要用別的帳號請開新會話）` : '';
   const repoLabel = workDirGroupShortLabel(session.work_dir);
   const modelLabel = (sessionModel && typeof sessionModel === 'object')
     ? (sessionModel.display_text || '')
@@ -185,6 +188,11 @@ function ChatSessionHeader({
             </svg>
           </summary>
           <div className="pb-2 pt-1 text-xs text-ra-t3">
+            {!isGuest && account && (
+              <div className="mb-1 break-all" data-session-account title={accountTitle}>
+                <span className="text-ra-t4">帳號：</span><span className="font-semibold text-ra-t2">{account.label}</span>{account.idText ? ` · ${account.idText}` : ''}
+              </div>
+            )}
             {!isGuest && session.work_dir && <div className="break-all ra-mono text-ra-t4">{session.work_dir}</div>}
             {modelOk && <div className="mt-1 break-words">{modelLabel}</div>}
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -239,8 +247,13 @@ function ChatSessionHeader({
           ) : null}
           </div>
         </div>
-        {(subLine || quotaBars || quotaText) ? (
+        {(account || subLine || quotaBars || quotaText) ? (
           <div className="ra-header-secondary" data-header-row="secondary">
+            {!isGuest && account ? (
+              <span className="ra-session-account min-w-0 truncate text-xs text-ra-t3" data-session-account title={accountTitle} aria-label={`帳號：${account.text}`}>
+                <span className="font-semibold text-ra-t2">{account.label}</span>{account.idText ? ` · ${account.idText}` : ''}
+              </span>
+            ) : null}
             {subLine ? (
               <span className="ra-subline min-w-0 text-xs text-ra-t3 ra-mono truncate" title={[!isGuest && session.work_dir, modelOk && modelLabel].filter(Boolean).join(' · ')}>{subLine}</span>
             ) : null}
