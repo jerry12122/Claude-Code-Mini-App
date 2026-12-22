@@ -167,7 +167,8 @@ function AppearanceSection({ draft, setDraft }) {
       </SettingsGroup>
 
       <SettingsGroup title="所有裝置（按下方儲存）">
-        <fieldset className="ra-set-row stack min-w-0 border-0">
+        {/* 只拿掉 fieldset 預設的外框，保留 .ra-set-row 的底線（Tailwind 的 border-0 會連底線一起拿掉） */}
+        <fieldset className="ra-set-row stack min-w-0" style={{ borderTop: 0, borderLeft: 0, borderRight: 0, marginInline: 0, paddingInline: 0 }}>
           <legend className="sr-only">Markdown 顏色</legend>
           <span className="ra-set-text">
             <span className="ra-set-name" aria-hidden="true">Markdown 顏色</span>
