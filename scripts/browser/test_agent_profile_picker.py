@@ -113,14 +113,17 @@ def picker(page):
     return page.get_by_role("radiogroup", name="帳號")
 
 
-@pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
-def test_single_account_picker(page, one_account, width, height):
-    one_account(width, height)
+@pytest.mark.parametrize("width,height,theme", [
+    (1280, 800, "dark"), (1280, 800, "light"), (390, 844, "dark"), (390, 844, "light"),
+])
+def test_single_account_picker(page, one_account, width, height, theme):
+    one_account(width, height, theme)
+    tag = f"{width}-{theme}"
 
     # 新建會話：只有一個帳號也有選單，伺服器預設登入排第一、是預設，而且預設選它
     page.get_by_role("button", name="建立新會話", exact=True).click()
     expect(page.get_by_text("新建會話", exact=True)).to_be_visible()
-    shot(page, f"{width}-new-session-open")
+    shot(page, f"{tag}-new-session-open")
     group = picker(page)
     expect(group).to_be_visible()
     radios = group.get_by_role("radio")
@@ -130,10 +133,10 @@ def test_single_account_picker(page, one_account, width, height):
     expect(radios.nth(1)).to_have_text("公司work@example.com · Pro")
     expect(radios.nth(0)).to_have_attribute("aria-checked", "true")
     assert_no_overflow(page)
-    shot(page, f"{width}-new-session")
+    shot(page, f"{tag}-new-session")
 
     # 沒動選單就建立：用伺服器預設登入，不是那個帳號
-    name = f"picker-{width}"
+    name = f"picker-{tag}"
     page.get_by_placeholder("會話名稱（選填，留空自動產生）").fill(name)
     page.get_by_role("button", name="建立", exact=True).click()
     expect(page.locator("textarea[data-chat-input]")).to_be_enabled()
@@ -145,7 +148,7 @@ def test_single_account_picker(page, one_account, width, height):
     assert_no_launch_settings(page)
     assert_session_account(page, SERVER)
     assert_no_overflow(page)
-    shot(page, f"{width}-session")
+    shot(page, f"{tag}-session")
 
     # 建立時選「公司」：會話用那個帳號
     back = page.get_by_role("button", name="回到會話列表")
@@ -153,7 +156,7 @@ def test_single_account_picker(page, one_account, width, height):
         back.click()
     page.get_by_role("button", name="建立新會話", exact=True).click()
     picker(page).get_by_role("radio").nth(1).click()
-    name = f"picker-work-{width}"
+    name = f"picker-work-{tag}"
     page.get_by_placeholder("會話名稱（選填，留空自動產生）").fill(name)
     page.get_by_role("button", name="建立", exact=True).click()
     expect(page.locator("textarea[data-chat-input]")).to_be_enabled()
@@ -162,7 +165,7 @@ def test_single_account_picker(page, one_account, width, height):
     assert_no_launch_settings(page)
     assert_session_account(page, "公司 · work@example.com · Pro")
     assert_no_overflow(page)
-    shot(page, f"{width}-session-work")
+    shot(page, f"{tag}-session-work")
     # 還有會話在用的帳號不能刪：fixture 收尾前先刪掉這個會話
     api(page, "DELETE", f"/sessions/{session['id']}")
 
