@@ -34,7 +34,7 @@ function TaskFormModal({ roomId, defaults, onClose, onCreated }) {
     <dialog
       ref={dialogRef}
       tabIndex={-1}
-      className="ra-dialog ra-dialog-task overflow-hidden rounded-2xl border border-ra-line bg-ra-bg shadow-2xl shadow-black/50 focus:outline-none"
+      className="ra-dialog ra-dialog-room overflow-hidden rounded-2xl border border-ra-line bg-ra-bg shadow-2xl shadow-black/50 focus:outline-none"
       aria-labelledby={titleId}
       onClose={onClose}
       onClick={(e) => {
@@ -90,8 +90,8 @@ function TaskFormModal({ roomId, defaults, onClose, onCreated }) {
           {error ? <div role="alert" className="mb-2 text-xs text-red-300">{error}</div> : null}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => dialogRef.current?.close()}
-              className="ra-btn min-h-11">取消</button>
-            <button type="submit" disabled={saving} className="ra-btn ra-btn-primary min-h-11">
+              className="ra-btn">取消</button>
+            <button type="submit" disabled={saving} className="ra-btn ra-btn-primary">
               {saving ? '建立中…' : '建立'}
             </button>
           </div>

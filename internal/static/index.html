@@ -75,13 +75,14 @@
     .task-main { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; }
     .task-main > * { flex: 1 1 0; min-height: 0; min-width: 0; }
     .task-drawer-backdrop, .task-members-backdrop { position: absolute; inset: 0; border: 0; background: #0008; z-index: 20; }
-    .task-icon-btn, .task-list-item, .task-member-btn, .task-screen .ra-btn, .ra-dialog-task .ra-btn { min-block-size: 44px; min-height: 44px; }
-    @media (max-width: 959px) {
+    .task-icon-btn, .task-list-item, .task-member-row { min-block-size: 44px; min-height: 44px; }
+    @container (max-width: 959px) {
       .task-drawer.is-open { position: absolute; inset: 0 auto 0 0; z-index: 30; width: min(20rem, 86vw); box-shadow: 8px 0 24px #0006; }
       .task-members-pane.is-open { position: absolute; inset: auto 0 0; z-index: 30; max-height: min(70dvh, 28rem); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px #0006; }
     }
-    @media (min-width: 960px) {
+    @container (min-width: 960px) {
       .task-workspace { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr) minmax(12rem, 16rem); }
+      .task-screen-sidebar .task-workspace { grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem); }
       .task-drawer, .task-members-pane, .task-drawer.is-open, .task-members-pane.is-open { display: flex; flex-direction: column; position: static; width: auto; max-height: none; box-shadow: none; }
       .task-drawer { border-right: 1px solid oklch(var(--ra-line-soft)); }
       .task-members-pane { border-left: 1px solid oklch(var(--ra-line-soft)); background: oklch(var(--ra-card)); }
@@ -517,8 +518,6 @@
     .ra-dialog-files[open] { display: flex; flex-direction: column; }
     .ra-dialog-room { width: min(34rem, calc(100vw - 1rem)); max-height: min(88dvh, 40rem); }
     .ra-dialog-room[open] { display: flex; flex-direction: column; }
-    .ra-dialog-task { width: min(34rem, calc(100vw - 1rem)); max-height: min(88dvh, 40rem); }
-    .ra-dialog-task[open] { display: flex; flex-direction: column; }
     .ra-dialog-confirm { width: min(24rem, calc(100vw - 2rem)); }
     /* 共用按鈕只有三種：主要（強調紫）、危險（紅）、其他一律是有框的一般按鈕。不再有無框的文字按鈕，各對話框不各自配色。 */
     .ra-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid oklch(var(--ra-line)); border-radius: 8px; background: oklch(var(--ra-card)); color: oklch(var(--ra-t1)); font: inherit; font-size: 14px; font-weight: 500; line-height: 1.2; white-space: nowrap; cursor: pointer; }
@@ -628,7 +627,7 @@
     .ra-dialog-settings.mobile { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
     /* 軟鍵盤打開時（ra-kb-open，見頁尾腳本）iOS 不縮版面，對話框要自己縮到可見範圍並貼齊上緣，
        否則底部的送出／取消鈕會被鍵盤蓋住。 */
-    html.ra-kb-open :is(.ra-dialog-forward, .ra-dialog-share, .ra-dialog-room, .ra-dialog-task) {
+    html.ra-kb-open :is(.ra-dialog-forward, .ra-dialog-share, .ra-dialog-room) {
       max-height: calc(var(--ra-vvh, 100dvh) - 16px);
       margin-top: calc(var(--ra-vvt, 0px) + 8px); margin-bottom: auto;
     }

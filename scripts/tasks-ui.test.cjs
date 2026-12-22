@@ -86,9 +86,10 @@ test('新檔已依依賴順序登記，對話框使用原生 dialog', () => {
   assert.ok(idx('app.js') > idx('session/TaskView.js'));
   const modal = read('session/TaskFormModal.js');
   assert.match(modal, /<dialog\b/);
-  assert.match(modal, /ra-dialog/);
+  assert.match(modal, /ra-dialog-room/);
   assert.match(modal, /\.showModal\(\)/);
   assert.doesNotMatch(modal, /role="dialog"/);
+  assert.doesNotMatch(modal, /ra-dialog-task/);
 });
 
 test('SessionView 只轉發 tasks_changed，app 依模式切換畫面', () => {
@@ -100,7 +101,17 @@ test('SessionView 只轉發 tasks_changed，app 依模式切換畫面', () => {
   assert.match(app, /roomIsTasksModeId\(openRoomId\)/);
   assert.match(app, /<TaskView /);
   assert.match(app, /<RoomView /);
+  assert.match(app, /if \(roomScreen\) \{/);
+  assert.match(app, /<div hidden>/);
   const rooms = read('session/RoomsSection.js');
   assert.match(rooms, /roomIsTasksMode\(r\)/);
   assert.match(rooms, /<TasksSection /);
+  assert.match(rooms, /TASK_OPEN_EVENT/);
+  const view = read('session/TaskView.js');
+  assert.match(view, /ResizeObserver/);
+  assert.match(view, /sidebarVisible/);
+  assert.match(view, /ra-btn-danger/);
+  const html = readRoot('internal/static/index.html');
+  assert.match(html, /@container \(min-width: 960px\)/);
+  assert.doesNotMatch(html, /ra-dialog-task/);
 });

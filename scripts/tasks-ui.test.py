@@ -217,7 +217,7 @@ class Handler(BaseHTTPRequestHandler):
 
 MEASURE = """() => {
   const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-  const buttons = [...document.querySelectorAll('.task-header button, .task-list button, [data-task-list] button, .task-members button, .task-drawer button, dialog.ra-dialog-task button')]
+  const buttons = [...document.querySelectorAll('.task-header button, .task-list button, [data-task-list] button, .task-members button, .task-drawer button, dialog.ra-dialog-room button')]
     .filter((el) => {
       const r = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
@@ -245,9 +245,11 @@ def open_app(page, origin):
     expect(page.get_by_role("heading", name="工作室")).to_be_visible(timeout=15000)
 
 
-def assert_no_overflow(page, label):
+def assert_no_overflow(page, label, require_touch=False):
     measured = page.evaluate(MEASURE)
     assert measured["overflow"] <= 1, f"{label}: 水平溢出 {measured['overflow']}"
+    if not require_touch:
+        return
     small = [b for b in measured["buttons"] if b["width"] + 0.5 < 44 or b["height"] + 0.5 < 44]
     assert not small, f"{label}: 觸控目標小於 44px: {small}"
 
@@ -265,18 +267,20 @@ def main():
             browser = launch_browser(p)
             try:
                 TASKS_MODE = False
-                ctx = browser.new_context(viewport={"width": 1280, "height": 800})
-                ctx.route_web_socket(re.compile(r".*"), lambda ws: ws.send(json.dumps(SYNC)) if "/sessions/" in ws.url else None)
-                page = ctx.new_page()
-                page.on("pageerror", lambda err: errors.append(str(err)))
-                open_app(page, origin)
-                expect(page.get_by_text("舊工作室")).to_be_visible()
-                expect(page.locator("[data-task-list]")).to_have_count(0)
-                expect(page.locator("[data-task-screen]")).to_have_count(0)
-                page.locator("button.room-list-open", has_text="舊工作室").click()
-                expect(page.locator(".room-screen")).to_be_visible(timeout=10000)
-                expect(page.locator("[data-task-screen]")).to_have_count(0)
-                ctx.close()
+                for width, height in ((390, 844), (1280, 800)):
+                    ctx = browser.new_context(viewport={"width": width, "height": height})
+                    ctx.route_web_socket(re.compile(r".*"), lambda ws: ws.send(json.dumps(SYNC)) if "/sessions/" in ws.url else None)
+                    page = ctx.new_page()
+                    page.on("pageerror", lambda err, w=width: errors.append(f"{w}: {err}"))
+                    open_app(page, origin)
+                    expect(page.get_by_text("舊工作室")).to_be_visible()
+                    expect(page.locator("[data-task-list]")).to_have_count(0)
+                    expect(page.locator("[data-task-screen]")).to_have_count(0)
+                    page.locator("button.room-list-open", has_text="舊工作室").click()
+                    expect(page.locator(".room-screen")).to_be_visible(timeout=10000)
+                    expect(page.locator("[data-task-screen]")).to_have_count(0)
+                    expect(page.locator(".task-screen")).to_have_count(0)
+                    ctx.close()
 
                 TASKS_MODE = True
                 for width, height, touch in ((320, 640, True), (390, 844, True), (960, 800, False), (1280, 800, False)):
@@ -304,30 +308,39 @@ def main():
                     page.locator("button.room-list-open", has_text="任務空間").click()
                     expect(page.locator("[data-task-screen='r1']")).to_be_visible(timeout=10000)
                     expect(page.locator(".task-screen h1")).to_contain_text("等你批准")
-                    if width < 960:
+                    title_box = page.locator(".task-screen h1").bounding_box()
+                    assert title_box and title_box["width"] >= 72, f"width {width}: 任務標題被擠得太窄 {title_box}"
+                    screen_width = page.locator("[data-task-screen='r1']").evaluate("el => el.clientWidth")
+                    sidebar = width >= 1024
+                    if sidebar:
+                        expect(page.locator(".task-screen .task-drawer")).to_have_count(0)
+                        expect(page.locator("[data-task-list='r1']")).to_be_visible()
+                    elif screen_width < 960:
                         expect(page.get_by_role("button", name="開啟任務列表")).to_be_visible()
-                        expect(page.get_by_role("button", name="開啟成員")).to_be_visible()
                         page.get_by_role("button", name="開啟任務列表").click()
                         expect(page.locator(".task-drawer.is-open")).to_be_visible()
                         page.get_by_role("button", name="關閉任務列表").first.click()
+                    else:
+                        expect(page.locator(".task-drawer")).to_be_visible()
+                    if screen_width < 960:
+                        expect(page.get_by_role("button", name="開啟成員")).to_be_visible()
                         page.get_by_role("button", name="開啟成員").click()
                         expect(page.locator(".task-members-pane.is-open")).to_be_visible()
                         expect(page.get_by_role("heading", name="已離開")).to_be_visible()
                         page.get_by_role("button", name="關閉成員").first.click()
                     else:
-                        expect(page.locator(".task-drawer")).to_be_visible()
                         expect(page.locator(".task-members")).to_be_visible()
                         expect(page.get_by_role("heading", name="已離開")).to_be_visible()
                     expect(page.get_by_role("button", name="停止", exact=True)).to_be_visible()
                     expect(page.get_by_role("button", name="完成", exact=True)).to_be_visible()
-                    page.get_by_role("button", name="新增任務").first.click()
-                    dialog = page.locator("dialog.ra-dialog-task")
+                    page.locator("[data-task-screen='r1']").get_by_role("button", name="新增任務", exact=True).click()
+                    dialog = page.locator("dialog.ra-dialog-room")
                     expect(dialog).to_be_visible()
                     expect(dialog.get_by_label("標題")).to_be_visible()
                     expect(dialog.get_by_label("目標")).to_be_visible()
                     page.keyboard.press("Escape")
                     expect(dialog).to_have_count(0)
-                    assert_no_overflow(page, f"width {width}")
+                    assert_no_overflow(page, f"width {width}", require_touch=touch)
                     ctx.close()
             finally:
                 browser.close()

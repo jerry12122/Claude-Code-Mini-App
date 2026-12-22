@@ -35,6 +35,17 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
   const [deleting, setDeleting] = useState(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const generation = useRef(0);
+  const [openTask, setOpenTask] = useState(() => ({ roomId: '', taskId: '' }));
+
+  useEffect(() => {
+    const sync = (event) => {
+      const detail = event && event.detail;
+      if (!detail) return;
+      setOpenTask({ roomId: String(detail.roomId || ''), taskId: String(detail.taskId || '') });
+    };
+    window.addEventListener(TASK_OPEN_EVENT, sync);
+    return () => window.removeEventListener(TASK_OPEN_EVENT, sync);
+  }, []);
 
   const load = useCallback(async () => {
     const mine = ++generation.current;
@@ -128,7 +139,7 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
                   onClick={(e) => { e.stopPropagation(); setMenu(openContextPayload(e, { roomId: r.id }, touch)); }}>⋯</button>
               </div>
               {roomIsTasksMode(r) ? (
-                <TasksSection room={r} activeTaskId={readOpenTask(r.id)} touch={touch}
+                <TasksSection room={r} activeTaskId={openTask.roomId === r.id ? openTask.taskId : ''} touch={touch}
                   onOpenTask={(roomId) => onOpenRoom(roomId)} />
               ) : null}
             </li>

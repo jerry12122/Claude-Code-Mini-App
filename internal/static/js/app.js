@@ -459,7 +459,8 @@ function App() {
   };
   const roomScreen = openRoomId
     ? (roomIsTasksModeId(openRoomId)
-      ? <TaskView key={openRoomId} roomId={openRoomId} sessions={sidebarSortedSessions} onClose={closeRoom} onOpenComposer={openComposer} />
+      ? <TaskView key={openRoomId} roomId={openRoomId} sessions={sidebarSortedSessions} onClose={closeRoom} onOpenComposer={openComposer}
+          sidebarVisible={isWideScreen && !sidebarCollapsed} />
       : <RoomView key={openRoomId} roomId={openRoomId} sessions={sidebarSortedSessions} onClose={closeRoom} onOpenSession={openRoomMember} />)
     : null;
   const roomListProps = { activeRoomId: openRoomId, onOpenRoom: openRoom, onRoomDeleted: (id) => { if (id === openRoomId) setOpenRoomId(null); } };
@@ -469,7 +470,32 @@ function App() {
       if (creating) {
         return <NewSessionComposer prefill={composerPrefill} onCreated={handleCreated} onCancel={closeComposer} />;
       }
-      if (roomScreen) return roomScreen;
+      if (roomScreen) {
+        // 窄螢幕開空間時仍掛著 SessionView，/events 才收得到 tasks_changed。畫面本身藏起來。
+        return (
+          <>
+            <div hidden>
+              <SessionView
+                onEnter={selectSession}
+                onSessionsLoaded={mergeSessionMetaFromList}
+                onSortedSessionsChange={setSidebarSortedSessions}
+                activeSessionId={activePane === 'secondary' ? secondarySession?.id : session?.id}
+                onCreateNew={openComposer}
+                onOpenSettings={() => setSettingsOpen(true)}
+                hasUpdate={desktopUpdate.hasUpdate}
+                onOpenUpdate={desktopUpdate.openUpdate}
+                isSplit={isSplit}
+                onToggleSplit={toggleSplit}
+                isWideScreen={false}
+                onOpenOtherPane={openInOtherPane}
+                canOpenOtherPane={canOpenOtherPane}
+                {...roomListProps}
+              />
+            </div>
+            {roomScreen}
+          </>
+        );
+      }
       if (session && !mobileSessionList) {
         if (isSplit) {
           const effectiveSecondary = secondarySession || (Array.isArray(sidebarSortedSessions) ? sidebarSortedSessions.find((s) => s.id !== session.id) : null);

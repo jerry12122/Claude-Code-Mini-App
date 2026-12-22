@@ -1,6 +1,6 @@
 /** 任務成員欄：目前與已離開的 agent。寬螢幕固定在右側；窄螢幕由呼叫端決定是否顯示。 */
 
-function TaskMembers({ agents, onOpenSession }) {
+function TaskMembers({ agents }) {
   const list = Array.isArray(agents) ? agents : [];
   const current = list.filter((agent) => !agent.left_at);
   const left = list.filter((agent) => !!agent.left_at);
@@ -11,9 +11,8 @@ function TaskMembers({ agents, onOpenSession }) {
     const title = `${label}，${model}${gone ? '，已離開' : '，目前成員'}`;
     return (
       <li key={(agent.session_id || '') + ':' + (agent.joined_at || '')}>
-        <button type="button" onClick={() => agent.session_id && onOpenSession && onOpenSession(agent.session_id)}
-          title={title} aria-label={title}
-          className="task-member-btn flex min-h-11 w-full items-center gap-2 rounded-lg border border-ra-line-soft bg-ra-card px-2.5 py-2 text-left hover:bg-ra-raised">
+        <div title={title} aria-label={title}
+          className="task-member-row flex min-h-11 w-full items-center gap-2 rounded-lg border border-ra-line-soft bg-ra-card px-2.5 py-2 text-left">
           <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${getAgentBadgeClass(agent.agent_type)}`} aria-hidden="true">
             <AgentBadgeIcon agentType={agent.agent_type} />
           </span>
@@ -21,7 +20,7 @@ function TaskMembers({ agents, onOpenSession }) {
             <span className="block truncate text-sm font-semibold text-ra-t1">{label}</span>
             <span className="block truncate text-xs text-ra-t3">{model}{gone ? ' · 已離開' : ''}</span>
           </span>
-        </button>
+        </div>
       </li>
     );
   };
