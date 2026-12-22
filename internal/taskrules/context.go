@@ -6,8 +6,10 @@ import (
 )
 
 const (
-	// MaxParentConclusionRunes 是父任務結論的字數上限；超過時保留結尾。
+	// MaxParentConclusionRunes 是父任務結論的字數上限；超過時保留結尾，並在開頭加省略標記。
 	MaxParentConclusionRunes = 2000
+	// truncatedConclusionMark 算進 MaxParentConclusionRunes，讓 agent 看得出前文被切掉。
+	truncatedConclusionMark = "…"
 	// MaxAgreementsRunes 是共同約定的字數上限；超過時保留開頭。
 	MaxAgreementsRunes = 2000
 )
@@ -62,7 +64,15 @@ func clipRunes(s string, max int, keepEnd bool) string {
 		return s
 	}
 	if keepEnd {
-		return string(runes[len(runes)-max:])
+		mark := []rune(truncatedConclusionMark)
+		keep := max - len(mark)
+		if keep < 0 {
+			keep = 0
+		}
+		if keep > len(runes) {
+			keep = len(runes)
+		}
+		return truncatedConclusionMark + string(runes[len(runes)-keep:])
 	}
 	return string(runes[:max])
 }

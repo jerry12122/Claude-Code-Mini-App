@@ -4,7 +4,10 @@
 // 上限、時間與任務快照一律由呼叫端傳入。
 package taskrules
 
-import "strings"
+import (
+	"path"
+	"strings"
+)
 
 // Job 是排程判斷用的一筆任務快照。
 // occupying 由呼叫端填入目前佔用名額的任務；waiting 必須已依建立順序排好。
@@ -16,6 +19,7 @@ type Job struct {
 }
 
 // Limits 的數字由呼叫端傳入。規格預設是全域 3、每種 agent 2，本套件不寫死。
+// Global 或 PerAgent <= 0 時，所有任務都不會開始。
 type Limits struct {
 	Global   int
 	PerAgent int
@@ -76,14 +80,23 @@ func folderBlocked(candidate Job, occupying []Job) bool {
 }
 
 // sameDir 只做字串正規化，不碰檔案系統。
-// 反斜線改成斜線、去掉尾端分隔，並忽略大小寫，讓 Windows 路徑寫法不同仍算同一資料夾。
+// 空 WorkDir 不算佔用資料夾，兩個沒選資料夾的任務可以同時跑。
 func sameDir(a, b string) bool {
-	return normalizeDir(a) == normalizeDir(b)
+	na, nb := normalizeDir(a), normalizeDir(b)
+	if na == "" || nb == "" {
+		return false
+	}
+	return na == nb
 }
 
-func normalizeDir(path string) string {
-	path = strings.TrimSpace(path)
-	path = strings.ReplaceAll(path, "\\", "/")
-	path = strings.TrimRight(path, "/")
-	return strings.ToLower(path)
+// normalizeDir 先把反斜線換成斜線，再用 path.Clean 收斂 . 與 ..。
+// 根目錄保留 /；Windows 磁碟根目錄收成 c:。忽略大小寫，讓寫法不同仍算同一資料夾。
+func normalizeDir(dir string) string {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return ""
+	}
+	dir = strings.ReplaceAll(dir, "\\", "/")
+	dir = path.Clean(dir)
+	return strings.ToLower(dir)
 }

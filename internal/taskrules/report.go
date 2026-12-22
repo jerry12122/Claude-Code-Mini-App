@@ -28,14 +28,15 @@ func NewReportBatch(window time.Duration) *ReportBatch {
 	return &ReportBatch{Window: window}
 }
 
-// Add 收下一個結果。若 now 已超出目前視窗，先把舊批次交還再開新批次。
+// Add 收下一個結果。視窗從該批第一筆的 At 起算，與 MergeReports 相同；At 為零值時才改用 now。
+// 若 now 已超出目前視窗，先把舊批次交還再開新批次。
 func (b *ReportBatch) Add(r Report, now time.Time) []Report {
-	flushed := b.FlushDue(now)
-	if len(b.items) == 0 {
-		b.first = now
-	}
 	if r.At.IsZero() {
 		r.At = now
+	}
+	flushed := b.FlushDue(now)
+	if len(b.items) == 0 {
+		b.first = r.At
 	}
 	b.items = append(b.items, r)
 	return flushed

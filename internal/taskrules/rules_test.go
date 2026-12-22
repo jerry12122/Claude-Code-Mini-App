@@ -203,16 +203,65 @@ func TestLongParentConclusionKeepsTail(t *testing.T) {
 	if strings.Contains(text, head) {
 		t.Fatal("超長結論應丟掉開頭")
 	}
-	if !strings.Contains(text, tail) {
-		t.Fatal("超長結論應保留結尾")
+	kept := strings.Repeat("結", MaxParentConclusionRunes-RuneCount(truncatedConclusionMark))
+	if !strings.Contains(text, truncatedConclusionMark+kept) {
+		t.Fatal("超長結論應在開頭加省略標記並保留結尾")
 	}
 	if !utf8.ValidString(text) {
 		t.Fatal("截斷後必須仍是合法 UTF-8")
 	}
-	// 結尾剛好是完整中文字，不可切在多位元組中間。
+	// 標記算進上限；結尾剛好是完整中文字，不可切在多位元組中間。
 	section := text[strings.LastIndex(text, "父任務結論：\n")+len("父任務結論：\n"):]
 	if RuneCount(section) != MaxParentConclusionRunes {
 		t.Fatalf("保留字數=%d, want %d", RuneCount(section), MaxParentConclusionRunes)
+	}
+	if !strings.HasPrefix(section, truncatedConclusionMark) {
+		t.Fatalf("截斷後應以省略標記開頭：%q", section)
+	}
+}
+
+func TestEmptyWorkDirDoesNotOccupyFolder(t *testing.T) {
+	occupying := []Job{job("run", "claude", "", false)}
+	waiting := []Job{
+		job("empty", "codex", "", false),
+		job("root", "cursor", "/", false),
+	}
+	got := NextToRun(occupying, waiting, defaultLimits())
+	if strings.Join(ids(got), ",") != "empty,root" {
+		t.Fatalf("空資料夾不該互擋，也不該跟根目錄當成同一個：got %v", ids(got))
+	}
+
+	occupying = []Job{job("root", "claude", "/", false)}
+	waiting = []Job{job("slash", "codex", `\`, false)}
+	if got := NextToRun(occupying, waiting, defaultLimits()); len(got) != 0 {
+		t.Fatalf("根目錄應保留 /，寫法不同仍算同一個：got %v", ids(got))
+	}
+
+	occupying = []Job{job("drive", "claude", `C:\`, false)}
+	waiting = []Job{job("drive2", "codex", "c:/", false)}
+	if got := NextToRun(occupying, waiting, defaultLimits()); len(got) != 0 {
+		t.Fatalf("Windows 磁碟根目錄應視為同一個：got %v", ids(got))
+	}
+}
+
+func TestCleanedPathsShareFolder(t *testing.T) {
+	occupying := []Job{job("run", "claude", "/r/a", false)}
+	waiting := []Job{job("dotdot", "codex", "/r/a/../a", false)}
+	if got := NextToRun(occupying, waiting, defaultLimits()); len(got) != 0 {
+		t.Fatalf("整理後同一資料夾應排隊：got %v", ids(got))
+	}
+
+	occupying = []Job{job("run", "claude", `C:\r\a`, false)}
+	waiting = []Job{job("dotdot", "codex", `C:\r\a\..\a`, false)}
+	if got := NextToRun(occupying, waiting, defaultLimits()); len(got) != 0 {
+		t.Fatalf("Windows 路徑整理後同一資料夾應排隊：got %v", ids(got))
+	}
+}
+
+func TestZeroLimitsStartNothing(t *testing.T) {
+	waiting := []Job{job("a", "claude", "/a", false)}
+	if got := NextToRun(nil, waiting, Limits{}); len(got) != 0 {
+		t.Fatalf("上限為 0 不該開始：got %v", ids(got))
 	}
 }
 
@@ -294,5 +343,24 @@ func TestReportBatchUsesCallerClock(t *testing.T) {
 	}
 	if b.Pending() != 1 {
 		t.Fatalf("新批 pending=%d, want 1", b.Pending())
+	}
+}
+
+func TestReportBatchWindowStartsAtReportTime(t *testing.T) {
+	b := NewReportBatch(3 * time.Second)
+	t0 := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	// 呼叫時刻晚於結果時間時，視窗仍從 At 起算，與 MergeReports 一致。
+	if flushed := b.Add(Report{TaskID: "a", At: t0}, t0.Add(time.Second)); flushed != nil {
+		t.Fatalf("第一筆不該立刻交出：%+v", flushed)
+	}
+	if flushed := b.Add(Report{TaskID: "b", At: t0.Add(2 * time.Second)}, t0.Add(2*time.Second)); flushed != nil {
+		t.Fatalf("視窗內第二筆不該交出：%+v", flushed)
+	}
+	if flushed := b.FlushDue(t0.Add(2 * time.Second)); flushed != nil {
+		t.Fatal("從 At 起算未滿 3 秒不該交出")
+	}
+	flushed := b.FlushDue(t0.Add(3 * time.Second))
+	if len(flushed) != 2 || flushed[0].TaskID != "a" || flushed[1].TaskID != "b" {
+		t.Fatalf("從第一筆 At 起算滿 3 秒應交出：%+v", flushed)
 	}
 }
