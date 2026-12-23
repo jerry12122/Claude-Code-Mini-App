@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"log/slog"
 
@@ -14,8 +15,19 @@ import (
 )
 
 type steerInbox struct {
-	ch   chan string
-	turn *runTurn
+	ch     chan agent.SteerRequest
+	turn   *runTurn
+	closed atomic.Bool
+	done   chan struct{}
+	once   sync.Once
+}
+
+func (b *steerInbox) markClosed() {
+	if b == nil {
+		return
+	}
+	b.closed.Store(true)
+	b.once.Do(func() { close(b.done) })
 }
 
 var steerInboxes sync.Map // sessionID → *steerInbox
@@ -90,7 +102,7 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 		return
 	}
 	box := lookupSteerInbox(d.sessionID)
-	if box == nil || box.turn == nil {
+	if box == nil || box.turn == nil || box.closed.Load() {
 		locked = false
 		dl.Unlock()
 		d.fallbackSteerToQueue(input)
@@ -104,14 +116,15 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 	if d.author != "" {
 		prompt = "[" + db.RoomMessageAuthor(d.author) + "] " + prompt
 	}
-	// 先切出新的回覆列，再把文字交給 runner。反過來的話，runner 可能在切列前就把後續文字寫進舊列。
-	box.turn.acceptSteer(input.Data, input.AttachmentIDs, d.author)
-	if !trySendSteer(box.ch, prompt) {
+	// 先切回覆列，後續 delta 才不會寫進插話前的那一列。寫入失敗就不留插話紀錄。
+	box.turn.prepareSteerSplit()
+	if err := deliverSteer(box, prompt); err != nil {
 		locked = false
 		dl.Unlock()
-		d.reply(serverMsg{Type: "error", RequestID: input.RequestID, Content: "這一輪已結束，插話沒有送進 agent"})
+		d.fallbackSteerToQueue(input)
 		return
 	}
+	box.turn.acceptSteer(input.Data, input.AttachmentIDs, d.author)
 	if input.RequestID != "" {
 		if _, err := d.database.RecordInputReceipt(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs); err != nil {
 			slog.Info(fmt.Sprintf("[ws] steer receipt: %v", err))
@@ -121,15 +134,39 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 	d.reply(serverMsg{Type: "steer_result", RequestID: input.RequestID, Value: "steer"})
 }
 
-func trySendSteer(ch chan string, prompt string) (ok bool) {
+func deliverSteer(box *steerInbox, prompt string) error {
+	if box == nil || box.closed.Load() {
+		return fmt.Errorf("stdin 已關閉")
+	}
+	ack := make(chan error, 1)
+	req := agent.SteerRequest{Text: prompt, Ack: ack}
+	if !sendSteerReq(box, req) {
+		return fmt.Errorf("stdin 已關閉")
+	}
+	select {
+	case err := <-ack:
+		return err
+	case <-box.done:
+		select {
+		case err := <-ack:
+			return err
+		default:
+			return fmt.Errorf("stdin 已關閉")
+		}
+	}
+}
+
+func sendSteerReq(box *steerInbox, req agent.SteerRequest) (ok bool) {
 	defer func() {
 		if recover() != nil {
 			ok = false
 		}
 	}()
 	select {
-	case ch <- prompt:
+	case box.ch <- req:
 		return true
+	case <-box.done:
+		return false
 	default:
 		return false
 	}
@@ -161,17 +198,42 @@ func (d *sessionDispatcher) canSteerNow() bool {
 	if shellTaskActive(d.sessionID) || peekShellPending(d.sessionID) != nil {
 		return false
 	}
-	return lookupSteerInbox(d.sessionID) != nil
+	box := lookupSteerInbox(d.sessionID)
+	return box != nil && !box.closed.Load()
+}
+
+func (t *runTurn) prepareSteerSplit() {
+	t.steerMu.Lock()
+	defer t.steerMu.Unlock()
+	if !t.steerSplitOpenLocked() || t.content == nil {
+		return
+	}
+	_ = t.content.Flush()
+	t.rotateAssistantLocked()
+	msgID, err := t.h.database.CreatePendingMessage(t.h.sessionID)
+	if err != nil {
+		slog.Info(fmt.Sprintf("[ws] CreatePendingMessage (steer): %v", err))
+		return
+	}
+	taskSetMsgID(t.h.sessionID, t.msgID, msgID)
+	t.msgID = msgID
+	t.content = &messageBuffer{write: func(text string) error { return t.h.database.AppendMessageContent(t.msgID, text) }, send: t.h.broadcast}
+}
+
+func (t *runTurn) steerSplitOpenLocked() bool {
+	if t.steerBox == nil || t.steerBox.closed.Load() || t.succeeded || t.runFailed {
+		return false
+	}
+	t.lingerMu.Lock()
+	ended := t.runEnded
+	t.lingerMu.Unlock()
+	return !ended
 }
 
 func (t *runTurn) acceptSteer(content string, attachmentIDs []string, author string) {
 	h := t.h
 	t.steerMu.Lock()
 	defer t.steerMu.Unlock()
-	if t.content != nil {
-		_ = t.content.Flush()
-	}
-	t.rotateAssistantLocked()
 	m, err := h.database.AddSteerMessage(h.sessionID, content, author, attachmentIDs)
 	if err != nil {
 		slog.Info(fmt.Sprintf("[ws] AddSteerMessage: %v", err))
@@ -182,14 +244,6 @@ func (t *runTurn) acceptSteer(content string, attachmentIDs []string, author str
 		Type: "user_message", ID: m.ID, Content: m.Content, CreatedAt: m.CreatedAt,
 		Attachments: m.Attachments, Author: m.Author, Kind: m.Kind,
 	})
-	msgID, err := h.database.CreatePendingMessage(h.sessionID)
-	if err != nil {
-		slog.Info(fmt.Sprintf("[ws] CreatePendingMessage (steer): %v", err))
-		return
-	}
-	taskSetMsgID(h.sessionID, t.msgID, msgID)
-	t.msgID = msgID
-	t.content = &messageBuffer{write: func(text string) error { return h.database.AppendMessageContent(t.msgID, text) }, send: h.broadcast}
 }
 
 func (t *runTurn) rotateAssistantLocked() {

@@ -70,12 +70,31 @@ func (fakeClaude) Run(ctx context.Context, opts agent.RunOptions, cb agent.Event
 			return errors.New("blocksteer 需要 Steer 通道")
 		}
 		select {
-		case text := <-opts.Steer:
-			cb(agent.Event{Type: agent.EventDelta, Text: "steer:" + text})
+		case req := <-opts.Steer:
+			if req.Ack != nil {
+				req.Ack <- nil
+			}
+			cb(agent.Event{Type: agent.EventDelta, Text: "steer:" + req.Text})
+			if opts.OnSteerClosed != nil {
+				opts.OnSteerClosed()
+			}
 			cb(agent.Event{Type: agent.EventDone})
 			return nil
 		case <-ctx.Done():
 			return ctx.Err()
+		}
+	}
+	if strings.Contains(opts.Prompt, "lingersteer") {
+		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
+		cb(agent.Event{Type: agent.EventDone})
+		if opts.OnSteerClosed != nil {
+			opts.OnSteerClosed()
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+			return nil
 		}
 	}
 	if strings.Contains(opts.Prompt, "needperm") {

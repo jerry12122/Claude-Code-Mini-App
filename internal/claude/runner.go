@@ -167,13 +167,12 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 	}
 
 	in := newStdinSession(stdin)
-	if err := in.writeUser(opts.Prompt, ""); err != nil {
+	in.onClose = opts.OnSteerClosed
+	_, writeErr := in.writeUser(opts.Prompt, "")
+	if writeErr != nil {
+		slog.Error(fmt.Sprintf("[claude] 寫入第一則 prompt 失敗: %v", writeErr))
 		_ = in.close()
-		slog.Error(fmt.Sprintf("[claude] 寫入第一則 prompt 失敗: %v", err))
-		_ = cmd.Wait()
-		return err
-	}
-	if opts.Steer == nil {
+	} else if opts.Steer == nil {
 		// 本輪不接受插話：第一則寫完就關 stdin，行為接近舊的一次寫完。
 		_ = in.close()
 	} else {
@@ -197,10 +196,13 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 		if ctx.Err() == nil {
 			return agent.NewExitError("claude", stderr, waitErr)
 		}
-	} else {
-		slog.Info("[claude] run 結束", "session_id", sessionID, "duration", duration, "lines", lineCount, "ok", true)
+		return waitErr
 	}
-	return waitErr
+	slog.Info("[claude] run 結束", "session_id", sessionID, "duration", duration, "lines", lineCount, "ok", true)
+	if writeErr != nil {
+		return writeErr
+	}
+	return nil
 }
 
 // streamState 追蹤單次 Run 的串流進度（同一則 assistant 可能先 delta 再送完整 assistant，後者需略過）。
@@ -358,6 +360,9 @@ func (r *Runner) dispatch(e *StreamEvent, cb agent.EventCallback, st *streamStat
 
 	case "result":
 		if st.holdDone {
+			if st.heldResult != nil {
+				st.flushHeldDone(r, cb)
+			}
 			copied := *e
 			st.heldResult = &copied
 			r.dispatchResultMeta(e, cb, st)
@@ -373,7 +378,7 @@ func (st *streamState) flushHeldDone(r *Runner, cb agent.EventCallback) {
 	}
 	e := st.heldResult
 	st.heldResult = nil
-	r.dispatchResult(e, cb, st)
+	r.dispatchResultDone(e, cb, st)
 }
 
 func (r *Runner) dispatchResultMeta(e *StreamEvent, cb agent.EventCallback, st *streamState) {
@@ -382,6 +387,10 @@ func (r *Runner) dispatchResultMeta(e *StreamEvent, cb agent.EventCallback, st *
 
 func (r *Runner) dispatchResult(e *StreamEvent, cb agent.EventCallback, st *streamState) {
 	r.dispatchDenialsAndError(e, cb, st)
+	r.dispatchResultDone(e, cb, st)
+}
+
+func (r *Runner) dispatchResultDone(e *StreamEvent, cb agent.EventCallback, st *streamState) {
 	resultText := strings.TrimSpace(e.Result)
 	// /compact 的 result 文字是內部摘要，不送進對話。
 	if resultText != "" && !st.emittedAnyText && !st.compact {

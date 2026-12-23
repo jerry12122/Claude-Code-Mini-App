@@ -6,7 +6,7 @@
 
 ## 🚀 待執行項目
 - [ ] 桌面版開機自動啟動：已實作（2026-12-23）。設定頁開關、`--autostart` 縮到系統匣、安裝程式選項；Windows 10／11 安裝版與便攜版實機驗收待補（見 [完成紀錄](done/desktop-autostart.md)）
-- [ ] 插話（#85）：7-1 共用骨架、Claude 與前端已實作；待使用者用真實 Claude CLI 驗證回合中插話、重新整理後仍看得到、下一輪是否記得。7-2（Codex、ACP 等）等 7-1 合進 main 再做。需求文件在草稿 PR 的 `docs/plan/todo/session-steer.md`
+- [ ] 插話（#85）：7-1 共用骨架、Claude 與前端已實作。真實 CLI 對假 API 已確認回合中插話會在同一輪讀入並寫進對話紀錄；待使用者在本產品裡用已登入的 Claude 驗證畫面、重新整理與下一輪。7-2（Codex、ACP 等）等 7-1 合進 main 再做。需求文件在草稿 PR 的 `docs/plan/todo/session-steer.md`
 - [ ] Agent 帳號（多帳號）：Claude／Codex 每個會話可選帳號與工作目錄；既有會話不能切換帳號。額度用完改為開新會話接手（見 [規劃](todo/agent-accounts.md)）；待驗：瀏覽器實際畫面
 - [ ] App 鎖定（用原本的 web 密碼解鎖，閒置或切背景自動鎖，伺服器端擋 API）：第一版已實作（設定 → 鎖定），第二期未做；2026-12-18 決定用 web 密碼不設 PIN（見 [規劃](todo/app-lock.md)）
 - [x] 工作室結案流程與 PM 規則保留：確認式結案、房間範圍工具及每輪／交接提示已驗收整合，skill 已安裝；正式服務未重啟。準備結案仍須先盤點並取得明確確認，本次未執行真實清理（見 [驗收與計畫](done/workroom-closeout.md)）。

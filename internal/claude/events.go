@@ -9,6 +9,7 @@ import (
 type StreamEvent struct {
 	Type    string            `json:"type"`
 	Subtype string            `json:"subtype,omitempty"`
+	UUID    string            `json:"uuid,omitempty"`
 	Event   *APIEvent         `json:"event,omitempty"`   // type=stream_event
 	Message *AssistantMessage `json:"message,omitempty"` // type=assistant
 	// type=result
@@ -31,9 +32,31 @@ type ToolResultMeta struct {
 	NonExecutionKind string `json:"non_execution_kind,omitempty"`
 }
 
-// AssistantMessage 是 type=assistant 事件的 message 欄位
+// AssistantMessage 是 type=assistant／user 事件的 message 欄位。
+// --replay-user-messages 的 user 重播裡，content 是字串而不是 block 陣列。
 type AssistantMessage struct {
 	Content []MessageContent `json:"content"`
+}
+
+func (m *AssistantMessage) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Content json.RawMessage `json:"content"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if len(raw.Content) == 0 || string(raw.Content) == "null" {
+		return nil
+	}
+	if raw.Content[0] == '"' {
+		var text string
+		if err := json.Unmarshal(raw.Content, &text); err != nil {
+			return err
+		}
+		m.Content = []MessageContent{{Type: "text", Text: text}}
+		return nil
+	}
+	return json.Unmarshal(raw.Content, &m.Content)
 }
 
 type MessageContent struct {

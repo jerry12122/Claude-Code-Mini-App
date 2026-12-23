@@ -132,13 +132,22 @@ func (t *runTurn) execute(goRelease func()) {
 }
 
 // appendNotice：把說明寫進本則回覆（落 DB＋即時廣播）。尚未開始串流時先補 streaming 狀態，
-// 前端的 delta 只會接在最後一則訊息上。自動允許的稽核可能從 MCP goroutine 呼叫，所以用 atomic。
+// 前端的 delta 只會接在最後一則訊息上。自動允許的稽核可能從 MCP goroutine 呼叫，所以拿 steerMu。
 func (t *runTurn) appendNotice(text string) {
+	t.steerMu.Lock()
+	defer t.steerMu.Unlock()
+	t.appendNoticeLocked(text)
+}
+
+func (t *runTurn) appendNoticeLocked(text string) {
 	if text == "" {
 		return
 	}
 	if t.streamed.CompareAndSwap(false, true) {
 		t.h.broadcast(serverMsg{Type: "status", Value: StateStreaming})
+	}
+	if t.content == nil {
+		return
 	}
 	if err := errors.Join(t.content.Append(text, serverMsg{Type: "delta", Content: text}), t.content.Flush()); err != nil {
 		slog.Info(fmt.Sprintf("[ws] AppendMessageContent (notice): %v", err))
@@ -222,16 +231,33 @@ func (t *runTurn) runRunner() error {
 	return err
 }
 
-// applyRunEvent 套用 runner 送來的一則事件：改狀態、寫庫、廣播。新的回合行為優先放在這條路徑。
-func (t *runTurn) closeSteer() {
-	if t.steerBox == nil {
+// markSteerClosed：runner 已關 stdin，之後的插話改排隊。通道留到 closeSteer 再關。
+func (t *runTurn) markSteerClosed() {
+	t.steerMu.Lock()
+	box := t.steerBox
+	t.steerMu.Unlock()
+	if box == nil {
 		return
 	}
-	unregisterSteerInbox(t.h.sessionID, t.steerBox)
-	close(t.steerBox.ch)
-	t.steerBox = nil
+	box.markClosed()
+	unregisterSteerInbox(t.h.sessionID, box)
 }
 
+// closeSteer 結束本輪插話通道。stdin 若還開著，一併標成已關。
+func (t *runTurn) closeSteer() {
+	t.steerMu.Lock()
+	box := t.steerBox
+	t.steerBox = nil
+	t.steerMu.Unlock()
+	if box == nil {
+		return
+	}
+	box.markClosed()
+	unregisterSteerInbox(t.h.sessionID, box)
+	close(box.ch)
+}
+
+// applyRunEvent 套用 runner 送來的一則事件：改狀態、寫庫、廣播。新的回合行為優先放在這條路徑。
 func (t *runTurn) applyRunEvent(e agent.Event) {
 	t.steerMu.Lock()
 	defer t.steerMu.Unlock()
@@ -345,7 +371,7 @@ func (t *runTurn) onPermDenied(e agent.Event) {
 	filtered := denials[:0:0]
 	for _, d := range denials {
 		if d.ToolName == "AskUserQuestion" {
-			t.appendNotice("\n\nClaude 的問題未能透過互動通道送達，請在聊天中補充答案或請它重新提問。\n" + string(d.ToolInput))
+			t.appendNoticeLocked("\n\nClaude 的問題未能透過互動通道送達，請在聊天中補充答案或請它重新提問。\n" + string(d.ToolInput))
 		} else {
 			filtered = append(filtered, d)
 		}
@@ -354,8 +380,8 @@ func (t *runTurn) onPermDenied(e agent.Event) {
 	// 被 deny 規則擋下、或「允許」後重跑仍被拒的，按允許也不會過：改成說明原因，不進等授權。
 	pending, blocked := splitDenials(denials)
 	pending, still := splitStillDenied(t.allowedOnce, pending)
-	t.appendNotice(blockedNotice(blocked))
-	t.appendNotice(stillDeniedNotice(still))
+	t.appendNoticeLocked(blockedNotice(blocked))
+	t.appendNoticeLocked(stillDeniedNotice(still))
 	if len(pending) == 0 {
 		return
 	}

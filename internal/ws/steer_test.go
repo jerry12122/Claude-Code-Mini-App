@@ -66,7 +66,7 @@ func TestSteerFallsBackToQueueWhenUnsupported(t *testing.T) {
 	})
 }
 
-func TestSteerRecapOnNextTurn(t *testing.T) {
+func TestSteerNotRecappedOnNextTurn(t *testing.T) {
 	database, wsURL := startTestServer(t)
 	s, err := database.CreateSession("steer", "", t.TempDir(), "bypassPermissions", agent.TypeClaude, nil, "agent")
 	if err != nil {
@@ -79,7 +79,36 @@ func TestSteerRecapOnNextTurn(t *testing.T) {
 	client.send(t, map[string]any{"type": "steer", "data": "改做 B", "request_id": "steer-2"})
 	waitFor(t, "first turn done", func() bool { return !taskIsActive(s.ID) })
 	client.send(t, map[string]any{"type": "input", "data": "下一輪"})
-	waitFor(t, "recap in next prompt", func() bool {
-		return lastReply(database, s.ID) == "ok:上一輪中途使用者說了：\n改做 B\n\n下一輪"
+	waitFor(t, "next prompt without recap", func() bool {
+		return lastReply(database, s.ID) == "ok:下一輪"
 	})
+}
+
+func TestSteerQueuesAfterStdinClosed(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	s, err := database.CreateSession("steer", "", t.TempDir(), "bypassPermissions", agent.TypeClaude, nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := dialClient(t, wsURL(s.ID))
+	client.await(t, "sync", isType("sync"))
+	client.send(t, map[string]any{"type": "input", "data": "lingersteer 先做 A"})
+	waitFor(t, "turn lingering", func() bool {
+		return taskIsActive(s.ID) && lookupSteerInbox(s.ID) == nil
+	})
+	client.send(t, map[string]any{"type": "steer", "data": "太晚了", "request_id": "steer-late"})
+	client.await(t, "queued after stdin closed", func(m map[string]any) bool {
+		return m["type"] == "steer_result" && m["value"] == "queue"
+	})
+	waitFor(t, "queued", func() bool { return queueLen(database, s.ID) == 1 })
+	msgs, err := database.ListMessages(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range msgs {
+		if m.Role == "user" && m.Kind == db.MessageKindSteer && m.Content == "太晚了" {
+			t.Fatal("stdin 已關仍寫進插話歷史")
+		}
+	}
+	waitFor(t, "linger ended", func() bool { return !taskIsActive(s.ID) })
 }

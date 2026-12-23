@@ -15,6 +15,7 @@ const readPrompt = () => new Promise((resolve) => {
       const line = buf.slice(0, nl);
       try {
         const msg = JSON.parse(line);
+        globalThis.__fakeUserUUID = msg?.uuid || '';
         resolve(typeof msg?.message?.content === 'string' ? msg.message.content : line);
       } catch (_) {
         resolve(line);
@@ -33,7 +34,7 @@ readPrompt().then(async (prompt) => {
   const long = /STREAM/.test(prompt) || args.includes('--resume');
   out({ type: 'system', subtype: 'init', session_id: 'fake-' + Date.now(), model: 'claude-sonnet-5-5' });
   if (args.includes('--replay-user-messages')) {
-    out({ type: 'user', message: { content: [{ type: 'text', text: prompt }] } });
+    out({ type: 'user', uuid: globalThis.__fakeUserUUID || undefined, message: { role: 'user', content: prompt } });
   }
   out({ type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'text' } } });
   // ponytail: 明確 UI 測試 marker，最多存活 45 秒；測試仍須經既有 interrupt 清理自己的回合。

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"sync"
+
+	"github.com/google/uuid"
 )
 
 // userStdinMsg 是 --input-format stream-json 寫進 stdin 的一則使用者訊息。
@@ -48,36 +50,45 @@ type stdinSession struct {
 	written  int
 	replayed int
 	results  int
-	seq      int
+	pending  map[string]struct{}
+	onClose  func()
 }
 
 func newStdinSession(w io.WriteCloser) *stdinSession {
-	return &stdinSession{w: w}
+	return &stdinSession{w: w, pending: map[string]struct{}{}}
 }
 
-func (s *stdinSession) writeUser(text, priority string) error {
+func (s *stdinSession) writeUser(text, priority string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return fmt.Errorf("stdin 已關閉")
+		return "", fmt.Errorf("stdin 已關閉")
 	}
-	s.seq++
-	uuid := fmt.Sprintf("miniapp-%d", s.seq)
-	line, err := encodeUserStdin(text, uuid, priority)
+	id := uuid.NewString()
+	line, err := encodeUserStdin(text, id, priority)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if _, err := s.w.Write(line); err != nil {
-		return err
+		return "", err
 	}
 	s.written++
-	return nil
+	s.pending[id] = struct{}{}
+	return id, nil
 }
 
-func (s *stdinSession) noteReplay() {
+// noteReplay 只承認自己寫入的 uuid。子 agent 或其他 user 重播不算。
+func (s *stdinSession) noteReplay(id string) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	if id == "" {
+		return
+	}
+	if _, ok := s.pending[id]; !ok {
+		return
+	}
+	delete(s.pending, id)
 	s.replayed++
-	s.mu.Unlock()
 }
 
 func (s *stdinSession) noteResult() {
@@ -103,15 +114,22 @@ func (s *stdinSession) readyToClose() bool {
 
 func (s *stdinSession) close() error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed {
+		s.mu.Unlock()
 		return nil
 	}
 	s.closed = true
-	if s.w == nil {
-		return nil
+	cb := s.onClose
+	w := s.w
+	s.mu.Unlock()
+	var err error
+	if w != nil {
+		err = w.Close()
 	}
-	return s.w.Close()
+	if cb != nil {
+		cb()
+	}
+	return err
 }
 
 // isUserPromptReplay 判斷這行是 CLI 重播的使用者提示，不是 tool_result。

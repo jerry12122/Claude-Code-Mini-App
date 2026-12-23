@@ -2,7 +2,7 @@
 
 Claude runner 改用 `-p --input-format stream-json --output-format stream-json --replay-user-messages`。第一則 prompt 與回合中的插話都寫成一行 `{"type":"user","message":{"role":"user","content":"..."}}`。回合期間 stdin 保持開著，收到可判定為最後一次的 `result` 後才關。`--resume`、`--permission-mode`、`--allowedTools`、`--mcp-config`、`--permission-prompt-tool`、`--append-system-prompt` 照舊。
 
-官方說明：回合中寫入的訊息會在目前工具批次結束後讀入。這個環境裝了 Claude Code 2.1.357，但未登入，沒有做成真實對話實測。下次 `--resume` 是否看得到插話也還沒實測，所以下一輪 prompt 會補上「上一輪中途使用者說了：…」。
+官方說明：回合中寫入的訊息會在目前工具批次結束後讀入。2026-12-23 以 Claude Code 2.1.357 接本機假 API 實測：回合中寫入會在同一輪被讀到；插話會進對話紀錄，下次 `--resume` 看得到，所以下一輪不必再補「上一輪中途使用者說了」。每則 stdin 訊息使用新的 UUID；CLI 會依 uuid 去重，固定編號會讓第二輪卡住。`--replay-user-messages` 的 user 重播裡 `message.content` 是字串。
 
 ## 本專案的會話專屬指令（2026-11-12）
 

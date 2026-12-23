@@ -17,24 +17,37 @@ import (
 // 插話若被併進同一輪，只會有一次 result；若 CLI 把插話當成下一輪，這段等待期間會再吐事件。
 const resultCloseWait = 2 * time.Second
 
-func (s *stdinSession) pumpSteer(ctx context.Context, steer <-chan string) {
+func (s *stdinSession) pumpSteer(ctx context.Context, steer <-chan agent.SteerRequest) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case text, ok := <-steer:
+		case req, ok := <-steer:
 			if !ok {
 				return
 			}
-			if strings.TrimSpace(text) == "" {
+			if strings.TrimSpace(req.Text) == "" {
+				ackSteer(req, fmt.Errorf("插話是空的"))
 				continue
 			}
-			if err := s.writeUser(text, "next"); err != nil {
+			_, err := s.writeUser(req.Text, "next")
+			ackSteer(req, err)
+			if err != nil {
 				slog.Info(fmt.Sprintf("[claude] 寫入插話失敗: %v", err))
-				return
+				continue
 			}
-			slog.Info(fmt.Sprintf("[claude] 已寫入插話 (len=%d)", len(text)))
+			slog.Info(fmt.Sprintf("[claude] 已寫入插話 (len=%d)", len(req.Text)))
 		}
+	}
+}
+
+func ackSteer(req agent.SteerRequest, err error) {
+	if req.Ack == nil {
+		return
+	}
+	select {
+	case req.Ack <- err:
+	default:
 	}
 }
 
@@ -93,7 +106,7 @@ func (r *Runner) readStream(stdout io.Reader, cb agent.EventCallback, opts agent
 			if in.readyToClose() || in.resultsSeen() {
 				slog.Info("[claude] result 後關閉 stdin")
 				_ = in.close()
-				st.flushHeldDone(r, cb)
+				st.releaseHold(r, cb)
 			}
 		}
 	}
@@ -121,7 +134,7 @@ func (r *Runner) handleStreamLine(line []byte, lineCount int, cb agent.EventCall
 		slog.Info(fmt.Sprintf("[claude]   └─ permission_denials=%d 項", len(e.PermissionDenials)))
 	}
 	if isUserPromptReplay(e) {
-		in.noteReplay()
+		in.noteReplay(e.UUID)
 		return sessionID
 	}
 	if e.Type == "result" {
@@ -130,9 +143,14 @@ func (r *Runner) handleStreamLine(line []byte, lineCount int, cb agent.EventCall
 	r.dispatch(e, cb, st)
 	if e.Type == "result" && in.readyToClose() {
 		_ = in.close()
-		st.flushHeldDone(r, cb)
+		st.releaseHold(r, cb)
 	}
 	return sessionID
+}
+
+func (st *streamState) releaseHold(r *Runner, cb agent.EventCallback) {
+	st.flushHeldDone(r, cb)
+	st.holdDone = false
 }
 
 func (s *stdinSession) resultsSeen() bool {

@@ -37,22 +37,3 @@ func (db *DB) RecordInputReceipt(sessionID, actor, requestID, content, author st
 	}
 	return true, nil
 }
-
-// SteerRecapBefore 收集 beforeID 之前、上一則非插話 user 訊息之後的插話內容。
-// 下一輪 resume 時補進 prompt，避免 CLI 沒把插話寫進對話紀錄。
-func (db *DB) SteerRecapBefore(sessionID string, beforeID int64) (string, error) {
-	var prev sql.NullInt64
-	if err := db.QueryRow(`SELECT MAX(id) FROM messages WHERE session_id = ? AND role = 'user' AND COALESCE(kind, '') != ? AND id < ?`,
-		sessionID, MessageKindSteer, beforeID).Scan(&prev); err != nil {
-		return "", err
-	}
-	after := int64(0)
-	if prev.Valid {
-		after = prev.Int64
-	}
-	var recap string
-	err := db.QueryRow(`SELECT COALESCE(group_concat(content, char(10)), '') FROM messages
-		WHERE session_id = ? AND role = 'user' AND kind = ? AND id > ? AND id < ?`,
-		sessionID, MessageKindSteer, after, beforeID).Scan(&recap)
-	return recap, err
-}

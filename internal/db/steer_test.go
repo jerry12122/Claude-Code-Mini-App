@@ -2,7 +2,7 @@ package db
 
 import "testing"
 
-func TestAddSteerMessageAndRecap(t *testing.T) {
+func TestAddSteerMessage(t *testing.T) {
 	d, err := Open(t.TempDir() + "/steer.db")
 	if err != nil {
 		t.Fatal(err)
@@ -12,8 +12,7 @@ func TestAddSteerMessageAndRecap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := d.AddUserMessageWithAttachments(s.ID, "先做 A", "", nil)
-	if err != nil {
+	if _, err := d.AddUserMessageWithAttachments(s.ID, "先做 A", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	steer, err := d.AddSteerMessage(s.ID, "改做 B", "", nil)
@@ -23,17 +22,9 @@ func TestAddSteerMessageAndRecap(t *testing.T) {
 	if steer.Kind != MessageKindSteer {
 		t.Fatalf("kind=%q", steer.Kind)
 	}
-	next, err := d.AddUserMessageWithAttachments(s.ID, "下一輪", "", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 	got, err := d.MessageByID(s.ID, steer.ID)
 	if err != nil || got.Kind != MessageKindSteer || got.Content != "改做 B" {
 		t.Fatalf("回讀插話: %+v %v", got, err)
-	}
-	recap, err := d.SteerRecapBefore(s.ID, next.ID)
-	if err != nil || recap != "改做 B" {
-		t.Fatalf("recap=%q err=%v first=%d", recap, err, first.ID)
 	}
 }
 
