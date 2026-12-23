@@ -7,7 +7,7 @@ Cursor Agent 不是 HTTP API，而是 **本機 subprocess provider**；啟動方
 
 ## 啟動契約
 
-當你要啟動一次 Cursor run，請視為一個獨立的 process invocation；prompt 是 **positional argument**，不是 flag，而 `-p` 代表的是 `--print`。 
+當你要啟動一次 Cursor run，請視為一個獨立的 process invocation；prompt 是 **positional argument**，不是 flag，而 `-p` 代表的是 `--print`。行程啟動後沒有回合中輸入通道，所以 Cursor 不能插話；忙碌中的新訊息照舊排隊。本機 `cursor-agent 2026.12.15-99da7c2` 未登入時 `--print` 只回 authentication required，與一次性 prompt 的啟動方式一致。 
 你的 request contract 至少要支援：`cwd`、`prompt`、`session_id?`、`model?`、`force?`、`api_key?`、`output_mode`，因為 Cursor 官方參數直接支援 `--resume [chatId]`、`-m/--model`、`-f/--force`、`-a/--api-key`。 
 
 ### 必備 request 欄位

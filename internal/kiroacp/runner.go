@@ -29,6 +29,7 @@ func init() {
 //
 // 每則訊息 spawn 一次子進程：initialize → session/new|load → session/prompt → kill。
 // 不重用 internal/kiro 的 --list-sessions / TTY 行解析。
+// 這次不宣告插話：需求指定 Kiro 本輪不做；ACP v1 也沒有標準的回合中追加輸入。
 //
 // session/load：kiro-cli 2.16.0+ 跨進程 resume 已通過 PoC（同／異 cwd 皆可）；
 // 需 kiro-cli >= 2.16.0（2.12.1 會 timeout，見 GitHub kirodotdev/Kiro#6753）。

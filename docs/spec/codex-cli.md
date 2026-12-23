@@ -1,17 +1,29 @@
 # Codex CLI 整合規格
 
+## 本專案的插話（2026-12-23）
+
+`codex exec` 必須先關閉 stdin 才開始回合（本機 `codex-cli 0.180.0`：不關 stdin 會停在 `Reading additional input from stdin. Close stdin to start the turn.`），所以 exec 做不到回合中真正插話。
+
+一般聊天改走短命 `codex app-server`：`initialize` → 必要時 `config/read` → `thread/start` 或 `thread/resume`（`approvalPolicy: never`，不帶 `sandbox`）→ `turn/start`（`approvalPolicy: never`、`sandboxPolicy: {"type":"dangerFullAccess"}`，對齊原本 exec 的 `--dangerously-bypass-approvals-and-sandbox`）。`thread/start` 若帶 `sandbox: danger-full-access`，本機 `codex-cli 0.180.0` 會把該資料夾寫進 `config.toml` 的 `trust_level = "trusted"`；改在 `turn/start` 帶 `sandboxPolicy` 就不會寫，指令仍可跑。會話沒指定模型或思考強度時，先讀 `config/read` 的預設再帶進 resume／`turn/start`，避免沿用 thread 上次的貴模型。回合中插話送官方 `turn/steer`，必填 `threadId`、`input`、`expectedTurnId`。官方說明 review／compact 回合會拒絕 steer；失敗時 runner Ack 錯誤，上層改排隊。準備階段（最長 60 秒）收到的插話也 Ack 失敗，避免卡住同一條連線。
+
+2026-12-23 以未登入的 `codex-cli 0.180.0` 對本機 app-server 實測：`turn/start` 後送 `turn/steer` 會回到同一個 `turnId`，並出現同一回合的 `userMessage`。模型呼叫因未登入得到 401，所以真實已登入回合要由使用者驗證。Plan 問答模式同樣接受 `turn/steer`；等提問卡時上層本來就不送插話。
+
+一般聊天的錯誤會帶出 `error.message`／`turn.error.message`（沿用 `unwrapAPIError`）、RPC `error.message`，以及程序提早結束時的 stderr（走 `classifyRunnerError`）。不認得的 server request 只回絕並繼續這一輪。思考內容讀 `summary`／`content`，活動列補上檔案路徑、MCP `server/tool` 與參數、待辦。`turn/completed` 且狀態 completed 之後先送 `EventDone`；關閉逾時或清理失敗只寫 log 並清掉程序樹，不把已完成的回合改成失敗。模型或工作目錄與回報不一致只寫 log，仍檢查 thread id。
+
+一般聊天的 app-server 用與其他 runner 相同的程序樹終止，不沿用 Plan 的 `/proc`／Job 退出證明，避免沒有該檢查的平台連一般 Codex 會話都開不了。Plan 問答仍走原本的嚴格收束與錯誤遮罩。
+
 ## 本專案的會話專屬指令（2026-11-12）
 
 建立 Codex session 時，可在「專屬指令（選填）」設定角色、回覆風格與工作規則；轉發新建與接手會話也會沿用。`system_instruction` 與一般 user prompt 分開儲存，建立後固定，需調整時請複製設定另建會話。API 修剪外圍空白，上限為 16384 UTF-8 bytes，拒絕 U+0000 與非字串；PATCH 出現此欄位會在修改其他欄位之前拒絕。
 
-非空值在 `exec` 與 `exec resume` 都傳入 `-c 'developer_instructions="…"'`；字串以 JSON 編碼並額外跳脫 DEL，保留換行、引號、反斜線與 Unicode，不使用 shell 拼接。每輪傳相同值與既有 thread ID；不依賴 resume 改寫 thread 已存指令。空白值不新增 override，原有 model、effort 與 sandbox 行為維持。產生 argv 的日誌遮蔽此 override。
+非空值在一般聊天的 `thread/start` 與 `thread/resume` 都傳入 `developerInstructions`。每輪傳相同值與既有 thread ID。空白值不新增 override。
 
 2026-11-12 使用本機訂閱登入、codex-cli 0.163.0 與隔離工作目錄，經正式 Go runner 的新建與跨程序續接 marker 測試均通過；marker 僅存在專屬指令，user prompt 不含 marker。
 
 ## Provider 定位（既有整合）
 
 Codex 的非互動模式是 `codex exec`，官方明確說這是給 script、CI、pipeline 用的，並且 `--json` 會把 stdout 變成 JSON Lines 事件流。 
-聊天仍使用 `codex exec --json`；帳戶額度自 2026-11-13 起獨立透過 `codex app-server` 原生協議查詢。
+聊天自 2026-12-23 起改走短命 `codex app-server`，以便回合中插話；帳戶額度仍獨立透過 `codex app-server` 的 `account/rateLimits/read` 查詢。
 
 ## 實測整合結論（codex-cli 0.159.2，2026-09-30；初版 0.142.5 / 2026-07-06）
 
@@ -334,12 +346,12 @@ Codex 內建 `codex mcp` 管理 MCP server，也能用 `codex mcp-server` 把 Co
 
 ## Plan 問答與普通執行
 
-- 一般聊天（`ArgCodexMode` 為空或 `"exec"`）維持既有 `codex exec --json` 參數、認證檢查與事件流，不做任何 fallback 重送。
+- 一般聊天（`ArgCodexMode` 為空或 `"exec"`）走短命 `codex app-server`，事件由 app-server 通知轉成既有 activity／delta；回合中插話用 `turn/steer`。`thread/start`／`thread/resume` 不帶 sandbox，完整權限放在 `turn/start` 的 `sandboxPolicy`。不做失敗後改送 exec 的 fallback。
 - 當 `opts.ExtraArgs[agent.ArgCodexMode] == "questions"`：每次執行啟動單輪短命 `codex app-server`，完成 `initialize`（`capabilities.experimentalApi: true`）→ `initialized` → `thread/start`（僅建線程時帶 `developerInstructions`，固定 `approvalPolicy: "never"`、`sandbox: "read-only"`）或 `thread/resume`（校驗回傳 `thread.id`、`cwd`、`model`、`approvalPolicy`、`sandbox`）→ `turn/start`（`collaborationMode: {"mode": "plan", "settings": {"model", "reasoning_effort", "developer_instructions": null}}`）。
 - 只接受目前 thread 與 turn 的阻塞式 `item/tool/requestUserInput`。WebSocket `question_request` 提供暫存 `request_id` 及各題 `question_id`。擁有者以 `question_answer` 回傳該卡 ID 和各題答案，runner 以原型別 RPC ID 回覆 `{answers: {questionId: {answers: [...]}}}`。沒有回呼、非阻塞式問答和其他原生 server request 會顯式失敗。
 - 每次最多 3 題，每題最多 4 個選項，各文字欄位與答案上限 16,000 UTF-8 bytes。選項為 null 時開放文字，有選項時由 `isOther` 控制自由文字。機密回答使用遮蔽輸入，重連只補送題目。取消、逾時、EOF 或回合結束時清除待答卡。
 - MiniApp 對每個原生問答請求最多等待 10 分鐘。父 context 若較早取消或逾時，以父 context 為準。停止或逾時後，待答請求失效，晚到的回答會被拒絕，回合進入程序收束。10 分鐘是 MiniApp 的產品實作決策。
-- 僅在收到相符的 `turn/completed` 且狀態為 `completed`，並確認 stdin 關閉、子程序正常結束及所屬程序退出後，才發出單一 `EventDone`。Windows 在建立程序時指派 Job，短暫重試取得成員退出證據，仍會要求終止整個 Job。Linux 終止所屬程序群組，並確認群組內沒有仍在執行的程序。Linux 需要同一 PID 命名空間且未啟用 hidepid 的 `/proc`，範圍限於所屬群組。其他平台在能驗證退出前會拒絕啟動 Plan transport。普通執行維持原有路徑。
+- 僅在收到相符的 `turn/completed` 且狀態為 `completed`，並確認 stdin 關閉、子程序正常結束及所屬程序退出後，才發出單一 `EventDone`。Windows 在建立程序時指派 Job，短暫重試取得成員退出證據，仍會要求終止整個 Job。Linux 終止所屬程序群組，並確認群組內沒有仍在執行的程序。Linux 需要同一 PID 命名空間且未啟用 hidepid 的 `/proc`，範圍限於所屬群組。其他平台在能驗證退出前會拒絕啟動 Plan transport。一般聊天不走這條嚴格收束。
 - 無法確認原工作已停止時，會話保留原執行緒及佇列供查閱，並拒絕新回合、RunNow、模式切換及重置。啟動前先保存待驗證狀態。若 MiniApp 在 Plan 回合或模式切換尚未確認程序退出時當機或重啟，原會話也會維持隔離；重啟不會自動恢復執行。未取得退出證據時，即使故障後無法寫入錯誤說明，重連或重啟也不會解除封鎖。擁有者可先確認原工作已停止，再開新會話。
 - 只有擁有者可在閒置且佇列為空時，以 `set_codex_mode` 選擇 `exec` 或 `questions`。訪客、MCP 與工作室自動來源的 Plan 問答執行及作答會被拒絕。
 - 切回一般執行且已有 provider thread 時，`Runner.SetDefaultCollaborationMode` 接收該 `SessionID`，啟動短命 `codex app-server` 執行 `initialize` → `initialized` → `thread/resume` → `thread/settings/update`（`mode: "default"`、`developer_instructions: null`，不發 `turn/start`），並等待同執行緒 `thread/settings/updated` 且子進程正常結束。其後才能更新 MiniApp 並廣播 `codex_mode_changed`。任何失敗保留原模式。

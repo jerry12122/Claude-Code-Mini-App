@@ -246,24 +246,6 @@ func TestAppServerModeValidationAndExecPreserved(t *testing.T) {
 		}
 	})
 
-	t.Run("ordinary_exec_buildArgs_unchanged", func(t *testing.T) {
-		for _, mode := range []string{"", "exec"} {
-			args := buildArgs(agent.RunOptions{
-				Prompt:    "hi",
-				WorkDir:   "/tmp/w",
-				ExtraArgs: map[string]string{agent.ArgCodexMode: mode, agent.ArgModel: "gpt-5.4"},
-			})
-			if len(args) == 0 || args[0] != "exec" {
-				t.Fatalf("mode %q args = %v, want exec prefix", mode, args)
-			}
-			for _, a := range args {
-				if strings.Contains(a, "codex_mode") || a == "app-server" {
-					t.Fatalf("ordinary exec leaked mode flag: %v", args)
-				}
-			}
-		}
-	})
-
 	t.Run("secret_instruction_not_leaked_in_error", func(t *testing.T) {
 		workDir, _ := setupFakeCodexBin(t, "plan_malformed_json")
 		secret := "SUPER_SECRET_SYSTEM_MARKER_9911"

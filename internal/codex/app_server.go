@@ -32,16 +32,26 @@ type appServerTurnState struct {
 }
 
 type appServerItemPayload struct {
-	ID       string `json:"id"`
-	Type     string `json:"type"`
-	Text     string `json:"text"`
-	Command  string `json:"command"`
-	Query    string `json:"query"`
-	Server   string `json:"server"`
-	Tool     string `json:"tool"`
-	Status   string `json:"status"`
-	ExitCode *int   `json:"exitCode"`
-	Message  string `json:"message"`
+	ID        string          `json:"id"`
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	Summary   []string        `json:"summary"`
+	Content   []string        `json:"content"`
+	Command   string          `json:"command"`
+	Query     string          `json:"query"`
+	Server    string          `json:"server"`
+	Tool      string          `json:"tool"`
+	Arguments json.RawMessage `json:"arguments"`
+	Status    string          `json:"status"`
+	ExitCode  *int            `json:"exitCode"`
+	Message   string          `json:"message"`
+	Changes   []struct {
+		Path string `json:"path"`
+	} `json:"changes"`
+	Items []struct {
+		Text      string `json:"text"`
+		Completed bool   `json:"completed"`
+	} `json:"items"`
 }
 
 func emitNonCancelError(ctx context.Context, cb agent.EventCallback, err error) error {
@@ -63,10 +73,14 @@ func newThreadResumeParams(opts agent.RunOptions, model string) threadResumePara
 }
 
 func (r *Runner) runQuestionsAppServer(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) (runErr error) {
+	closeSteer := onceCloseCodexSteer(opts)
+	defer closeSteer()
 	defer func() { emitNonCancelError(ctx, cb, runErr) }()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	stopReject := startCodexSteerRejector(ctx, opts)
+	defer stopReject()
 	codexBin, err := ResolveBin()
 	if err != nil {
 		return err
@@ -105,6 +119,10 @@ func (r *Runner) runQuestionsAppServer(ctx context.Context, opts agent.RunOption
 		return err
 	}
 	st.turnID = turnID
+
+	stopReject()
+	stopSteer := startCodexSteerPump(ctx, client, threadID, turnID, opts, closeSteer)
+	defer stopSteer()
 
 	if err := drivePlanTurnLoop(ctx, client, st, opts.RequestQuestion, cb); err != nil {
 		return err
@@ -319,11 +337,7 @@ func handlePlanItemNotification(completed bool, raw json.RawMessage, st *appServ
 	}
 	item := p.Item
 	if item.Type == "reasoning" {
-		text := item.Text
-		if text == "" {
-			text = "思考中…"
-		}
-		cb(agent.Event{Type: agent.EventThinking, Text: text})
+		cb(agent.Event{Type: agent.EventThinking, Text: appServerReasoningText(item)})
 	}
 	if label := appServerItemActivity(item); label != "" {
 		if completed && item.Type != "todoList" && item.Type != "todo_list" {
@@ -392,32 +406,6 @@ func handlePlanTurnCompleted(raw json.RawMessage, st *appServerTurnState) (bool,
 		return false, errors.New("Codex Plan 回合未成功完成")
 	}
 	return true, nil
-}
-
-func appServerItemActivity(item *appServerItemPayload) string {
-	switch item.Type {
-	case "commandExecution", "command_execution":
-		if cmd := strings.TrimSpace(item.Command); cmd != "" {
-			return "執行：" + truncate(cmd, 80)
-		}
-		return "執行指令"
-	case "fileChange", "file_change":
-		return "修改檔案"
-	case "mcpToolCall", "mcp_tool_call":
-		if item.Tool != "" {
-			return "呼叫工具：" + item.Tool
-		}
-		return "呼叫工具"
-	case "webSearch", "web_search":
-		if q := strings.TrimSpace(item.Query); q != "" {
-			return "搜尋：" + truncate(q, 80)
-		}
-		return "網路搜尋"
-	case "reasoning":
-		return "思考中"
-	default:
-		return ""
-	}
 }
 
 func runSetDefaultCollaborationMode(ctx context.Context, opts agent.RunOptions) (runErr error) {

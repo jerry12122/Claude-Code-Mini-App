@@ -26,6 +26,8 @@ const (
 	appServerMethodThreadStart      = "thread/start"
 	appServerMethodThreadResume     = "thread/resume"
 	appServerMethodTurnStart        = "turn/start"
+	appServerMethodTurnSteer        = "turn/steer"
+	appServerMethodConfigRead       = "config/read"
 	appServerMethodTurnInterrupt    = "turn/interrupt"
 	appServerMethodSettingsUpdate   = "thread/settings/update"
 	appServerMethodSettingsUpdated  = "thread/settings/updated"
@@ -71,6 +73,9 @@ type appServerClient struct {
 	waitErr  error
 	waitDone chan struct{}
 	reapDone chan struct{}
+
+	stderrMu sync.Mutex
+	stderr   strings.Builder
 }
 
 func startAppServerClient(binPath, workDir string, env []string, onStart func(pid int)) (*appServerClient, error) {
@@ -317,6 +322,9 @@ func (c *appServerClient) call(ctx context.Context, method string, params any, o
 
 func decodeRPCResponse(method string, resp rpcMessage, out any) error {
 	if resp.Error != nil {
+		if msg := strings.TrimSpace(resp.Error.Message); msg != "" {
+			return fmt.Errorf("codex app-server %s rpc error (%d): %s", method, resp.Error.Code, msg)
+		}
 		return fmt.Errorf("codex app-server %s rpc error (%d)", method, resp.Error.Code)
 	}
 	if out != nil && len(bytes.TrimSpace(resp.Result)) > 0 {

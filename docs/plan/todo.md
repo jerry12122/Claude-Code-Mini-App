@@ -6,7 +6,7 @@
 
 ## 🚀 待執行項目
 - [ ] 桌面版開機自動啟動：已實作（2026-12-23）。設定頁開關、`--autostart` 縮到系統匣、安裝程式選項；Windows 10／11 安裝版與便攜版實機驗收待補（見 [完成紀錄](done/desktop-autostart.md)）
-- [ ] 插話（#85）：7-1 共用骨架、Claude 與前端已實作。真實 CLI 對假 API 已確認回合中插話會在同一輪讀入並寫進對話紀錄；待使用者在本產品裡用已登入的 Claude 驗證畫面、重新整理與下一輪。7-2（Codex、ACP 等）等 7-1 合進 main 再做。需求文件在草稿 PR 的 `docs/plan/todo/session-steer.md`
+- [ ] 插話（#85）：7-1 共用骨架、Claude 與前端已實作。真實 CLI 對假 API 已確認回合中插話會在同一輪讀入並寫進對話紀錄；待使用者在本產品裡用已登入的 Claude 驗證畫面、重新整理與下一輪。7-2：Codex 改走 app-server `turn/steer`，agy ACP 用第二則 `session/prompt`；Cursor 與 agy `/compact`／legacy 不能插話。Kiro 本輪不做。真實已登入 CLI 與手機／Telegram／Windows 實機待使用者驗證。需求文件在草稿 PR 的 `docs/plan/todo/session-steer.md`
 - [ ] Agent 帳號（多帳號）：Claude／Codex 每個會話可選帳號與工作目錄；既有會話不能切換帳號。額度用完改為開新會話接手（見 [規劃](todo/agent-accounts.md)）；待驗：瀏覽器實際畫面
 - [ ] App 鎖定（用原本的 web 密碼解鎖，閒置或切背景自動鎖，伺服器端擋 API）：第一版已實作（設定 → 鎖定），第二期未做；2026-12-18 決定用 web 密碼不設 PIN（見 [規劃](todo/app-lock.md)）
 - [x] 工作室結案流程與 PM 規則保留：確認式結案、房間範圍工具及每輪／交接提示已驗收整合，skill 已安裝；正式服務未重啟。準備結案仍須先盤點並取得明確確認，本次未執行真實清理（見 [驗收與計畫](done/workroom-closeout.md)）。
@@ -70,6 +70,7 @@
 - [x] 臨時共享聊天室：PIN + 連結 + 暱稱，讓朋友限時加入同一聊天室協作；實機驗證待補（見 [紀錄](done/share-chat.md)）
 - [x] 共享聊天室實機驗證（2026-11-18，臨時實例＋第二個瀏覽器情境，不是另一台實體電腦）：snapshot 顯示「唯讀快照（截至 HH:MM）」；到期前顯示「分享將在 3 分鐘內結束」；editor 送出的 Shell 指令帶暱稱並執行成功；非內網 IP（203.0.113.10）帶 guest token 可讀該 session 訊息（200），讀 session 列表與未帶 token 的擁有者請求皆 403
 - [ ] 共享聊天室對外開放：Cloudflare Tunnel 部署與實機驗證；`RealIP` 可信代理檢查已完成，其他代理須設定 `web.trusted_proxies`
+- [ ] 插話 7-2 審查修正：Codex 一般聊天補回錯誤原文、預設模型、未知請求續跑、關程序不改結果，且 thread/start 不再寫入 trust；agy 插話失敗不拖垮原回合。真實已登入 CLI 仍待使用者驗證
 - [x] Telegram 改為可選模組（第一、二期已完成，2026-11-18 核對並補上缺的啟動提示）：`bot_token` 可留空（需 `web.password`）、空 token 時 `tg.Verify` 拒絕且標頭／查詢的 `initData` 一律當沒帶（測試 `TestEmptyBotTokenIgnoresInitData`）、`RealIP` 只信任設定的代理；第三期（信任上游認證）仍為選做、未決定（見 [計劃](todo/telegram-optional.md)）
 - [ ] Supervisor 工作室：合併時間軸和額度守門已驗證。群聊 demo 支援專用 PM、並行派工、回報與工作室備忘。仍待真實模型與手機／Telegram WebView 驗收。[工作室計劃](todo/supervisor-room.md)
 - [x] 支援更多 AI 工具（若有 CLI）：評估完成（2026-11-18），目前不新增。OpenAI 模型已由 Codex CLI 提供（本專案已整合，模型可切換）；DeepSeek 查無官方編碼代理 CLI，只有第三方 PyPI 套件 `deepseek-agent`，不屬官方、需自備 API key，而本專案以 `bypassPermissions` 執行代理，不建議未經審查就接入第三方代理。之後出現明確的官方 CLI 再重開
@@ -77,3 +78,4 @@
 - [x] 系統資源監控 (CPU/Memory 狀態)：已實作並驗證（2026-11-18）。後端 `GET /system/stats`（新套件 `internal/sysmon`，無第三方依賴，訪客 403）、設定頁唯讀「系統資源」區塊（可見時每 3 秒輪詢）；實測 CPU 與 Windows `Get-Counter` 差在 15 個百分點內、記憶體差約 0.1 GB。規格的假設已由使用者確認不需修改（2026-11-18）（見 [計劃](todo/system-monitor.md)）；已知限制：Linux 路徑只有解析測試與跨平台編譯，沒在 Linux 機器跑過
 - [x] Kiro ACP：前端已重新啟用（需 kiro-cli >= 2.16.0；`session/load` PoC 通過，見 `poc/kiro-cli/acp_same_cwd_resume_poc.js`／`docs/plan/done/kiro-output-markdown-and-acp.md`）
 - [x] Session @mention + MCP 諮詢署名（見 `docs/plan/done/session-mention-mcp.md`）
+- [ ] 插話 7-2 審查修正：Codex 一般聊天補回錯誤原文、預設模型、未知請求續跑、關程序不改結果，且 thread/start 不再寫入 trust；agy 插話失敗不拖垮原回合。真實已登入 CLI 仍待使用者驗證

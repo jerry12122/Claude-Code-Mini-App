@@ -30,6 +30,10 @@ type Runner struct{}
 // Name 實作 agent.Runner。
 func (r *Runner) Name() string { return agent.TypeAntigravity }
 
+// SupportsSteer 表示預設 ACP 路徑可在回合中再送 session/prompt 插話。
+// /compact 與暫留的 stream-json／print 仍是單次輸入，那些路徑會拒絕插話並改排隊。
+func (r *Runner) SupportsSteer() bool { return true }
+
 // Run 實作 agent.Runner。預設走 ACP；舊 stream-json 暫定再留兩個版本。
 func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
 	if opts.SystemInstruction != "" {
@@ -52,6 +56,7 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 }
 
 func (r *Runner) runStreamJSON(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
+	rejectSteer(opts, "agy 這一輪不是 ACP，不能插話")
 	args := []string{
 		"--output-format", "stream-json",
 	}
@@ -61,6 +66,7 @@ func (r *Runner) runStreamJSON(ctx context.Context, opts agent.RunOptions, cb ag
 }
 
 func (r *Runner) runPrintText(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
+	rejectSteer(opts, "agy print 模式不能插話")
 	args := []string{"--print"}
 	r.appendCommonArgs(&args, opts)
 	slog.Info(fmt.Sprintf("[antigravity] print: agy %s (prompt len=%d via stdin)", strings.Join(args, " "), len(opts.Prompt)))

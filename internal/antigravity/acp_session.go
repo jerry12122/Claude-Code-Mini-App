@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 )
@@ -232,48 +231,5 @@ func (c *acpClient) setConfigOption(ctx context.Context, sess *acpSession, id, v
 }
 
 func (c *acpClient) prompt(ctx context.Context, sessionID, text string) (json.RawMessage, error) {
-	type outcome struct {
-		raw json.RawMessage
-		err error
-	}
-	done := make(chan outcome, 1)
-	reqCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	go func() {
-		// 實際上限由下面的暫停計時決定；這裡給一個遠大於單輪的上限，避免 request 自己先 abort。
-		raw, err := c.request(reqCtx, "session/prompt", map[string]any{
-			"sessionId": sessionID,
-			"prompt":    []any{map[string]any{"type": "text", "text": text}},
-		}, 24*time.Hour)
-		done <- outcome{raw: raw, err: err}
-	}()
-	remaining := promptTimeout()
-	last := time.Now()
-	tick := time.NewTicker(50 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		select {
-		case o := <-done:
-			return o.raw, o.err
-		case <-ctx.Done():
-			// 先 abort 送 session/cancel，再等 request 收尾。若這裡直接 return，
-			// runACP 的 close() 會搶在取消通知之前把傳輸關掉。
-			cancel()
-			c.abort(ctx.Err())
-			<-done
-			return nil, ctx.Err()
-		case <-tick.C:
-			now := time.Now()
-			if !c.permWaiting.Load() {
-				remaining -= now.Sub(last)
-			}
-			last = now
-			if remaining <= 0 {
-				cancel()
-				c.abort(context.DeadlineExceeded)
-				<-done
-				return nil, context.DeadlineExceeded
-			}
-		}
-	}
+	return c.promptTurn(ctx, sessionID, agent.RunOptions{Prompt: text}, nil)
 }

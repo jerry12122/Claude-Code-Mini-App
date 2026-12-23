@@ -61,7 +61,7 @@ func replyOptionsAgent(agentType string) bool {
 }
 
 // withReplyOptionsRule 把規則放進本輪的 system prompt 或 prompt，回傳新的 prompt 與 system instruction。
-// Claude 與 Codex exec 每次啟動都會重帶 system prompt，放那裡不會在對話紀錄裡越積越多；
+// Claude 與 Codex 一般聊天每次啟動都會重帶 system prompt／developerInstructions，放那裡不會在對話紀錄裡越積越多；
 // Antigravity 一帶 system prompt 就改走 ACP，Codex questions 模式只在開新 thread 時讀，其餘 agent 沒有這個管道，所以放 prompt 最前面。
 // 以 / 開頭的 prompt 是 CLI 斜線指令，前面加字會讓指令失效，這種情況不加。
 func withReplyOptionsRule(agentType string, codexQuestions bool, cliExtra []string, prompt, system string) (string, string) {

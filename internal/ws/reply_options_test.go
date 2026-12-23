@@ -22,7 +22,7 @@ func TestWithReplyOptionsRuleDelivery(t *testing.T) {
 		{"claude 走 system prompt", agent.TypeClaude, false, nil, "", prompt, replyOptionsRule},
 		{"claude 接在使用者指令後", agent.TypeClaude, false, nil, "用繁中", prompt, "用繁中\n\n" + replyOptionsRule},
 		{"claude 自訂了 system prompt 參數", agent.TypeClaude, false, []string{"--append-system-prompt=x"}, "", replyOptionsRule + "\n\n" + prompt, ""},
-		{"codex exec 走 developer instructions", agent.TypeCodex, false, nil, "", prompt, replyOptionsRule},
+		{"codex 一般聊天走 developer instructions", agent.TypeCodex, false, nil, "", prompt, replyOptionsRule},
 		{"codex questions 模式只在新 thread 讀指令", agent.TypeCodex, true, nil, "", replyOptionsRule + "\n\n" + prompt, ""},
 		{"antigravity 不能帶 system prompt", agent.TypeAntigravity, false, nil, "", replyOptionsRule + "\n\n" + prompt, ""},
 		{"cursor", agent.TypeCursor, false, nil, "", replyOptionsRule + "\n\n" + prompt, ""},
