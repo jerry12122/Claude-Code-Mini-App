@@ -167,18 +167,6 @@ function App() {
     setComposerPrefill(prefill || {});
     setCreating(true);
   }, []);
-  // 額度用完的切換卡換了帳號後直接更新手上的會話資料：手機在聊天畫面時沒有側欄，不會重抓會話清單。
-  useEffect(() => {
-    const onLaunch = (e) => {
-      const d = e.detail || {};
-      if (!d.id) return;
-      setKnownSessionsMap((prev) => (prev[d.id]
-        ? { ...prev, [d.id]: { ...prev[d.id], agent_profile: d.agent_profile || '', ...(d.work_dir ? { work_dir: d.work_dir } : {}) } }
-        : prev));
-    };
-    window.addEventListener(SESSION_LAUNCH_EVENT, onLaunch);
-    return () => window.removeEventListener(SESSION_LAUNCH_EVENT, onLaunch);
-  }, []);
   const closeComposer = useCallback(() => setCreating(false), []);
   const openRoom = useCallback((id) => { setCreating(false); setMobileSessionList(false); setOpenRoomId(id); }, []);
   const closeRoom = useCallback(() => { setOpenRoomId(null); setMobileSessionList(true); }, []);

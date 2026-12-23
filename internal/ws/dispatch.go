@@ -88,7 +88,7 @@ type sessionDispatcher struct {
 	broadcast                func(serverMsg)
 	// quotaGuard 非 nil 時，伺服器自動啟動佇列下一則前先呼叫；回傳非空字串＝額度不足的原因，需暫停佇列。
 	quotaGuard func() string
-	// onQuotaGuardPause 在額度守門暫停佇列後呼叫（提醒切換帳號）；nil 表示不提醒。
+	// onQuotaGuardPause 在額度守門暫停佇列後呼叫（提醒用其他帳號開新會話接手）；nil 表示不提醒。
 	onQuotaGuardPause func()
 	runNowWait        time.Duration
 	ownerQuestions    bool

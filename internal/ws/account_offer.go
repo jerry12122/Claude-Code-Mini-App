@@ -8,8 +8,8 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/quota"
 )
 
-// 額度用完時提醒切換到同一個 agent 的其他帳號繼續。只提醒，不自動切；
-// 使用者按下後前端走 POST /sessions/:id/launch（帶著對話過去），再重送失敗的訊息或恢復佇列。
+// 額度用完時提醒用同一個 agent 的其他帳號開新會話接手。只提醒，不自動開；
+// 使用者按下後前端打開新建會話表單，原會話的帳號、佇列與額度自動續跑都不改。
 
 type accountCandidate struct {
 	Name    string   `json:"name"`
@@ -25,6 +25,8 @@ type accountOffer struct {
 	Candidates []accountCandidate `json:"candidates"`
 	// ResendText 是額度用完而失敗的那則訊息；空字串代表是佇列被額度守門暫停。
 	ResendText string `json:"resend_text,omitempty"`
+	// MCPEnabled：接手草稿可以叫新會話用 get_messages 讀原會話；否則前端帶入有限歷史。
+	MCPEnabled bool `json:"mcp_enabled,omitempty"`
 }
 
 func snapshotMaxPercent(snap quota.Snapshot) (float64, bool) {
@@ -58,7 +60,7 @@ func exhaustedWindow(snap quota.Snapshot, threshold float64) (label, resetsAt st
 	return "", "", false
 }
 
-// buildAccountOffer 列出可以切過去的帳號：同一個 agent、不是目前這個、已登入（或看不出來）、
+// buildAccountOffer 列出可以接手的帳號：同一個 agent、不是目前這個、已登入（或看不出來）、
 // 快取的額度沒有達門檻。沒有候選時回 nil。只讀額度快取，不另外去抓。
 func buildAccountOffer(svc *quota.Service, agentType, current string, threshold float64) *accountOffer {
 	if svc == nil || !agent.SupportsAccounts(agentType) {
@@ -94,7 +96,7 @@ func buildAccountOffer(svc *quota.Service, agentType, current string, threshold 
 	return offer
 }
 
-// offerAccountSwitch 在額度用完時廣播切換提醒。resend 為額度用完而失敗的那則訊息。
+// offerAccountSwitch 在額度用完時廣播接手提醒。resend 為額度用完而失敗的那則訊息。
 // refresh 為 true 時先更新這個帳號的額度快取（回合失敗時快取可能還是舊的）。
 func (h *wsConn) offerAccountSwitch(threshold float64, resend string, refresh bool) {
 	if h.quotaSvc == nil || h.isGuest {
@@ -120,6 +122,9 @@ func (h *wsConn) offerAccountSwitch(threshold float64, resend string, refresh bo
 		return
 	}
 	offer.Window, offer.ResetsAt, offer.ResendText = label, resetsAt, resend
+	handoffCfg.mu.Lock()
+	offer.MCPEnabled = handoffCfg.start != nil
+	handoffCfg.mu.Unlock()
 	h.broadcast(serverMsg{Type: "account_switch_offer", AccountOffer: offer})
 }
 

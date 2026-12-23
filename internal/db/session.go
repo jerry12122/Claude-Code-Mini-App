@@ -40,7 +40,7 @@ type Session struct {
 	AgentSessionID string `json:"agent_session_id"`
 	// AgentProfile 是會話用的 agent 帳號名稱；空字串＝伺服器自己的環境。
 	AgentProfile string `json:"agent_profile"`
-	// LaunchHandoff：切換帳號／工作目錄時沒能帶著 CLI 對話紀錄過去，下一輪要附上最近的對話摘錄。
+	// LaunchHandoff：舊版切換帳號時沒能帶著 CLI 對話紀錄過去，下一輪要附上最近的對話摘錄。
 	LaunchHandoff     bool              `json:"-"`
 	Name              string            `json:"name"`
 	Description       string            `json:"description"`

@@ -1,20 +1,15 @@
 package ws
 
 import (
-	"context"
-	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 )
 
-// 切換既有會話的帳號，下一回合開始生效。只有額度用完的切換卡會用（POST /sessions/:id/launch）；
-// 工作目錄不能換，會話建立後固定。
-// 有 CLI 對話時預設把紀錄複製到新帳號（carry），失敗或使用者選不帶時改成重開，
-// 下一輪附上最近的對話摘錄。執行中、等授權、等回答時不能切。
+// 既有會話不能切換帳號。這裡留下的是舊切換留下、下一輪還可能用到的摘錄，
+// 以及額度提醒卡顯示帳號名稱用的標籤。
 
 const launchExcerptMessages = 12
 const launchExcerptRunes = 1500
@@ -30,146 +25,8 @@ func launchAgentLabel(agentType, profile string) string {
 	return profile
 }
 
-// LaunchRequest 是切換帳號的請求；Profile 空字串代表不變，
-// 為 agent.ServerAccountName 時改用伺服器預設登入。
-type LaunchRequest struct {
-	Profile string
-	Carry   bool
-}
-
-// LaunchResult 回報切換結果。Carried 為 true 表示 CLI 對話紀錄已帶過去。
-type LaunchResult struct {
-	Profile string `json:"agent_profile"`
-	WorkDir string `json:"work_dir"`
-	Changed bool   `json:"changed"`
-	Carried bool   `json:"carried"`
-	Fresh   bool   `json:"fresh"`
-}
-
-// LaunchError 帶 HTTP 狀態可對應的代碼：invalid、busy、failed。
-type LaunchError struct {
-	Code string
-	Msg  string
-}
-
-func (e *LaunchError) Error() string { return e.Msg }
-
-// ChangeLaunch 切換會話的帳號，下一回合生效。只給擁有者呼叫（api 層檢查）。
-func ChangeLaunch(database *db.DB, sessionID string, req LaunchRequest) (LaunchResult, error) {
-	release, err := admitWork()
-	if err != nil {
-		return LaunchResult{}, &LaunchError{Code: "busy", Msg: "伺服器正在更新，請稍後再試"}
-	}
-	defer release()
-	dl := dispatchLock(sessionID)
-	dl.Lock()
-	defer dl.Unlock()
-	return changeLaunchLocked(database, sessionID, req)
-}
-
-func changeLaunchLocked(database *db.DB, sessionID string, req LaunchRequest) (LaunchResult, error) {
-	fail := func(code, text string) (LaunchResult, error) {
-		return LaunchResult{}, &LaunchError{Code: code, Msg: text}
-	}
-	s, err := database.GetSession(sessionID)
-	if err != nil {
-		return fail("failed", "找不到這個會話")
-	}
-	if s.AgentType == agent.TypeTelegram {
-		return fail("invalid", "Telegram 會話沒有帳號可以切換")
-	}
-	_, permWait := permPending(sessionID)
-	if modeExitPending(sessionID) || taskIsActive(sessionID) || shellTaskActive(sessionID) || runNowPending(sessionID) != nil ||
-		permWait || questionPending(sessionID) != nil || peekShellPending(sessionID) != nil ||
-		strings.TrimSpace(s.PendingDenials) != "" || strings.TrimSpace(s.ShellPending) != "" || s.Status != db.SessionStatusIdle {
-		return fail("busy", "這一回合結束後才能切換帳號")
-	}
-	if codexCleanupBlocked(s) {
-		return fail("busy", codexCleanupMessage)
-	}
-
-	profile := strings.TrimSpace(req.Profile)
-	switch profile {
-	case "":
-		profile = s.AgentProfile
-	case agent.ServerAccountName:
-		profile = ""
-	}
-	if profile != s.AgentProfile && !agent.SupportsAccounts(s.AgentType) {
-		return fail("invalid", agent.ErrAccountsUnsupported.Error())
-	}
-	newAcc, err := ResolveAccount(s.AgentType, profile)
-	if err != nil {
-		return fail("invalid", err.Error())
-	}
-	workDir := s.WorkDir
-	res := LaunchResult{Profile: profile, WorkDir: workDir}
-	if profile == s.AgentProfile {
-		return res, nil
-	}
-	res.Changed = true
-
-	providerID := s.AgentSessionID
-	if providerID != "" {
-		if req.Carry {
-			if oldAcc, oldErr := ResolveAccount(s.AgentType, s.AgentProfile); oldErr == nil {
-				res.Carried = copyTranscript(s, providerID, oldAcc, newAcc, workDir)
-			}
-		}
-		if !res.Carried {
-			providerID, res.Fresh = "", true
-		}
-	}
-	if err := database.ChangeIdleLaunch(context.Background(), s, profile, workDir, providerID, res.Fresh); err != nil {
-		if errors.Is(err, db.ErrLaunchBusy) {
-			return fail("busy", err.Error())
-		}
-		return fail("failed", "無法切換帳號，請稍後再試")
-	}
-	if err := database.CancelQuotaResume(sessionID); err != nil {
-		slog.Info(fmt.Sprintf("[ws] launch cancel quota resume: %v", err))
-	}
-
-	note := fmt.Sprintf("已切換到帳號「%s」。", launchAgentLabel(s.AgentType, profile))
-	switch {
-	case s.AgentSessionID == "":
-	case res.Carried:
-		note += "對話紀錄已帶過去，agent 記得前面的內容。"
-	default:
-		note += "對話紀錄沒有帶過去，下一則訊息會附上最近的對話摘錄給 agent。"
-	}
-	if id, at, err := database.AddMessageWithID(sessionID, "system", note, ""); err == nil {
-		BroadcastSessionMessage(sessionID, "message", note, "system", "", id, at)
-	}
-	hub.Broadcast(sessionID, serverMsg{Type: "launch_changed", AgentProfile: profile, WorkDir: workDir})
-	if update, err := queueUpdate(database, sessionID); err == nil {
-		hub.Broadcast(sessionID, update)
-	}
-	NotifySessionsChanged()
-	return res, nil
-}
-
-// copyTranscript 把 CLI 對話紀錄複製到新帳號；runner 不支援或失敗時回 false。
-func copyTranscript(s *db.Session, providerID string, oldAcc, newAcc *agent.Account, workDir string) bool {
-	runner, err := agent.NewRunner(s.AgentType)
-	if err != nil {
-		return false
-	}
-	copier, ok := runner.(agent.TranscriptCopier)
-	if !ok {
-		return false
-	}
-	err = copier.CopyTranscript(providerID,
-		agent.TranscriptPlace{Account: oldAcc, WorkDir: s.WorkDir},
-		agent.TranscriptPlace{Account: newAcc, WorkDir: workDir})
-	if err != nil {
-		slog.Info(fmt.Sprintf("[ws] 切換帳號時複製對話紀錄失敗 session=%s: %v", s.ID, err))
-		return false
-	}
-	return true
-}
-
 // launchExcerpt 組切換後重開第一輪要附的對話摘錄；沒有可用內容時回空字串。
+// 只服務升級前已經切過帳號、且 launch_handoff 仍為真的會話。
 func launchExcerpt(database *db.DB, sessionID string, beforeID int64) string {
 	msgs, err := database.RecentConversation(sessionID, launchExcerptMessages+1)
 	if err != nil {

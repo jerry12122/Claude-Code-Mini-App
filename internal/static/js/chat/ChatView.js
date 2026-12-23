@@ -1013,6 +1013,43 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     });
   };
 
+  // 額度用完：用另一個帳號開新會話接手。預填沿用接手會話的欄位，另外帶上選到的帳號。
+  const openQuotaTakeoverComposer = (candidate) => {
+    if (!candidate || typeof onOpenComposer !== 'function') return;
+    const offer = accountOffer || {};
+    const cliArgs = Array.isArray(session.cli_extra_args) ? session.cli_extra_args : [];
+    const model = modelSel || session.model || extractModelFromCliArgs(cliArgs);
+    const queued = (Array.isArray(queue) ? queue : [])
+      .map((item) => String(item && item.content || '').trim())
+      .filter(Boolean);
+    const lastPrompt = String(offer.resend_text || '').trim() || queued.join('\n\n');
+    const windowLabel = offer.window || '額度';
+    const accountLabel = offer.label || offer.account || '目前';
+    const handoff = {
+      old_session_id: session.id,
+      old_name: session.name || '',
+      old_work_dir: session.work_dir || '',
+      agent_type: session.agent_type,
+      last_prompt: lastPrompt,
+      reason: queued.length && !String(offer.resend_text || '').trim()
+        ? `「${accountLabel}」帳號的${windowLabel}用完，佇列還有未送出的訊息`
+        : `「${accountLabel}」帳號的${windowLabel}用完`,
+      mcp_enabled: !!offer.mcp_enabled,
+    };
+    onOpenComposer({
+      name: `${session.name || ''}（接手）`,
+      workDir: session.work_dir || '',
+      agent: session.agent_type,
+      mode: normalizePermMode(agentTypeForCreate(session.agent_type), mode || session.permission_mode || 'default'),
+      model,
+      cliExtra: cliArgsWithoutModel(cliArgs).join('\n'),
+      effort: effortSel || session.effort || '',
+      systemInstruction: session.system_instruction || '',
+      profile: candidate.name,
+      message: buildHandoffDraftMessage(handoff, messages),
+    });
+  };
+
   const agentRunning = state === 'THINKING' || state === 'STREAMING';
   // 往上捲時，底部的授權／提問卡片看不到；在「到最新」旁多一個標明在等什麼的提示。
   const pendingActionLabel = !canAct ? '' : state === 'AWAITING_CONFIRM' ? '待授權'
@@ -1387,13 +1424,9 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
       )}
       </div>
 
-      {!isGuest && accountOffer && accountOffer.sessionId === session.id && (
-        <AccountSwitchCard session={session} offer={accountOffer} onDismiss={() => setAccountOffer(null)}
-          onContinue={(offer) => {
-            setAccountOffer(null);
-            if (offer.resend_text) handleSend(offer.resend_text);
-            else sendOrToast({ type: 'queue_resume' });
-          }} />
+      {!isGuest && accountOffer && accountOffer.sessionId === session.id && !accountOfferExpired(accountOffer) && (
+        <AccountSwitchCard offer={accountOffer} onDismiss={() => setAccountOffer(null)}
+          onTakeover={openQuotaTakeoverComposer} />
       )}
 
       <QuotaResumeBanner

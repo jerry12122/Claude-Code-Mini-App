@@ -26,10 +26,35 @@ function readSessionTimelinePreview(generation, sessionId, isTG) {
   return null;
 }
 
+const accountOfferCache = new Map();
+
+function accountOfferExpired(offer, now = Date.now()) {
+  if (!offer) return true;
+  if (!offer.resets_at) return false;
+  const reset = Date.parse(offer.resets_at);
+  return Number.isFinite(reset) && reset <= now;
+}
+
+function readAccountOfferCache(sessionId) {
+  const offer = accountOfferCache.get(sessionId) || null;
+  if (accountOfferExpired(offer)) {
+    accountOfferCache.delete(sessionId);
+    return null;
+  }
+  return offer;
+}
+
+function writeAccountOfferCache(sessionId, offer) {
+  if (!sessionId) return;
+  if (offer && !accountOfferExpired(offer)) accountOfferCache.set(sessionId, offer);
+  else accountOfferCache.delete(sessionId);
+}
+
 /**
  * ChatView 的 WebSocket 生命週期 + 串流解析 + 訊息／設定狀態。
  * 從 ChatView.js 抽出（原本塞在元件裡的 330 行 init effect）。
  */
+
 function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelect, guest = null, onHandoffChange, isFocused = true, scrollRef = null, syncMessages = true }) {
   // 分享訪客：{ nickname, role, mode, ... }；null＝擁有者。snapshot 模式只讀歷史、不連 WS。
   const isGuest = !!guest;
@@ -50,8 +75,20 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   const [questionError, setQuestionError] = useState('');
   const [secretState, setSecretState] = useState(EMPTY_SECRET_STATE);
   const [codexMode, setCodexMode] = useState(() => session.codex_mode === 'questions' ? 'questions' : 'exec');
-  // 額度用完時伺服器提醒可以切到的其他帳號（帶 sessionId，換會話後不顯示）。
-  const [accountOffer, setAccountOffer] = useState(null);
+  // 額度用完時伺服器提醒可以用其他帳號開新會話接手（帶 sessionId，換會話後不顯示）。
+  // 開新建表單會卸載聊天室；快取讓取消後卡片還在，原會話什麼都沒變。
+  const [accountOffer, setAccountOfferState] = useState(() => readAccountOfferCache(session.id));
+  const accountOfferRef = useRef(accountOffer);
+  accountOfferRef.current = accountOffer;
+  const laterTurnAfterOfferRef = useRef(false);
+  const setAccountOffer = (value) => {
+    const prev = accountOfferRef.current;
+    const next = typeof value === 'function' ? value(prev) : value;
+    writeAccountOfferCache(session.id, next);
+    accountOfferRef.current = next;
+    if (!next) laterTurnAfterOfferRef.current = false;
+    setAccountOfferState(next);
+  };
   const [codexModePending, setCodexModePending] = useState(false);
   const codexModeRequest = useRef(null);
   const clearCodexModeRequest = () => {
@@ -228,7 +265,25 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     setMode(pm);
     setModelSel(session.model || '');
     setEffortSel(session.effort || '');
+    const cachedOffer = readAccountOfferCache(session.id);
+    accountOfferRef.current = cachedOffer;
+    laterTurnAfterOfferRef.current = false;
+    setAccountOfferState(cachedOffer);
   }, [session.id, session.permission_mode, session.model, session.effort, agentType, session.input_mode]);
+
+  useEffect(() => {
+    if (!accountOffer) return undefined;
+    const clearIfExpired = () => {
+      if (accountOfferExpired(accountOfferRef.current)) setAccountOffer(null);
+    };
+    clearIfExpired();
+    if (!accountOffer.resets_at) return undefined;
+    const reset = Date.parse(accountOffer.resets_at);
+    if (!Number.isFinite(reset)) return undefined;
+    const wait = Math.max(0, reset - Date.now());
+    const timer = setTimeout(clearIfExpired, wait + 50);
+    return () => clearTimeout(timer);
+  }, [accountOffer, session.id]);
 
   // Only acknowledge completed results rendered in the foreground focused chat.
   useEffect(() => {
@@ -480,13 +535,10 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           return;
         }
         if (msg.type === 'account_switch_offer') {
-          if (msg.account_offer) setAccountOffer({ ...msg.account_offer, sessionId: activeSessionRef.current });
-          return;
-        }
-        if (msg.type === 'launch_changed') {
-          setAccountOffer(null);
-          // 伺服器預設登入時 agent_profile 是空字串，JSON 會省略
-          notifySessionLaunchChanged(activeSessionRef.current, msg.agent_profile, msg.work_dir);
+          if (msg.account_offer) {
+            laterTurnAfterOfferRef.current = false;
+            setAccountOffer({ ...msg.account_offer, sessionId: activeSessionRef.current });
+          }
           return;
         }
         if (msg.type === 'codex_mode_changed') {
@@ -665,6 +717,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
             setShellRequest(null);
           }
           if (msg.value === 'THINKING') {
+            if (accountOfferRef.current) laterTurnAfterOfferRef.current = true;
             streamBuf.current = '';
             onHandoffChangeRef.current?.(session.id, null);
             if (agentType !== 'telegram') {
@@ -694,6 +747,13 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
                 ? { ...m, streaming: false, status: 'done' }
                 : m
             ));
+          }
+          if (msg.value === 'IDLE' && laterTurnAfterOfferRef.current && accountOfferRef.current) {
+            const last = [...messagesRef.current].reverse().find((m) => m && m.role === 'claude');
+            const succeeded = last && last.status !== 'interrupted' && last.status !== 'error'
+              && String(last.content || last.html || last.resultText || '').trim();
+            if (succeeded) setAccountOffer(null);
+            laterTurnAfterOfferRef.current = false;
           }
           if (msg.value === 'IDLE' || msg.value === 'AWAITING_CONFIRM') {
             setMessages((prev) => {
