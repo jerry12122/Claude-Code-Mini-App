@@ -120,16 +120,18 @@ agy --output-format stream-json \
 
 ## 建立時的會話專屬指令（2026-11-12）
 
-建立 Antigravity session 時可填「專屬指令（選填）」，建立後固定，調整請另建會話。`system_instruction` 與 user prompt 分開儲存；API 修剪外圍空白，最多 16384 UTF-8 bytes，不接受 U+0000。預設一律走 `agy acp`；空白指令時 `_meta.antigravity.systemPrompt.append` 帶空字串。有專屬指令時即使設定 `CC_AGY_FORCE_PRINT_TEXT=1` 也不降級丟掉指令。
+建立 Antigravity session 時可填「專屬指令（選填）」，建立後固定，調整請另建會話。`system_instruction` 與 user prompt 分開儲存；API 修剪外圍空白，最多 16384 UTF-8 bytes，不接受 U+0000。預設一律走 `agy acp`。有專屬指令時即使設定 `CC_AGY_FORCE_PRINT_TEXT=1` 也不降級丟掉指令。
 
-ACP 使用已快取的本機登入，不開瀏覽器認證、不建立自訂 agent 或規則檔。`initialize` 必須宣告 `agentCapabilities._meta.antigravity.systemPrompt.append=true`，續接還需要 `loadSession=true`。新建與續接的 `session/new`／`session/load` params 皆包含：
+ACP 使用已快取的本機登入，不開瀏覽器認證、不建立自訂 agent 或規則檔。有專屬指令時，`initialize` 必須宣告 `agentCapabilities._meta.antigravity.systemPrompt.append=true`；沒有指令時不要求這項能力。續接還需要 `loadSession=true`。有指令時，新建與續接的 `session/new`／`session/load` params 包含：
 
 ```json
 {"cwd":"<absolute-work-dir>","mcpServers":[],"_meta":{"antigravity":{"systemPrompt":{"append":"<saved-instruction>"}}}}
 ```
 
+沒有指令時只帶 `cwd` 與 `mcpServers`，不送 `_meta`。
+
 `session/load` 另帶既有 `sessionId`；`session/prompt` 僅傳本輪 user 文字。保留原生 MCP 與預設客製設定；載入歷史不重播成本輪回答。文字、思考與工具事件轉成共用 runner 事件，成功回應與程序回收後只送一次完成事件。
 
-模型優先使用宣告的 config option，否則使用宣告的 model ID；effort 對應 `thought_level`。`default`／`acceptEdits`／`plan` 對應宣告的 `default`／`accept-edits`／`plan` 模式；只有明確的 bypass 設定才加 `--dangerously-skip-permissions`。所有 ACP 會話的工具授權都走既有使用者決策回呼；`default` 模式每次都問。**暫定：** 等批准上限 30 分鐘（`ProvisionalACPPermissionWait`），逾時選 `reject_once`（沒有則 `reject_always`），面板收掉、對話留一行說明，這一輪繼續，不回 `cancelled`。等授權的時間不算進整輪 prompt 的 30 分鐘上限。無回呼時取消。缺能力、不支援設定、登入／RPC／EOF／逾時或子程序錯誤均回報失敗，沒有 legacy 後備。`session/load` 失敗時改 `session/new`，並附上最近對話摘錄。取消先送 `session/cancel` 再回收程序樹；設定請求上限 15 秒，本輪 prompt 上限 30 分鐘（等授權時暫停計時），程序回收有有限等待。
+模型優先使用宣告的 config option，否則使用宣告的 model ID；effort 對應 `thought_level`。`default`／`acceptEdits`／`plan` 對應宣告的 `default`／`accept-edits`／`plan` 模式；只有明確的 bypass 設定才加 `--dangerously-skip-permissions`。所有 ACP 會話的工具授權都走既有使用者決策回呼；`default` 模式每次都問。**暫定：** 等批准上限 30 分鐘（`ProvisionalACPPermissionWait`），逾時選 `reject_once`（沒有則 `reject_always`），面板收掉、對話留一行說明，這一輪繼續，不回 `cancelled`。等授權的時間不算進整輪 prompt 的 30 分鐘上限。無回呼時取消。缺能力、不支援設定、登入／RPC／EOF／逾時或子程序錯誤均回報失敗，沒有 legacy 後備。`session/load` 失敗時改 `session/new`，對話留一行說明，log 記下舊 session id，並附上最近對話摘錄。取消先送 `session/cancel` 再回收程序樹；設定請求上限 15 秒，本輪 prompt 上限 30 分鐘（等授權時暫停計時），程序回收有有限等待。
 
 ACP 不記錄原始 payload 或 stderr，錯誤保留 RPC code 與登入／更新提示。2026-11-12 本機 agy 1.5.6 經正式 Go runner 的 new／跨程序 load marker 測試通過；marker 只在專屬指令內，未使用自訂 agent 檔。設定 RPC 的 plan、model、thought level 也經本機確認。

@@ -349,7 +349,7 @@ func TestACPPromptTimeoutPausedDuringPermission(t *testing.T) {
 
 func TestACPLoadFailureOpensNewSession(t *testing.T) {
 	log := setupACPRunnerTest(t, "session-loadfail")
-	var sessionID, promptSeen string
+	var sessionID, promptSeen, notice string
 	err := (&Runner{}).Run(context.Background(), agent.RunOptions{
 		Prompt:    "continue please",
 		SessionID: "stream-json-id",
@@ -357,6 +357,9 @@ func TestACPLoadFailureOpensNewSession(t *testing.T) {
 	}, func(e agent.Event) {
 		if e.Type == agent.EventSessionInit {
 			sessionID = e.SessionID
+		}
+		if e.Type == agent.EventDelta {
+			notice += e.Text
 		}
 	})
 	if err != nil {
@@ -373,6 +376,47 @@ func TestACPLoadFailureOpensNewSession(t *testing.T) {
 	}
 	if !strings.Contains(promptSeen, "先前摘錄") || !strings.Contains(promptSeen, "continue please") {
 		t.Fatalf("fallback prompt=%s", promptSeen)
+	}
+	if !strings.Contains(notice, "舊的 agy 對話載入不了") {
+		t.Fatalf("missing user-facing load failure notice: %q", notice)
+	}
+}
+
+func TestACPPermissionTimeoutKeepsUserSelection(t *testing.T) {
+	prevWait := acpPermissionWait
+	acpPermissionWait = 40 * time.Millisecond
+	t.Cleanup(func() { acpPermissionWait = prevWait })
+	log := setupACPRunnerTest(t, "session-permission")
+	opts := agent.RunOptions{
+		Prompt: "user",
+		RequestPermission: func(ctx context.Context, req agent.PermissionRequest) string {
+			time.Sleep(80 * time.Millisecond)
+			return "allow-one"
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := (&Runner{}).Run(ctx, opts, func(agent.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var outcome map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var msg struct {
+			ID     any `json:"id"`
+			Result struct {
+				Outcome map[string]any `json:"outcome"`
+			} `json:"result"`
+		}
+		if json.Unmarshal([]byte(line), &msg) == nil && msg.ID == "permission-1" {
+			outcome = msg.Result.Outcome
+		}
+	}
+	if outcome["outcome"] != "selected" || outcome["optionId"] != "allow-one" {
+		t.Fatalf("late allow was overwritten: %#v", outcome)
 	}
 }
 

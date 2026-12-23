@@ -219,6 +219,21 @@ func TestACPInstructionMetadata(t *testing.T) {
 	}
 }
 
+func TestACPEmptyInstructionOmitsMeta(t *testing.T) {
+	opts := agent.RunOptions{WorkDir: t.TempDir(), Prompt: "user"}
+	c, log := newACPSessionTest(t, "session-noappend", opts)
+	if _, err := c.prepareSession(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	for _, req := range readACPSessionLog(t, log) {
+		if req.Method == "session/new" {
+			if _, ok := req.Params["_meta"]; ok {
+				t.Fatalf("empty instruction still sent _meta: %#v", req.Params)
+			}
+		}
+	}
+}
+
 func TestACPSessionWorkingDirectory(t *testing.T) {
 	for _, cwd := range []string{"", "."} {
 		t.Run("cwd="+cwd, func(t *testing.T) {
@@ -245,6 +260,9 @@ func TestACPCapabilityFailure(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			opts := agent.RunOptions{SystemInstruction: "PRIVATE_INSTRUCTION", SessionID: "saved-id"}
 			if mode == "session-auth" {
+				opts.SessionID = ""
+			}
+			if mode == "session-noappend" {
 				opts.SessionID = ""
 			}
 			c, log := newACPSessionTest(t, mode, opts)

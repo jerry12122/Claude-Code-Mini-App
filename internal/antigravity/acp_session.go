@@ -81,7 +81,7 @@ func (c *acpClient) initializeACP(ctx context.Context, opts agent.RunOptions) er
 	if json.Unmarshal(raw, &initialized) != nil || initialized.ProtocolVersion != 1 {
 		return errors.New("antigravity ACP initialize response is unsupported; update agy")
 	}
-	if !initialized.AgentCapabilities.Meta.Antigravity.SystemPrompt.Append {
+	if opts.SystemInstruction != "" && !initialized.AgentCapabilities.Meta.Antigravity.SystemPrompt.Append {
 		return errors.New("antigravity ACP lacks system instruction append support; update agy")
 	}
 	if opts.SessionID != "" && !initialized.AgentCapabilities.LoadSession {
@@ -102,7 +102,9 @@ func (c *acpClient) openACPSession(ctx context.Context, opts agent.RunOptions) (
 	params := map[string]any{
 		"cwd":        cwd,
 		"mcpServers": []any{},
-		"_meta":      map[string]any{"antigravity": map[string]any{"systemPrompt": map[string]any{"append": opts.SystemInstruction}}},
+	}
+	if opts.SystemInstruction != "" {
+		params["_meta"] = map[string]any{"antigravity": map[string]any{"systemPrompt": map[string]any{"append": opts.SystemInstruction}}}
 	}
 	method := "session/new"
 	if opts.SessionID != "" {
@@ -179,7 +181,7 @@ func (c *acpClient) applySessionOptions(ctx context.Context, sess *acpSession, e
 				}
 			}
 			if !found {
-				return errors.New("antigravity ACP does not advertise the requested model")
+				return errors.New("這個會話存的模型目前的 agy 沒有提供，請在輸入列改選其他模型後再送")
 			}
 			if _, err := c.setupRequest(ctx, "session/set_model", map[string]any{"sessionId": sess.SessionID, "modelId": model}); err != nil {
 				return err
@@ -189,7 +191,7 @@ func (c *acpClient) applySessionOptions(ctx context.Context, sess *acpSession, e
 	if effort := strings.TrimSpace(extra[agent.ArgEffort]); effort != "" {
 		optionID, ok := sess.configValue("thought_level", effort)
 		if !ok {
-			return errors.New("antigravity ACP does not advertise the requested effort")
+			return errors.New("這個會話存的推理強度目前的 agy 沒有提供，請改選其他 effort 後再送")
 		}
 		if err := c.setConfigOption(ctx, sess, optionID, effort); err != nil {
 			return err
@@ -254,7 +256,11 @@ func (c *acpClient) prompt(ctx context.Context, sessionID, text string) (json.Ra
 		case o := <-done:
 			return o.raw, o.err
 		case <-ctx.Done():
+			// 先 abort 送 session/cancel，再等 request 收尾。若這裡直接 return，
+			// runACP 的 close() 會搶在取消通知之前把傳輸關掉。
 			cancel()
+			c.abort(ctx.Err())
+			<-done
 			return nil, ctx.Err()
 		case <-tick.C:
 			now := time.Now()
@@ -265,6 +271,7 @@ func (c *acpClient) prompt(ctx context.Context, sessionID, text string) (json.Ra
 			if remaining <= 0 {
 				cancel()
 				c.abort(context.DeadlineExceeded)
+				<-done
 				return nil, context.DeadlineExceeded
 			}
 		}

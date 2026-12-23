@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -51,11 +52,14 @@ func (r *Runner) runACP(ctx context.Context, opts agent.RunOptions, cb agent.Eve
 		return err
 	}
 	sess, err := c.openACPSession(ctx, opts)
+	loadFailed := false
 	if err != nil && opts.SessionID != "" && errors.Is(err, ErrACPSessionLoad) {
+		slog.Info("[antigravity] ACP session/load failed; opening a new session", "old_session_id", opts.SessionID, "err", err)
 		fresh := opts
 		fresh.SessionID = ""
 		sess, err = c.openACPSession(ctx, fresh)
 		if err == nil {
+			loadFailed = true
 			opts.Prompt = resumeAfterLoadFailure(opts)
 		}
 	}
@@ -70,6 +74,9 @@ func (r *Runner) runACP(ctx context.Context, opts agent.RunOptions, cb agent.Eve
 	// turn's prompt is allowed to contribute text, thought or tool events.
 	state.active = true
 	state.mu.Unlock()
+	if loadFailed {
+		state.emitLoadFailureNotice()
+	}
 	raw, err := c.prompt(ctx, sess.SessionID, opts.Prompt)
 	state.mu.Lock()
 	state.active = false
@@ -277,7 +284,7 @@ func (s *acpRunState) permission(ctx context.Context, callback func(context.Cont
 		if ctx.Err() != nil {
 			return map[string]any{"outcome": outcome}, nil
 		}
-		if timedOut {
+		if timedOut && selected == "" {
 			s.emitPermissionTimeoutNotice(params.ToolCall.Title, wait)
 			selected = rejectPermissionOption(req.Options)
 		}
@@ -320,6 +327,18 @@ func (s *acpRunState) emitPermissionTimeoutNotice(title string, wait time.Durati
 		s.cb(agent.Event{Type: agent.EventStreamStart})
 	}
 	line := "\n" + text + "\n"
+	s.text += line
+	s.cb(agent.Event{Type: agent.EventDelta, Text: line})
+}
+
+func (s *acpRunState) emitLoadFailureNotice() {
+	line := "\n舊的 agy 對話載入不了，已開新對話並附上最近內容。\n"
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.started {
+		s.started = true
+		s.cb(agent.Event{Type: agent.EventStreamStart})
+	}
 	s.text += line
 	s.cb(agent.Event{Type: agent.EventDelta, Text: line})
 }
