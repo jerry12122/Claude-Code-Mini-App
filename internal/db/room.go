@@ -232,8 +232,8 @@ func handoffRoomInputs(tx *sql.Tx, roomID, oldPM, newPM string) error {
 	var grouped bool
 	// 會話範圍的混合批次也可能含本室項目；搬走一部分會讓整批永遠送不出去。
 	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM queue_batches WHERE room_id=? AND session_id=? AND state='pending')
-		OR EXISTS(SELECT 1 FROM queued_messages WHERE session_id=? AND batch_id!='' AND author IN (?, ?))`,
-		roomID, oldPM, oldPM, RoomUserAuthorPrefix+roomID, "room-report:"+roomID).Scan(&grouped); err != nil {
+		OR EXISTS(SELECT 1 FROM queued_messages WHERE session_id=? AND batch_id!='' AND author IN (?, ?, ?))`,
+		roomID, oldPM, oldPM, RoomUserAuthorPrefix+roomID, "room-report:"+roomID, TaskReportAuthorPref+roomID).Scan(&grouped); err != nil {
 		return err
 	}
 	if grouped {
@@ -263,8 +263,8 @@ func handoffRoomInputs(tx *sql.Tx, roomID, oldPM, newPM string) error {
 		ON CONFLICT DO NOTHING`, newPM, oldPM, author); err != nil {
 		return err
 	}
-	_, err := tx.Exec(`UPDATE queued_messages SET session_id = ? WHERE session_id = ? AND author IN (?, ?)`,
-		newPM, oldPM, author, "room-report:"+roomID)
+	_, err := tx.Exec(`UPDATE queued_messages SET session_id = ? WHERE session_id = ? AND author IN (?, ?, ?)`,
+		newPM, oldPM, author, "room-report:"+roomID, TaskReportAuthorPref+roomID)
 	return err
 }
 
@@ -323,9 +323,9 @@ func (db *DB) FirstTurnAfterHandoff(sessionID, roomID string, userMsgID int64) (
 func roomTransferCounts(tx *sql.Tx, roomID, sessionID string) (inputs, reports int, err error) {
 	err = tx.QueryRow(`SELECT
 		COALESCE(SUM(CASE WHEN author = ? THEN 1 ELSE 0 END), 0),
-		COALESCE(SUM(CASE WHEN author = ? THEN 1 ELSE 0 END), 0)
+		COALESCE(SUM(CASE WHEN author IN (?, ?) THEN 1 ELSE 0 END), 0)
 		FROM queued_messages WHERE session_id = ?`,
-		RoomUserAuthorPrefix+roomID, "room-report:"+roomID, sessionID).Scan(&inputs, &reports)
+		RoomUserAuthorPrefix+roomID, "room-report:"+roomID, TaskReportAuthorPref+roomID, sessionID).Scan(&inputs, &reports)
 	return inputs, reports, err
 }
 
@@ -422,15 +422,15 @@ func (db *DB) deleteRoom(id, expectedPM string, approval ...string) error {
 	}
 	// 混合批次若含本室項目，整批解組，剩下的訊息照常逐筆或重新併批。
 	if _, err := tx.Exec(`UPDATE queue_batches SET state='cancelled' WHERE state='pending' AND id IN
-		(SELECT batch_id FROM queued_messages WHERE author IN (?, ?))`, RoomUserAuthorPrefix+id, "room-report:"+id); err != nil {
+		(SELECT batch_id FROM queued_messages WHERE author IN (?, ?, ?))`, RoomUserAuthorPrefix+id, "room-report:"+id, TaskReportAuthorPref+id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE queued_messages SET batch_id='' WHERE batch_id IN (SELECT id FROM queue_batches WHERE state='cancelled')`); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM queued_messages WHERE author IN (?, ?)
+	if _, err := tx.Exec(`DELETE FROM queued_messages WHERE author IN (?, ?, ?)
 		OR EXISTS (SELECT 1 FROM room_jobs j WHERE j.room_id = ? AND j.worker_id = queued_messages.session_id
-			AND queued_messages.author = 'room-job:' || j.id)`, RoomUserAuthorPrefix+id, "room-report:"+id, id); err != nil {
+			AND queued_messages.author = 'room-job:' || j.id)`, RoomUserAuthorPrefix+id, "room-report:"+id, TaskReportAuthorPref+id, id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM room_jobs WHERE room_id = ?`, id); err != nil {

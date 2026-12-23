@@ -138,8 +138,27 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
               </div>
             </fieldset>
           ) : null}
+          {form.mode === 'tasks' ? (
+            <div className="mt-4 min-w-0">
+              <div className="text-xs font-semibold text-ra-t3">預設資料夾</div>
+              <p className="mt-0.5 text-xs text-ra-t4">任務與自動建立的總管都會用這個資料夾。</p>
+              <div className="mt-2">
+                <WorkDirPicker value={form.task_work_dir} onChange={(task_work_dir) => setForm((f) => ({ ...f, task_work_dir }))} />
+              </div>
+              <label htmlFor="room-task-agent" className="mt-3 block text-xs font-semibold text-ra-t3">預設 agent</label>
+              <select id="room-task-agent" value={form.task_agent_type || 'claude'}
+                onChange={(e) => setForm((f) => ({ ...f, task_agent_type: e.target.value, task_model: '' }))}
+                className="mt-1 min-h-11 w-full rounded-lg border border-ra-line bg-ra-card px-3 py-2 text-sm text-ra-t1">
+                {NEW_SESSION_AGENT_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+              </select>
+              <div className="mt-3">
+                <label htmlFor="room-task-model" className="block text-xs font-semibold text-ra-t3">預設模型</label>
+                <ModelSelect agentType={form.task_agent_type || 'claude'} value={form.task_model} onChange={(task_model) => setForm((f) => ({ ...f, task_model }))} id="room-task-model" />
+              </div>
+            </div>
+          ) : null}
           {form.mode === 'tasks' && !room ? (
-            <p className="mt-4 text-xs text-ra-t4">任務空間由總管派工。可不指定，建立後會自動開一位總管。</p>
+            <p className="mt-4 text-xs text-ra-t4">任務空間由總管派工。可不指定，建立後會自動開一位 Claude 總管。</p>
           ) : null}
           {form.mode === 'tasks' && !room ? (
           <fieldset className="mt-4 min-w-0">
@@ -159,9 +178,16 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
                 );
               })}
             </ul>
+            {(() => {
+              const picked = form.members.find((m) => m.role === 'pm');
+              const session = picked ? allSessions.find((s) => s.id === picked.session_id) : null;
+              return session && session.agent_type !== 'claude'
+                ? <p className="mt-2 text-xs text-amber-300">非 Claude 總管沒有工作室 MCP。請先裝好全域 MCP，派工時用 room_create_task 並帶上 room_id。</p>
+                : null;
+            })()}
           </fieldset>
           ) : form.mode === 'tasks' ? (
-            <p className="mt-4 text-xs text-ra-t4">任務空間的總管沿用目前的 PM 會話。</p>
+            <p className="mt-4 text-xs text-ra-t4">任務空間的總管沿用目前的 PM 會話。{room?.members?.find((m) => m.role === 'pm')?.agent_type && room.members.find((m) => m.role === 'pm').agent_type !== 'claude' ? ' 非 Claude 總管請先裝好全域 MCP。' : ''}</p>
           ) : (
           <fieldset className="mt-4 min-w-0">
             <legend className="text-xs font-semibold text-ra-t3">成員（已選 {form.members.length}）</legend>

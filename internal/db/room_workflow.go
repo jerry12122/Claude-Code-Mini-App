@@ -483,6 +483,8 @@ func RoomMessageAuthor(author string) string {
 		return "PM 派工 #" + strings.TrimPrefix(author, "room-job:")
 	case strings.HasPrefix(author, "room-report:"):
 		return "執行者回報"
+	case strings.HasPrefix(author, TaskReportAuthorPref):
+		return "任務回報"
 	case strings.HasPrefix(author, RoomUserAuthorPrefix):
 		return "使用者 → PM"
 	case strings.HasPrefix(author, "room-handoff:"):

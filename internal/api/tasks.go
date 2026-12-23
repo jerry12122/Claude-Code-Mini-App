@@ -268,16 +268,13 @@ func jsonObjectKeys(body []byte) map[string]struct{} {
 }
 
 func taskCreateErr(c *fiber.Ctx, err error) error {
+	var unavailable ws.TaskAgentUnavailableError
 	switch {
 	case errors.Is(err, ws.ErrTaskTitleEmpty), errors.Is(err, ws.ErrTaskTitleLong), errors.Is(err, ws.ErrTaskGoalLong),
 		errors.Is(err, ws.ErrTaskNeedWorkDir), errors.Is(err, ws.ErrTaskNeedAgent), errors.Is(err, ws.ErrTaskParentMiss),
 		errors.Is(err, ws.ErrTaskParentRoom), errors.Is(err, ws.ErrTaskManagerAgent):
 		return jsonErr(c, 400, err.Error())
-	}
-	if err != nil && (strings.Contains(err.Error(), "不支援") || strings.Contains(err.Error(), "停用")) {
-		return jsonErr(c, 400, err.Error())
-	}
-	if err != nil {
+	case errors.As(err, &unavailable):
 		return jsonErr(c, 400, err.Error())
 	}
 	return tasksInternal(c, "create", err)

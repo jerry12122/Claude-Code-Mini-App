@@ -78,7 +78,6 @@ func (r roomRuntime) recoverTasks(ctx context.Context) {
 	if err := ws.EnsureAllTaskRoomManagers(r.db); err != nil {
 		slog.Error("[task] manager", "err", err)
 	}
-	ws.RecoverUnreportedTaskResults(r.db, time.Now())
 	wake, err := ws.RecoverInterruptedTasks(r.db)
 	if err != nil {
 		slog.Error("[task] recover", "err", err)

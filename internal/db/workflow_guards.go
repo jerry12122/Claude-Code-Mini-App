@@ -50,6 +50,8 @@ func idleCleanupRoom(tx *sql.Tx, roomID, pmID string) error {
 	return nil
 }
 
+const queuedMessagesRoomScope = "SELECT 'room:' || id FROM rooms WHERE %s.author IN ('room-user:' || id, 'room-report:' || id, 'task-report:' || id) OR EXISTS(SELECT 1 FROM room_jobs WHERE room_id=rooms.id AND 'room-job:' || room_jobs.id = %s.author)"
+
 // 版本只綁定資料庫工作流，沒有讀取或封存工作目錄中的檔案。
 func migrateWorkflowGuards(tx *sql.Tx) error {
 	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS workflow_revisions(scope TEXT PRIMARY KEY, revision INTEGER NOT NULL);
@@ -61,7 +63,7 @@ func migrateWorkflowGuards(tx *sql.Tx) error {
 		"rooms": {"'room:' || %s.id"}, "room_members": {"'room:' || %s.room_id", "'session:' || %s.session_id"},
 		"room_memos": {"'room:' || %s.room_id"}, "room_jobs": {"'room:' || %s.room_id", "'session:' || %s.worker_id"},
 		"sessions": {"'session:' || %s.id", "SELECT 'room:' || room_id FROM room_members WHERE session_id = %s.id"},
-		"messages": {"'session:' || %s.session_id"}, "queued_messages": {"'session:' || %s.session_id", "SELECT 'room:' || id FROM rooms WHERE %s.author IN ('room-user:' || id, 'room-report:' || id) OR EXISTS(SELECT 1 FROM room_jobs WHERE room_id=rooms.id AND 'room-job:' || room_jobs.id = %s.author)"},
+		"messages": {"'session:' || %s.session_id"}, "queued_messages": {"'session:' || %s.session_id", queuedMessagesRoomScope},
 		"attachments": {"'session:' || %s.session_id"}, "attachment_access": {"'session:' || %s.session_id", "SELECT 'session:' || session_id FROM attachments WHERE id=%s.attachment_id"},
 		"input_receipts": {"'session:' || %s.session_id"}, "queue_batches": {"'session:' || %s.session_id", "'room:' || %s.room_id"},
 		"shares": {"'session:' || %s.session_id"},
@@ -93,6 +95,37 @@ func migrateWorkflowGuards(tx *sql.Tx) error {
 			if _, err := tx.Exec("CREATE TRIGGER IF NOT EXISTS workflow_" + table + "_" + event + " AFTER " + event + " ON " + table + when + " BEGIN " + sqlBody + " END"); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// migrateTaskReportGuards 讓既有資料庫的佇列觸發器也認得 task-report 作者。
+func migrateTaskReportGuards(tx *sql.Tx) error {
+	keys := []string{"'session:' || %s.session_id", queuedMessagesRoomScope}
+	for _, event := range []string{"INSERT", "UPDATE", "DELETE"} {
+		if _, err := tx.Exec("DROP TRIGGER IF EXISTS workflow_queued_messages_" + event); err != nil {
+			return err
+		}
+		aliases := []string{"NEW"}
+		if event == "DELETE" {
+			aliases = []string{"OLD"}
+		}
+		if event == "UPDATE" {
+			aliases = []string{"OLD", "NEW"}
+		}
+		sqlBody := ""
+		for _, alias := range aliases {
+			for _, key := range keys {
+				key = strings.ReplaceAll(key, "%s", alias)
+				if !strings.HasPrefix(key, "SELECT ") {
+					key = "SELECT " + key
+				}
+				sqlBody += "INSERT INTO workflow_revisions(scope,revision) SELECT *,1 FROM (" + key + ") WHERE true ON CONFLICT(scope) DO UPDATE SET revision=revision+1;"
+			}
+		}
+		if _, err := tx.Exec("CREATE TRIGGER workflow_queued_messages_" + event + " AFTER " + event + " ON queued_messages BEGIN " + sqlBody + " END"); err != nil {
+			return err
 		}
 	}
 	return nil

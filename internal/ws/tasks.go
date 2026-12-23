@@ -4,7 +4,6 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/gitinfo"
@@ -94,11 +93,7 @@ func noteTaskSessionIdle(database *db.DB, sessionID, fallback string) {
 		if text != "" && text != strings.TrimSpace(task.ResultText) {
 			if err := database.SaveTaskResult(task.ID, text); err != nil {
 				slog.Info("[task] 寫入任務結果失敗", "task", task.ID, "err", err)
-			} else if fresh, err := database.GetTask(task.ID); err == nil {
-				QueueTaskReport(database, fresh, time.Now())
 			}
-		} else if text != "" && !task.Reported {
-			QueueTaskReport(database, task, time.Now())
 		}
 	}
 	NotifyTasksChanged(task.RoomID, task.ID)

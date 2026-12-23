@@ -28,6 +28,18 @@ var (
 	ErrTaskManagerAgent = errors.New("總管不能自己挑 agent 或模型")
 )
 
+// TaskAgentUnavailableError 表示這個 agent 目前不能建立任務。
+type TaskAgentUnavailableError struct {
+	Reason string
+}
+
+func (e TaskAgentUnavailableError) Error() string {
+	if strings.TrimSpace(e.Reason) != "" {
+		return e.Reason
+	}
+	return "不支援的 agent_type"
+}
+
 // CreateRoomTaskInput 是建立任務的共用輸入。Specified 記錄請求實際帶了哪些欄位，繼承時才分得出「沒寫」與「寫成空值」。
 type CreateRoomTaskInput struct {
 	Title, Goal, UserText                    string
@@ -137,7 +149,7 @@ func resolveCreateSettings(database *db.DB, roomID string, in CreateRoomTaskInpu
 		if reason == "" {
 			reason = "不支援的 agent_type"
 		}
-		return createTaskSettings{}, errors.New(reason)
+		return createTaskSettings{}, TaskAgentUnavailableError{Reason: reason}
 	}
 	agentChanged := parent != nil && agentType != strings.TrimSpace(live.AgentType)
 	workDir := inheritCreateField(parent, keys, "work_dir", in.WorkDir, live.WorkDir)
@@ -149,26 +161,27 @@ func resolveCreateSettings(database *db.DB, roomID string, in CreateRoomTaskInpu
 	}
 	workDirChanged := parent != nil && workDir != strings.TrimSpace(live.WorkDir)
 	perm := inheritCreateField(parent, keys, "permission_mode", in.PermissionMode, live.PermissionMode)
-	if perm == "" {
-		perm = strings.TrimSpace(defaults.PermissionMode)
-	}
-	if perm == "" {
-		perm = "default"
-	}
-	if _, specified := keys["permission_mode"]; !specified {
-		perm = agent.NormalizePermissionMode(agentType, perm)
+	if in.FromManager {
+		perm = agent.NormalizePermissionMode(agentType, managerCreatePermission(database, roomID, parent, live, defaults))
+	} else {
+		if perm == "" {
+			perm = strings.TrimSpace(defaults.PermissionMode)
+		}
+		if perm == "" {
+			perm = "default"
+		}
+		if _, specified := keys["permission_mode"]; !specified {
+			perm = agent.NormalizePermissionMode(agentType, perm)
+		}
 	}
 	effort := inheritCreateField(parent, keys, "effort", in.Effort, live.Effort)
 	model := inheritCreateField(parent, keys, "model", in.Model, live.Model)
-	if model == "" && parent == nil {
-		model = strings.TrimSpace(defaults.Model)
-	}
-	if effort == "" && parent == nil {
-		effort = strings.TrimSpace(defaults.Effort)
-	}
-	if in.FromManager {
-		if err := managerModelAllowed(in, keys, defaults, parent, model); err != nil {
-			return createTaskSettings{}, err
+	if parent == nil {
+		if _, specified := keys["model"]; !specified && model == "" && defaultSettingsApply(agentType, defaults) {
+			model = strings.TrimSpace(defaults.Model)
+		}
+		if _, specified := keys["effort"]; !specified && effort == "" && defaultSettingsApply(agentType, defaults) {
+			effort = strings.TrimSpace(defaults.Effort)
 		}
 	}
 	if agentChanged {
@@ -271,17 +284,32 @@ func managerAgentAllowed(in CreateRoomTaskInput, keys map[string]struct{}, defau
 	return nil
 }
 
-func managerModelAllowed(in CreateRoomTaskInput, keys map[string]struct{}, defaults taskDefaults, parent *db.Task, model string) error {
-	if parent != nil || strings.TrimSpace(model) == "" {
-		return nil
+func defaultSettingsApply(agentType string, defaults taskDefaults) bool {
+	want := strings.TrimSpace(defaults.AgentType)
+	if want == "" {
+		return agentType == agent.TypeClaude
 	}
-	if _, ok := keys["model"]; ok {
-		return nil
+	return agentType == want
+}
+
+func managerCreatePermission(database *db.DB, roomID string, parent *db.Task, live parentLiveSettingsValues, defaults taskDefaults) string {
+	if parent != nil {
+		if perm := strings.TrimSpace(live.PermissionMode); perm != "" {
+			return perm
+		}
+		if perm := strings.TrimSpace(parent.PermissionMode); perm != "" {
+			return perm
+		}
 	}
-	if strings.TrimSpace(defaults.Model) != "" && model == strings.TrimSpace(defaults.Model) {
-		return nil
+	if perm := strings.TrimSpace(defaults.PermissionMode); perm != "" {
+		return perm
 	}
-	return ErrTaskManagerAgent
+	if pm, err := database.RoomPM(roomID); err == nil && pm != "" {
+		if session, err := database.GetSession(pm); err == nil && session != nil && strings.TrimSpace(session.PermissionMode) != "" {
+			return session.PermissionMode
+		}
+	}
+	return "default"
 }
 
 func parentTaskForCreate(database *db.DB, roomID, parentID string) (*db.Task, error) {

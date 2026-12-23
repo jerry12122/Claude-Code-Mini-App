@@ -22,7 +22,11 @@ func TestTaskToolsCreateWithoutBlocking(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	if err := database.SetRoomMode(room.ID, db.RoomModeTasks, `{"agent_type":"claude","work_dir":"`+dir+`"}`); err != nil {
+	defaults, marshalErr := json.Marshal(map[string]string{"agent_type": "claude", "work_dir": dir})
+	if marshalErr != nil {
+		t.Fatal(marshalErr)
+	}
+	if err := database.SetRoomMode(room.ID, db.RoomModeTasks, string(defaults)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ws.EnsureTaskRoomManager(database, room.ID); err != nil {
@@ -106,4 +110,23 @@ func TestRoomTaskToolsListed(t *testing.T) {
 	if got["ask_session"] {
 		t.Fatal("任務工具不該提供阻塞的 ask_session")
 	}
+	for _, tool := range list.Tools {
+		if tool.Name != "create_task" {
+			continue
+		}
+		raw, _ := json.Marshal(tool.InputSchema)
+		if string(raw) != "" && (containsJSONKey(raw, "permission_mode")) {
+			t.Fatalf("create_task 不該再收 permission_mode：%s", raw)
+		}
+	}
+}
+
+func containsJSONKey(raw []byte, key string) bool {
+	var schema map[string]any
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		return false
+	}
+	props, _ := schema["properties"].(map[string]any)
+	_, ok := props[key]
+	return ok
 }

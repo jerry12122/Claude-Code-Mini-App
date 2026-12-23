@@ -327,24 +327,6 @@ func (db *DB) SaveTaskResult(id, text string) error {
 	return err
 }
 
-// MarkTasksReported 在合併回報已排入總管佇列後標記，避免同一筆結果再送一次。
-func (db *DB) MarkTasksReported(ids []string) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for _, id := range ids {
-		if _, err := tx.Exec(`UPDATE tasks SET reported = 1, updated_at = datetime('now') WHERE id = ?`, id); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
 // ListUnreportedTaskResults 找出已有結論、尚未送回總管的任務。
 func (db *DB) ListUnreportedTaskResults() ([]*Task, error) {
 	rows, err := db.Query(taskSelect + ` WHERE reported = 0 AND trim(result_text) != '' ORDER BY result_at ASC, created_at ASC, rowid ASC`)
@@ -377,7 +359,7 @@ func (db *DB) ListTaskRoomIDs() ([]string, error) {
 func (db *DB) TaskManagersToWake() ([]string, error) {
 	rows, err := db.Query(`SELECT DISTINCT s.id FROM sessions s JOIN queued_messages q ON q.session_id = s.id
  WHERE s.status = 'idle' AND s.queue_paused = 0 AND s.shell_pending = '' AND s.pending_denials = ''
- AND q.author LIKE ?`, TaskReportAuthorPref+"%")
+ AND q.author LIKE ? AND EXISTS(SELECT 1 FROM rooms WHERE ? || rooms.id = q.author)`, TaskReportAuthorPref+"%", TaskReportAuthorPref)
 	if err != nil {
 		return nil, err
 	}

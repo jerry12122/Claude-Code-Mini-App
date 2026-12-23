@@ -4,65 +4,14 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/taskrules"
 )
 
-var (
-	taskReportMu      sync.Mutex
-	taskReportBatches = map[string]*taskrules.ReportBatch{}
-	taskReportQueued  = map[string]struct{}{}
-)
-
-// QueueTaskReport 把一筆任務結果放進該空間的 3 秒合併視窗。
-func QueueTaskReport(database *db.DB, task *db.Task, now time.Time) {
-	if database == nil || task == nil || strings.TrimSpace(task.ResultText) == "" || task.Reported {
-		return
-	}
-	if now.IsZero() {
-		now = time.Now()
-	}
-	at := parseTaskResultAt(task.ResultAt, now)
-	taskReportMu.Lock()
-	if _, seen := taskReportQueued[task.ID]; seen {
-		taskReportMu.Unlock()
-		return
-	}
-	batch := taskReportBatches[task.RoomID]
-	if batch == nil {
-		batch = taskrules.NewReportBatch(taskrules.DefaultReportWindow)
-		taskReportBatches[task.RoomID] = batch
-	}
-	flushed := batch.Add(taskrules.Report{TaskID: task.ID, Text: task.ResultText, At: at}, now)
-	taskReportQueued[task.ID] = struct{}{}
-	taskReportMu.Unlock()
-	if len(flushed) > 0 {
-		deliverTaskReports(database, task.RoomID, flushed)
-	}
-}
-
-// RecoverUnreportedTaskResults 在啟動時把尚未送出的結果重新放進合併視窗。
-func RecoverUnreportedTaskResults(database *db.DB, now time.Time) {
-	if database == nil {
-		return
-	}
-	if now.IsZero() {
-		now = time.Now()
-	}
-	tasks, err := database.ListUnreportedTaskResults()
-	if err != nil {
-		slog.Error("[task] 讀取未回報結果失敗", "err", err)
-		return
-	}
-	for _, task := range tasks {
-		QueueTaskReport(database, task, now)
-	}
-}
-
-// FlushDueTaskReports 交出已到期的合併回報，回傳這次有收到新回報的總管 session。
+// FlushDueTaskReports 從資料庫撈未回報結果：同空間最早一筆已滿 3 秒就合成一則送出。
+// 不靠記憶體批次，重啟、視窗內改結論、交付失敗都能在下一次 tick 重試。
 func FlushDueTaskReports(database *db.DB, now time.Time) []string {
 	if database == nil {
 		return nil
@@ -70,22 +19,27 @@ func FlushDueTaskReports(database *db.DB, now time.Time) []string {
 	if now.IsZero() {
 		now = time.Now()
 	}
-	taskReportMu.Lock()
-	type due struct {
-		roomID string
-		items  []taskrules.Report
+	tasks, err := database.ListUnreportedTaskResults()
+	if err != nil {
+		slog.Error("[task] 讀取未回報結果失敗", "err", err)
+		return nil
 	}
-	var ready []due
-	for roomID, batch := range taskReportBatches {
-		if items := batch.FlushDue(now); len(items) > 0 {
-			ready = append(ready, due{roomID: roomID, items: items})
+	byRoom := map[string][]*db.Task{}
+	var rooms []string
+	for _, task := range tasks {
+		if _, ok := byRoom[task.RoomID]; !ok {
+			rooms = append(rooms, task.RoomID)
 		}
+		byRoom[task.RoomID] = append(byRoom[task.RoomID], task)
 	}
-	taskReportMu.Unlock()
 	var managers []string
 	seen := map[string]struct{}{}
-	for _, item := range ready {
-		if pm := deliverTaskReports(database, item.roomID, item.items); pm != "" {
+	for _, roomID := range rooms {
+		items := byRoom[roomID]
+		if !taskReportsDue(items, now) {
+			continue
+		}
+		if pm := deliverTaskReports(database, roomID, items); pm != "" {
 			if _, ok := seen[pm]; !ok {
 				seen[pm] = struct{}{}
 				managers = append(managers, pm)
@@ -95,62 +49,58 @@ func FlushDueTaskReports(database *db.DB, now time.Time) []string {
 	return managers
 }
 
-func deliverTaskReports(database *db.DB, roomID string, reports []taskrules.Report) string {
-	if len(reports) == 0 {
+func taskReportsDue(tasks []*db.Task, now time.Time) bool {
+	if len(tasks) == 0 {
+		return false
+	}
+	earliest := parseTaskResultAt(tasks[0].ResultAt, now)
+	for _, task := range tasks[1:] {
+		at := parseTaskResultAt(task.ResultAt, now)
+		if at.Before(earliest) {
+			earliest = at
+		}
+	}
+	return now.Sub(earliest) >= taskrules.DefaultReportWindow
+}
+
+func deliverTaskReports(database *db.DB, roomID string, tasks []*db.Task) string {
+	if len(tasks) == 0 {
 		return ""
 	}
 	pm, err := EnsureTaskRoomManager(database, roomID)
 	if err != nil || pm == "" {
 		slog.Error("[task] 找不到總管，回報暫緩", "room", roomID, "err", err)
-		unqueueTaskReports(reports)
 		return ""
 	}
-	text := formatTaskReportMessage(database, reports)
+	text := formatTaskReportMessage(tasks)
 	if strings.TrimSpace(text) == "" {
 		return ""
 	}
-	if _, err := database.EnqueueMessage(pm, text, db.TaskReportAuthorPref+roomID); err != nil {
-		slog.Error("[task] 回報寫入總管佇列失敗", "room", roomID, "err", err)
-		unqueueTaskReports(reports)
+	stamps := make([]db.TaskReportStamp, 0, len(tasks))
+	for _, task := range tasks {
+		stamps = append(stamps, db.TaskReportStamp{ID: task.ID, Revision: task.Revision, ResultAt: task.ResultAt})
+	}
+	if err := database.DeliverTaskReports(pm, roomID, text, stamps); err != nil {
+		slog.Error("[task] 回報寫入總管佇列失敗，下次再送", "room", roomID, "err", err)
 		return ""
 	}
-	ids := make([]string, 0, len(reports))
-	for _, report := range reports {
-		ids = append(ids, report.TaskID)
-	}
-	if err := database.MarkTasksReported(ids); err != nil {
-		slog.Error("[task] 標記已回報失敗", "room", roomID, "err", err)
-	}
-	taskReportMu.Lock()
-	for _, id := range ids {
-		delete(taskReportQueued, id)
-	}
-	taskReportMu.Unlock()
 	BroadcastQueue(database, pm)
 	return pm
 }
 
-func unqueueTaskReports(reports []taskrules.Report) {
-	taskReportMu.Lock()
-	defer taskReportMu.Unlock()
-	for _, report := range reports {
-		delete(taskReportQueued, report.TaskID)
-	}
-}
-
-func formatTaskReportMessage(database *db.DB, reports []taskrules.Report) string {
+func formatTaskReportMessage(tasks []*db.Task) string {
 	var b strings.Builder
-	if len(reports) == 1 {
+	if len(tasks) == 1 {
 		b.WriteString("任務結果：\n")
 	} else {
-		fmt.Fprintf(&b, "任務結果（%d 筆，已合併）：\n", len(reports))
+		fmt.Fprintf(&b, "任務結果（%d 筆，已合併）：\n", len(tasks))
 	}
-	for _, report := range reports {
-		title := report.TaskID
-		if task, err := database.GetTask(report.TaskID); err == nil && strings.TrimSpace(task.Title) != "" {
+	for _, task := range tasks {
+		title := task.ID
+		if strings.TrimSpace(task.Title) != "" {
 			title = task.Title
 		}
-		fmt.Fprintf(&b, "- 「%s」：%s\n", title, strings.TrimSpace(report.Text))
+		fmt.Fprintf(&b, "- 「%s」：%s\n", title, strings.TrimSpace(task.ResultText))
 	}
 	b.WriteString("\n請回使用者或再派工，然後結束這一輪。不要等待或輪詢任務。")
 	return b.String()
@@ -167,11 +117,4 @@ func parseTaskResultAt(raw string, fallback time.Time) time.Time {
 		}
 	}
 	return fallback
-}
-
-func resetTaskReportsForTest() {
-	taskReportMu.Lock()
-	defer taskReportMu.Unlock()
-	taskReportBatches = map[string]*taskrules.ReportBatch{}
-	taskReportQueued = map[string]struct{}{}
 }
