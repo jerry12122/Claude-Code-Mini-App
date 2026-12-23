@@ -26,14 +26,26 @@ type GeneralSettings struct {
 	QueueDelivery string `json:"queueDelivery"`
 	// ReplyOptionsDisabled：關掉「回覆附可點選項」（不再在回合加上選項規則）。預設開，所以存的是關閉旗標；缺欄位即開。
 	ReplyOptionsDisabled bool `json:"replyOptionsDisabled"`
+	// TaskGlobalLimit／TaskPerAgentLimit：任務同時執行上限。0 表示畫面還沒存過，有效值改由 config 或預設 3／2 決定。
+	TaskGlobalLimit   int `json:"taskGlobalLimit"`
+	TaskPerAgentLimit int `json:"taskPerAgentLimit"`
 }
 
 const (
 	QueueDeliveryEach  = "each"
 	QueueDeliveryBatch = "batch"
+	// TaskLimitMin／TaskLimitMax 是設定頁允許的同時執行範圍。
+	TaskLimitMin = 1
+	TaskLimitMax = 20
+	// DefaultTaskGlobalLimit／DefaultTaskPerAgentLimit 在畫面與 config 都沒給時使用。
+	DefaultTaskGlobalLimit   = 3
+	DefaultTaskPerAgentLimit = 2
 )
 
-var ErrInvalidQueueDelivery = errors.New("queueDelivery 只能是 each 或 batch")
+var (
+	ErrInvalidQueueDelivery = errors.New("queueDelivery 只能是 each 或 batch")
+	ErrInvalidTaskLimit     = errors.New("同時執行數量必須是 1 到 20 的整數")
+)
 
 // AutoResumeOnQuota 讀取「額度用盡後自動繼續」開關；沒有設定列時為 false。
 func (db *DB) AutoResumeOnQuota() (bool, error) {
@@ -75,6 +87,14 @@ func (db *DB) PutGeneralSettings(raw []byte) (GeneralSettings, error) {
 	if err != nil {
 		return GeneralSettings{}, err
 	}
+	globalLimit, globalSet, err := taskLimitFromRaw(raw, "taskGlobalLimit")
+	if err != nil {
+		return GeneralSettings{}, err
+	}
+	perAgentLimit, perAgentSet, err := taskLimitFromRaw(raw, "taskPerAgentLimit")
+	if err != nil {
+		return GeneralSettings{}, err
+	}
 	ctx := context.Background()
 	tx, err := db.Begin()
 	if err != nil {
@@ -90,6 +110,17 @@ func (db *DB) PutGeneralSettings(raw []byte) (GeneralSettings, error) {
 	} else {
 		s.QueueDelivery = current.QueueDelivery
 		s.normalizeQueueDelivery()
+	}
+	// 舊分頁的固定欄位清單沒有這兩個鍵，缺了就保留原值，避免把上限洗掉。
+	if globalSet {
+		s.TaskGlobalLimit = globalLimit
+	} else {
+		s.TaskGlobalLimit = current.TaskGlobalLimit
+	}
+	if perAgentSet {
+		s.TaskPerAgentLimit = perAgentLimit
+	} else {
+		s.TaskPerAgentLimit = current.TaskPerAgentLimit
 	}
 	encoded, err := json.Marshal(s)
 	if err != nil {
@@ -139,31 +170,63 @@ func readGeneralSettings(ctx context.Context, q interface {
 	return s, nil
 }
 
-// EffectiveGeneralSettings 回傳一般設定的有效值。
+// EffectiveGeneralSettings 回傳一般設定的有效值。任務上限的 config 視為未寫，改用預設 3／2。
+func (db *DB) EffectiveGeneralSettings(configGuardPercent float64) (GeneralSettings, error) {
+	return db.EffectiveGeneralSettingsWithTasks(configGuardPercent, 0, 0)
+}
+
+// EffectiveGeneralSettingsWithTasks 回傳一般設定的有效值。
 // 沒有設定列，或 JSON 沒有 quotaGuardPercent 鍵時，守門改由 configGuardPercent 決定：
 // 大於 0 則啟用並採用該百分比；否則停用、百分比為 90。其餘欄位仍用已儲存的值（無列則為零值）。
-func (db *DB) EffectiveGeneralSettings(configGuardPercent float64) (GeneralSettings, error) {
+// 任務上限：畫面存過的 1 到 20 → config（>0）→ 預設 3／2。
+func (db *DB) EffectiveGeneralSettingsWithTasks(configGuardPercent float64, configTaskGlobal, configTaskPerAgent int) (GeneralSettings, error) {
 	var value string
 	err := db.QueryRow(`SELECT value FROM settings WHERE key = ?`, SettingKeyGeneral).Scan(&value)
 	if err == sql.ErrNoRows {
-		return generalSettingsFromConfig(configGuardPercent), nil
+		s := generalSettingsFromConfig(configGuardPercent)
+		s.applyEffectiveTaskLimits(configTaskGlobal, configTaskPerAgent)
+		return s, nil
 	}
 	if err != nil {
 		return GeneralSettings{}, err
 	}
 	var s GeneralSettings
 	if err := json.Unmarshal([]byte(value), &s); err != nil {
-		return generalSettingsFromConfig(configGuardPercent), nil
+		out := generalSettingsFromConfig(configGuardPercent)
+		out.applyEffectiveTaskLimits(configTaskGlobal, configTaskPerAgent)
+		return out, nil
 	}
 	var keys map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(value), &keys); err != nil {
-		return generalSettingsFromConfig(configGuardPercent), nil
+		out := generalSettingsFromConfig(configGuardPercent)
+		out.applyEffectiveTaskLimits(configTaskGlobal, configTaskPerAgent)
+		return out, nil
 	}
 	if _, ok := keys["quotaGuardPercent"]; !ok {
 		s.QuotaGuardEnabled, s.QuotaGuardPercent = guardFromConfig(configGuardPercent)
 	}
 	s.normalizeQueueDelivery()
+	s.applyEffectiveTaskLimits(configTaskGlobal, configTaskPerAgent)
 	return s, nil
+}
+
+func (s *GeneralSettings) applyEffectiveTaskLimits(configTaskGlobal, configTaskPerAgent int) {
+	s.TaskGlobalLimit = effectiveTaskLimit(s.TaskGlobalLimit, configTaskGlobal, DefaultTaskGlobalLimit)
+	s.TaskPerAgentLimit = effectiveTaskLimit(s.TaskPerAgentLimit, configTaskPerAgent, DefaultTaskPerAgentLimit)
+}
+
+func effectiveTaskLimit(stored, fromConfig, fallback int) int {
+	if stored >= TaskLimitMin && stored <= TaskLimitMax {
+		return stored
+	}
+	if fromConfig > 0 {
+		return fromConfig
+	}
+	return fallback
+}
+
+func validTaskLimit(n int) bool {
+	return n >= TaskLimitMin && n <= TaskLimitMax
 }
 
 // 預設一起送（減少輪數）；只有明確選過逐筆才逐筆。
@@ -187,6 +250,22 @@ func queueDeliveryFromRaw(raw []byte) (string, bool, error) {
 		return "", true, ErrInvalidQueueDelivery
 	}
 	return delivery, true, nil
+}
+
+func taskLimitFromRaw(raw []byte, key string) (int, bool, error) {
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &keys); err != nil {
+		return 0, false, err
+	}
+	value, ok := keys[key]
+	if !ok {
+		return 0, false, nil
+	}
+	var n float64
+	if err := json.Unmarshal(value, &n); err != nil || n != float64(int(n)) || !validTaskLimit(int(n)) {
+		return 0, true, ErrInvalidTaskLimit
+	}
+	return int(n), true, nil
 }
 
 func generalSettingsFromConfig(configGuardPercent float64) GeneralSettings {

@@ -1,6 +1,6 @@
 // ── 設定彈窗（桌面左側分類＋右側內容；手機分組清單 → 內容 → 返回）──────────────
 // 每頁只放一類東西，最常找的放最上面：
-//   偏好：一般（模型清單、佇列、開機自動啟動、VS Code）／外觀（主題、文字大小、Markdown 顏色、自訂 CSS，要按儲存）／通知（Telegram）。
+//   偏好：一般（模型清單、任務模式上限、佇列、開機自動啟動、VS Code）／外觀（主題、文字大小、Markdown 顏色、自訂 CSS，要按儲存）／通知（Telegram）。
 //   Agent：Agent 帳號（AgentProfileSettings.js）／Agent 指令（全域指令、回答選項）／權限與自動化／MCP（MCPSettings.js）。
 //     一般、Agent 指令、權限與自動化共用 GeneralSection（GeneralSettings.js）。
 //   分享與安全：分享／登入與鎖定（App 鎖定、登入有效期、伺服器允許時的改密碼）。
@@ -285,7 +285,7 @@ function SystemLogsSection({ view, setView }) {
   );
 }
 
-function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = null }) {
+function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = null, openTarget = null }) {
   const [section, setSection] = useState('general');
   const mobile = useMediaQuery('(max-width: 639px), (max-width: 1023px) and (pointer: coarse)');
   // ponytail: two modal levels only; keep navigation local rather than adding routes.
@@ -320,6 +320,28 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
       setMobileDetail(true);
     }
   }, [updateOpenNonce]);
+
+  // 右側任務欄的入口直接打開「一般」，並捲到任務模式上限。
+  useEffect(() => {
+    if (!open || !openTarget || !openTarget.section) return undefined;
+    setSection(openTarget.section);
+    setMobileDetail(true);
+    if (openTarget.focus !== 'task-limits') return undefined;
+    let tries = 0;
+    let timer = 0;
+    const reveal = () => {
+      const group = document.getElementById('task-mode-settings');
+      const input = document.getElementById('task-global-limit');
+      if (group) group.scrollIntoView({ block: 'nearest' });
+      if (input && !input.disabled) {
+        input.focus({ preventScroll: true });
+        return;
+      }
+      if (tries++ < 20) timer = setTimeout(reveal, 50);
+    };
+    timer = setTimeout(reveal, 0);
+    return () => clearTimeout(timer);
+  }, [open, openTarget]);
 
   const dialogRef = useRef(null);
   // 原生 modal 提供對話框語意、焦點容納、Esc 關閉與關閉後的焦點還原。

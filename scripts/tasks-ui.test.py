@@ -427,6 +427,20 @@ def main():
                     expect(dialog.get_by_label("標題")).to_have_value("")
                     page.keyboard.press("Escape")
                     expect(dialog).to_have_count(0)
+                    if width in (390, 1280):
+                        if screen_width < 960:
+                            page.get_by_role("button", name="開啟任務與成員").click()
+                        page.get_by_role("button", name="同時執行上限").click()
+                        settings = page.locator("dialog.ra-dialog-settings")
+                        expect(settings).to_be_visible()
+                        expect(settings.locator("#task-mode-settings")).to_be_visible()
+                        expect(settings.locator("#task-global-limit")).to_be_visible()
+                        expect(settings.locator("#task-per-agent-limit")).to_be_visible()
+                        closer = settings.get_by_role("button", name="關閉設定")
+                        if closer.count() == 0:
+                            closer = settings.get_by_role("button", name="關閉", exact=True)
+                        closer.click()
+                        expect(settings).to_have_count(0)
                     assert_no_overflow(page, f"width {width}", require_touch=touch)
                     ctx.close()
 

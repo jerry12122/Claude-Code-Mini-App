@@ -1,5 +1,5 @@
 // ── 設定 → 一般、Agent 指令、權限與自動化：三頁共用同一份 /settings/general，開關即時 PUT ─────────
-//   一般：模型清單（放最上面，新模型沒出現時找得到）、佇列送出方式、開機自動啟動（僅桌面版）、VS Code。
+//   一般：模型清單（放最上面，新模型沒出現時找得到）、任務模式上限、佇列送出方式、開機自動啟動（僅桌面版）、VS Code。
 //   Agent 指令：全域指令、回答附上可點的選項。
 //   權限與自動化：無人看管時的自動繼續、額度守門、自動允許 ask（開啟前在頁內確認）。
 // 必須在 SettingsModal.js 之前載入。
@@ -116,6 +116,28 @@ function quotaGuardPercentEvent(type, draft, accepted) {
   return { put: true, blur: false, draft: String(n), value: n };
 }
 
+// 任務上限只接受 1 到 20 的整數。Enter 只離開欄位；不合法時還原並說明。
+function taskLimitEvent(type, draft, accepted) {
+  const text = String(draft);
+  if (type === 'input') return { put: false, blur: false, draft: text, invalid: false };
+  if (type === 'enter') return { put: false, blur: true, draft: text, invalid: false };
+  const trimmed = text.trim();
+  const acceptedNumber = Number(accepted);
+  const acceptedText = Number.isFinite(acceptedNumber) ? String(acceptedNumber) : '';
+  if (trimmed === String(acceptedNumber) && Number.isInteger(acceptedNumber)) {
+    return { put: false, blur: false, draft: acceptedText, value: acceptedNumber, invalid: false };
+  }
+  if (!/^[0-9]+$/.test(trimmed)) {
+    return { put: false, blur: false, draft: acceptedText, value: acceptedNumber, invalid: true, error: '請輸入 1 到 20 的整數' };
+  }
+  const n = Number(trimmed);
+  if (!Number.isInteger(n) || n < 1 || n > 20) {
+    return { put: false, blur: false, draft: acceptedText, value: acceptedNumber, invalid: true, error: '請輸入 1 到 20 的整數' };
+  }
+  if (n === acceptedNumber) return { put: false, blur: false, draft: String(n), value: n, invalid: false };
+  return { put: true, blur: false, draft: String(n), value: n, invalid: false };
+}
+
 async function settleGeneralSave(previous, next, put) {
   try {
     return { general: await put(next), error: '' };
@@ -139,6 +161,9 @@ function GeneralSection({ part = 'general' } = {}) {
   const [error, setError] = useState('');
   const [refreshingModels, setRefreshingModels] = useState(false);
   const [percentDraft, setPercentDraft] = useState('');
+  const [taskGlobalDraft, setTaskGlobalDraft] = useState('');
+  const [taskPerAgentDraft, setTaskPerAgentDraft] = useState('');
+  const [taskLimitInvalid, setTaskLimitInvalid] = useState('');
   const [askConfirm, setAskConfirm] = useState(false);
   const busy = loading || saving;
 
@@ -157,14 +182,21 @@ function GeneralSection({ part = 'general' } = {}) {
     setPercentDraft(formatQuotaPercent(general.quotaGuardPercent));
   }, [general.quotaGuardPercent]);
 
-  const saveGeneral = async (next) => {
+  useEffect(() => {
+    setTaskGlobalDraft(String(general.taskGlobalLimit ?? 3));
+    setTaskPerAgentDraft(String(general.taskPerAgentLimit ?? 2));
+  }, [general.taskGlobalLimit, general.taskPerAgentLimit]);
+
+  const saveGeneral = async (next, taskField = '') => {
     const previous = general;
     setError('');
+    setTaskLimitInvalid('');
     setSaving(true);
     setGeneral(next);
     const settled = await settleGeneralSave(previous, next, putGeneralSettings);
     setGeneral(settled.general);
     setError(settled.error);
+    if (settled.error && taskField) setTaskLimitInvalid(taskField);
     // 已開著的聊天頁跟著更新回覆選項保底按鈕。
     if (!settled.error) window.dispatchEvent(new CustomEvent('miniapp:general-settings', { detail: settled.general }));
     setSaving(false);
@@ -175,6 +207,29 @@ function GeneralSection({ part = 'general' } = {}) {
     setPercentDraft(decision.draft);
     if (!decision.put || loading || saving) return;
     return saveGeneral({ ...general, quotaGuardPercent: decision.value });
+  };
+
+  const commitTaskLimit = (which) => {
+    const draft = which === 'global' ? taskGlobalDraft : taskPerAgentDraft;
+    const accepted = which === 'global' ? general.taskGlobalLimit : general.taskPerAgentLimit;
+    const decision = taskLimitEvent('blur', draft, accepted);
+    if (which === 'global') setTaskGlobalDraft(decision.draft);
+    else setTaskPerAgentDraft(decision.draft);
+    if (decision.invalid) {
+      setError(decision.error);
+      setTaskLimitInvalid(which);
+      return;
+    }
+    if (!decision.put || loading || saving) return;
+    const next = { ...general };
+    if (which === 'global') {
+      next.taskGlobalLimit = decision.value;
+      next.saveTaskGlobalLimit = true;
+    } else {
+      next.taskPerAgentLimit = decision.value;
+      next.saveTaskPerAgentLimit = true;
+    }
+    return saveGeneral(next, which);
   };
 
   const toggle = (checked) => {
@@ -298,6 +353,59 @@ function GeneralSection({ part = 'general' } = {}) {
             <RaIcon name="refresh" className={`w-4 h-4${refreshingModels ? ' animate-spin motion-reduce:animate-none' : ''}`} />
             {refreshingModels ? '更新中…' : '重新抓取模型清單'}
           </button>} />
+      </SettingsGroup>
+      <SettingsGroup title="任務模式" id="task-mode-settings">
+        <p className="ra-set-hint">同一個資料夾一次仍只跑一個。範圍 1 到 20，離開欄位或按 Enter 儲存，改完立刻生效。</p>
+        <SettingRow htmlFor="task-global-limit" name="同時執行的任務" hintId="task-global-limit-hint"
+          hint="全部空間合計。"
+          control={<input
+            id="task-global-limit"
+            name="taskGlobalLimit"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max="20"
+            step="1"
+            value={taskGlobalDraft}
+            disabled={busy}
+            aria-describedby={taskLimitInvalid === 'global' ? 'task-global-limit-hint quota-guard-error' : 'task-global-limit-hint'}
+            aria-invalid={taskLimitInvalid === 'global' ? true : undefined}
+            onChange={(e) => setTaskGlobalDraft(taskLimitEvent('input', e.target.value, general.taskGlobalLimit).draft)}
+            onBlur={() => commitTaskLimit('global')}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.repeat || e.isComposing) return;
+              const decision = taskLimitEvent('enter', taskGlobalDraft, general.taskGlobalLimit);
+              if (!decision.blur) return;
+              e.preventDefault();
+              e.currentTarget.blur();
+            }}
+            className="ra-set-input w-28"
+          />} />
+        <SettingRow htmlFor="task-per-agent-limit" name="每種 agent 同時執行" hintId="task-per-agent-limit-hint"
+          hint="同一種 agent 最多同時跑幾個。"
+          control={<input
+            id="task-per-agent-limit"
+            name="taskPerAgentLimit"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max="20"
+            step="1"
+            value={taskPerAgentDraft}
+            disabled={busy}
+            aria-describedby={taskLimitInvalid === 'perAgent' ? 'task-per-agent-limit-hint quota-guard-error' : 'task-per-agent-limit-hint'}
+            aria-invalid={taskLimitInvalid === 'perAgent' ? true : undefined}
+            onChange={(e) => setTaskPerAgentDraft(taskLimitEvent('input', e.target.value, general.taskPerAgentLimit).draft)}
+            onBlur={() => commitTaskLimit('perAgent')}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.repeat || e.isComposing) return;
+              const decision = taskLimitEvent('enter', taskPerAgentDraft, general.taskPerAgentLimit);
+              if (!decision.blur) return;
+              e.preventDefault();
+              e.currentTarget.blur();
+            }}
+            className="ra-set-input w-28"
+          />} />
       </SettingsGroup>
       <SettingsGroup title="佇列">
         <form onSubmit={saveDelivery} className="ra-set-row stack">

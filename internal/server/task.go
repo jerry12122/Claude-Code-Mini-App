@@ -8,6 +8,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/api"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/config"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/taskrules"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/ws"
 )
@@ -24,6 +25,21 @@ func taskLimitsFromConfig(cfg *config.Config) taskrules.Limits {
 		limits.PerAgent = cfg.Tasks.PerAgentLimit
 	}
 	return limits
+}
+
+// applyStoredTaskLimits 啟動時依「畫面存過 → config.yaml → 預設」套上任務上限。
+func applyStoredTaskLimits(database *db.DB, cfg *config.Config) {
+	limits := taskLimitsFromConfig(cfg)
+	if database != nil {
+		guard := 90.0
+		if cfg != nil {
+			guard = cfg.QuotaGuardPercent
+		}
+		if eff, err := database.EffectiveGeneralSettingsWithTasks(guard, limits.Global, limits.PerAgent); err == nil {
+			limits = taskrules.Limits{Global: eff.TaskGlobalLimit, PerAgent: eff.TaskPerAgentLimit}
+		}
+	}
+	ws.SetTaskLimits(limits)
 }
 
 func (r roomRuntime) registerTaskRoutes(app *fiber.App, auth fiber.Handler) {

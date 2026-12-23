@@ -241,7 +241,7 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	} else {
 		roomRuntime.quotaRefresh = quotaSvc.RefreshManual
 	}
-	ws.SetTaskLimits(taskLimitsFromConfig(cfg))
+	applyStoredTaskLimits(database, cfg)
 	ws.SetTaskKick(roomRuntime.kickTasks)
 	roomRuntime.registerRoutes(app, authMiddleware, quotaSvc)
 

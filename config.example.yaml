@@ -102,6 +102,7 @@ db:
 #   codex: ~/.codex
 
 # 任務模式同時執行上限。沒寫時全域 3、每種 agent 2。
+# 設定 → 一般 存過的值優先；沒在畫面改過時仍用這裡的值。同一個資料夾一次仍只跑一個。
 # tasks:
 #   global_limit: 3
 #   per_agent_limit: 2

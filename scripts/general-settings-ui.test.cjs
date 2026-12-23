@@ -169,6 +169,56 @@ assert.equal(shown.length, 1, '一般設定錯誤只呈現一次');
 assert.equal((section.match(/role="alert"/g) || []).length, 1);
 assert.match(section, /aria-describedby=\{error \? '[^']*quota-guard-error'/);
 
+assert.equal(context.GENERAL_DEFAULTS.taskGlobalLimit, 3);
+assert.equal(context.GENERAL_DEFAULTS.taskPerAgentLimit, 2);
+assert.match(modal, /同一個資料夾一次仍只跑一個/);
+assert.match(modal, /同時執行的任務/);
+assert.match(modal, /每種 agent 同時執行/);
+assert.match(section, /SettingsGroup title="任務模式" id="task-mode-settings"/);
+
+const limitEvent = modalContext.taskLimitEvent;
+assert.equal(typeof limitEvent, 'function');
+assert.equal(limitEvent('input', '5', 3).put, false);
+assert.equal(limitEvent('enter', '5', 3).blur, true);
+assert.equal(limitEvent('blur', '5', 3).put, true);
+assert.equal(limitEvent('blur', '5', 3).value, 5);
+assert.equal(limitEvent('blur', '5', 5).put, false);
+const bad = limitEvent('blur', '21', 3);
+assert.equal(bad.put, false);
+assert.equal(bad.invalid, true);
+assert.equal(bad.draft, '3');
+assert.match(bad.error, /1 到 20/);
+assert.equal(limitEvent('blur', '0', 3).invalid, true);
+assert.equal(limitEvent('blur', '1.5', 3).invalid, true);
+assert.equal(limitEvent('blur', '', 3).invalid, true);
+
+calls.length = 0;
+nextResponse = { ok: true, error: '' };
+await context.putGeneralSettings({ ...full, queueDelivery: 'batch' });
+const otherBody = JSON.parse(calls[0].body);
+assert.equal('taskGlobalLimit' in otherBody, false, '存其他設定不可帶任務上限');
+assert.equal('taskPerAgentLimit' in otherBody, false);
+
+calls.length = 0;
+await context.putGeneralSettings({ ...full, saveTaskGlobalLimit: true, taskGlobalLimit: 5, taskPerAgentLimit: 25 });
+const globalOnly = JSON.parse(calls[0].body);
+assert.equal(globalOnly.taskGlobalLimit, 5);
+assert.equal('taskPerAgentLimit' in globalOnly, false, '只改全域上限時不可把每種 agent 寫死');
+
+calls.length = 0;
+await context.putGeneralSettings({ ...full, saveTaskPerAgentLimit: true, taskGlobalLimit: 25, taskPerAgentLimit: 4 });
+const perAgentOnly = JSON.parse(calls[0].body);
+assert.equal(perAgentOnly.taskPerAgentLimit, 4);
+assert.equal('taskGlobalLimit' in perAgentOnly, false, '只改每種 agent 時不可把全域上限寫死');
+
+assert.match(section, /next\.saveTaskGlobalLimit = true/);
+assert.match(section, /next\.saveTaskPerAgentLimit = true/);
+assert.doesNotMatch(section, /saveTaskLimits/);
+assert.match(section, /aria-invalid=\{taskLimitInvalid === 'global' \? true : undefined\}/);
+assert.match(section, /aria-invalid=\{taskLimitInvalid === 'perAgent' \? true : undefined\}/);
+assert.doesNotMatch(section, /id="task-global-limit"[\s\S]*aria-invalid=\{error \? true : undefined\}/);
+assert.doesNotMatch(section, /id="task-per-agent-limit"[\s\S]*aria-invalid=\{error \? true : undefined\}/);
+
 console.log('general-settings-ui: ok');
 })().catch((err) => {
   console.error(err);
