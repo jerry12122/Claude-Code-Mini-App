@@ -368,6 +368,11 @@ func (h *RoomsHandler) Delete(c *fiber.Ctx) error {
 		return c.Status(403).JSON(fiber.Map{"error": "agent 不可借一般刪除 API 放行；請用 room_delete 並取得使用者確認"})
 	}
 	id := c.Params("id")
+	if tasks, err := h.db.ListRoomTasks(id); err == nil {
+		for _, task := range tasks {
+			ws.InterruptTaskSession(h.db, task.SessionID)
+		}
+	}
 	if err := h.db.DeleteRoomTasks(id); err != nil {
 		return h.writeErr(c, "delete", err)
 	}

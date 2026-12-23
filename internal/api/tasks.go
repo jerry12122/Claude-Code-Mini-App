@@ -230,18 +230,27 @@ func (h *TasksHandler) changePhase(c *fiber.Ctx, action string) error {
 	if err := taskrules.Transition(task.Phase, next); err != nil {
 		return jsonErr(c, 409, "目前狀態不能做這個操作")
 	}
-	if action == "cancel" || action == "done" {
-		ws.InterruptTaskSession(h.db, task.SessionID)
-	}
 	updated, err := h.db.UpdateTaskPhaseCAS(task.ID, revision, next)
 	if err != nil {
 		return taskErr(c, err)
+	}
+	if action == "cancel" || action == "done" {
+		ws.InterruptTaskSession(h.db, task.SessionID)
 	}
 	switch action {
 	case "cancel", "done":
 		_ = h.db.MarkTaskMembersLeft(task.ID)
 	case "reopen":
 		_ = h.db.RejoinTaskMembers(task.ID)
+		if task.Phase == taskrules.PhaseStopped {
+			_ = h.db.ClearTaskResult(task.ID)
+			if task.SessionID != "" {
+				_ = h.db.SetQueuePaused(task.SessionID, false)
+			}
+			if fresh, err := h.db.GetTask(task.ID); err == nil {
+				updated = fresh
+			}
+		}
 	}
 	ws.NotifyTasksChanged(updated.RoomID, updated.ID)
 	h.kick()

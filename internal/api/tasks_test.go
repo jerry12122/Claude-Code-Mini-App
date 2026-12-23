@@ -124,6 +124,129 @@ func TestTasksAPICreateListAndRevision(t *testing.T) {
 	}
 }
 
+func TestTasksAPICancelAfterIdleKeepsStopped(t *testing.T) {
+	database := testDB(t)
+	rooms := NewRoomsHandler(database, nil)
+	tasks := NewTasksHandler(database)
+	app := fiber.New(fiber.Config{DisableStartupMessage: true})
+	app.Post("/rooms", rooms.Create)
+	app.Post("/rooms/:id/tasks", tasks.Create)
+	app.Post("/tasks/:id/cancel", tasks.Cancel)
+	app.Get("/tasks/:id", tasks.Get)
+
+	status, body := taskDo(t, app, "POST", "/rooms", map[string]any{"name": "任務空間", "mode": "tasks"})
+	if status != 201 {
+		t.Fatalf("建立任務空間 %d %s", status, body)
+	}
+	var room map[string]any
+	if err := json.Unmarshal(body, &room); err != nil {
+		t.Fatal(err)
+	}
+	status, body = taskDo(t, app, "POST", "/rooms/"+room["id"].(string)+"/tasks", map[string]any{
+		"title": "修登入", "goal": "找出原因", "agent_type": "claude", "work_dir": t.TempDir(),
+	})
+	if status != 201 {
+		t.Fatalf("建立任務 %d %s", status, body)
+	}
+	var created map[string]any
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatal(err)
+	}
+	taskID := created["id"].(string)
+	if _, err := database.SetTaskPhase(taskID, "active"); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SaveTaskResult(taskID, "先寫入結論"); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := database.GetTask(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, body = taskDo(t, app, "POST", "/tasks/"+taskID+"/cancel", map[string]any{"revision": fresh.Revision})
+	if status != 200 {
+		t.Fatalf("結論寫入後仍應能停止 %d %s", status, body)
+	}
+	var stopped map[string]any
+	if err := json.Unmarshal(body, &stopped); err != nil {
+		t.Fatal(err)
+	}
+	if stopped["phase"] != "stopped" {
+		t.Fatalf("停止後應為 stopped：%v", stopped)
+	}
+}
+
+func TestTasksAPIReopenClearsResultAndUnpauses(t *testing.T) {
+	database := testDB(t)
+	rooms := NewRoomsHandler(database, nil)
+	tasks := NewTasksHandler(database)
+	app := fiber.New(fiber.Config{DisableStartupMessage: true})
+	app.Post("/rooms", rooms.Create)
+	app.Post("/rooms/:id/tasks", tasks.Create)
+	app.Post("/tasks/:id/cancel", tasks.Cancel)
+	app.Post("/tasks/:id/reopen", tasks.Reopen)
+
+	status, body := taskDo(t, app, "POST", "/rooms", map[string]any{"name": "任務空間", "mode": "tasks"})
+	if status != 201 {
+		t.Fatalf("建立任務空間 %d %s", status, body)
+	}
+	var room map[string]any
+	if err := json.Unmarshal(body, &room); err != nil {
+		t.Fatal(err)
+	}
+	status, body = taskDo(t, app, "POST", "/rooms/"+room["id"].(string)+"/tasks", map[string]any{
+		"title": "修登入", "goal": "找出原因", "agent_type": "claude", "work_dir": t.TempDir(),
+	})
+	if status != 201 {
+		t.Fatalf("建立任務 %d %s", status, body)
+	}
+	var created map[string]any
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatal(err)
+	}
+	taskID := created["id"].(string)
+	sessionID := created["session_id"].(string)
+	if _, err := database.SetTaskPhase(taskID, "active"); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SaveTaskResult(taskID, "舊結論"); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := database.GetTask(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, body = taskDo(t, app, "POST", "/tasks/"+taskID+"/cancel", map[string]any{"revision": fresh.Revision})
+	if status != 200 {
+		t.Fatalf("cancel %d %s", status, body)
+	}
+	var stopped map[string]any
+	if err := json.Unmarshal(body, &stopped); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.EnqueueMessage(sessionID, "停之前排著的訊息", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SetQueuePaused(sessionID, true); err != nil {
+		t.Fatal(err)
+	}
+	status, body = taskDo(t, app, "POST", "/tasks/"+taskID+"/reopen", map[string]any{"revision": int(stopped["revision"].(float64))})
+	if status != 200 {
+		t.Fatalf("reopen %d %s", status, body)
+	}
+	var reopened map[string]any
+	if err := json.Unmarshal(body, &reopened); err != nil {
+		t.Fatal(err)
+	}
+	if reopened["phase"] != "queued" || reopened["result_text"] != "" {
+		t.Fatalf("重新打開應清掉舊結論並回到排隊：%v", reopened)
+	}
+	paused, err := database.QueuePaused(sessionID)
+	if err != nil || paused {
+		t.Fatalf("重新打開應解除佇列暫停 paused=%v err=%v", paused, err)
+	}
+}
+
 func TestScheduleTasksStartsQueuedAndHonorsFolder(t *testing.T) {
 	database := testDB(t)
 	room, err := database.CreateRoom("任務空間", nil)

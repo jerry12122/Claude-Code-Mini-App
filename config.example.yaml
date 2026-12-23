@@ -101,6 +101,11 @@ db:
 #   claude: ~/.claude
 #   codex: ~/.codex
 
+# 任務模式同時執行上限。沒寫時全域 3、每種 agent 2。
+# tasks:
+#   global_limit: 3
+#   per_agent_limit: 2
+
 # Agent 帳號（多帳號）：同一台伺服器上的 Claude／Codex 用不同的登入。
 # 每個帳號是一組要套到子程序的環境變數；沒寫 env 的帳號沿用伺服器自己的環境。
 # 新會話沒選帳號時用寫了 default: true 的帳號；都沒寫時用伺服器預設登入（伺服器自己的環境）。

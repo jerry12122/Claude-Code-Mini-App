@@ -87,6 +87,57 @@ func TestTaskListFIFOUsesInsertOrderWhenCreatedAtTies(t *testing.T) {
 	}
 }
 
+func TestStartQueuedTaskDoesNotOverrideStop(t *testing.T) {
+	d, err := Open(t.TempDir() + "/start.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	room, err := d.CreateRoom("任務空間", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := d.CreateTask(Task{RoomID: room.ID, Title: "排隊", SessionID: "s1", Phase: "queued"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.SetTaskPhase(task.ID, "stopped"); err != nil {
+		t.Fatal(err)
+	}
+	_, ok, err := d.StartQueuedTask(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok {
+		t.Fatal("已停止的任務不該被排程改回 active")
+	}
+}
+
+func TestLatestAssistantTextPrefersResultAndIgnoresShell(t *testing.T) {
+	d, err := Open(t.TempDir() + "/result.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	s, err := d.CreateSession("claude 1", "", t.TempDir(), "default", "claude", nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`INSERT INTO messages (session_id, role, content, result_text, status) VALUES (?, 'claude', '過程文字', '最終答案', 'done')`, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`INSERT INTO messages (session_id, role, content, status) VALUES (?, ?, 'shell 輸出', 'done')`, s.ID, RoleShell); err != nil {
+		t.Fatal(err)
+	}
+	got, err := d.LatestAssistantText(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "最終答案" {
+		t.Fatalf("應取最終答案且忽略 shell，got %q", got)
+	}
+}
+
 func TestTaskSessionHiddenFromVisibleSet(t *testing.T) {
 	d, err := Open(t.TempDir() + "/hide.db")
 	if err != nil {

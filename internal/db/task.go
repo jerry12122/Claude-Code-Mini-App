@@ -293,8 +293,40 @@ func (db *DB) SetTaskPhase(id, phase string) (*Task, error) {
 	return db.GetTask(id)
 }
 
+// StartQueuedTask 只把仍在排隊的任務改成 active。沒改到表示使用者已停止或狀態已變。
+func (db *DB) StartQueuedTask(id string) (*Task, bool, error) {
+	res, err := db.Exec(`UPDATE tasks SET phase = ?, revision = revision + 1, updated_at = datetime('now')
+		WHERE id = ? AND phase = ?`, "active", id, "queued")
+	if err != nil {
+		return nil, false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return nil, false, err
+	}
+	if n == 0 {
+		return nil, false, nil
+	}
+	task, err := db.GetTask(id)
+	return task, true, err
+}
+
+// RequeueActiveTask 在啟動失敗時把仍是 active 的任務退回 queued，避免空佔資料夾。
+func (db *DB) RequeueActiveTask(id string) error {
+	_, err := db.Exec(`UPDATE tasks SET phase = ?, revision = revision + 1, updated_at = datetime('now')
+		WHERE id = ? AND phase = ?`, "queued", id, "active")
+	return err
+}
+
 func (db *DB) SaveTaskResult(id, text string) error {
-	_, err := db.Exec(`UPDATE tasks SET result_text = ?, result_at = datetime('now'), revision = revision + 1, updated_at = datetime('now') WHERE id = ?`, text, id)
+	_, err := db.Exec(`UPDATE tasks SET result_text = ?, result_at = datetime('now'), revision = revision + 1, updated_at = datetime('now')
+		WHERE id = ? AND phase = ?`, text, id, "active")
+	return err
+}
+
+// ClearTaskResult 清掉舊結論，重新排隊後畫面才不會直接顯示「有結果」。
+func (db *DB) ClearTaskResult(id string) error {
+	_, err := db.Exec(`UPDATE tasks SET result_text = '', result_at = '', revision = revision + 1, updated_at = datetime('now') WHERE id = ?`, id)
 	return err
 }
 
@@ -333,14 +365,21 @@ func (db *DB) ListTaskMembers(taskID string) ([]TaskMember, error) {
 }
 
 func (db *DB) LatestAssistantText(sessionID string) (string, error) {
-	var content string
-	err := db.QueryRow(`SELECT COALESCE(content, '') FROM messages
-		WHERE session_id = ? AND role != 'user' AND status != 'pending' AND TRIM(COALESCE(content, '')) != ''
-		ORDER BY id DESC LIMIT 1`, sessionID).Scan(&content)
+	var resultText, content string
+	err := db.QueryRow(`SELECT COALESCE(result_text, ''), COALESCE(content, '') FROM messages
+		WHERE session_id = ? AND role NOT IN ('user', ?) AND status != 'pending'
+		AND (TRIM(COALESCE(result_text, '')) != '' OR TRIM(COALESCE(content, '')) != '')
+		ORDER BY id DESC LIMIT 1`, sessionID, RoleShell).Scan(&resultText, &content)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
-	return content, err
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(resultText) != "" {
+		return resultText, nil
+	}
+	return content, nil
 }
 
 func (db *DB) SessionHasUserMessage(sessionID string) (bool, error) {

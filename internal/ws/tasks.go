@@ -10,7 +10,7 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/taskrules"
 )
 
-const taskResumePrompt = "伺服器重新啟動，上一輪被中斷。請從目前進度繼續完成這個任務。"
+const taskResumePrompt = "請從目前進度繼續完成這個任務。"
 
 var (
 	taskScheduleMu sync.Mutex
@@ -109,6 +109,10 @@ func ScheduleTasks(database *db.DB) ([]string, error) {
 	for _, task := range all {
 		byID[task.ID] = task
 		job := taskrules.Job{ID: task.ID, AgentType: task.AgentType, WorkDir: task.WorkDir, ParallelOK: task.ParallelOK}
+		if taskSessionBusy(database, task) {
+			occupying = append(occupying, job)
+			continue
+		}
 		switch task.Phase {
 		case taskrules.PhaseQueued:
 			waiting = append(waiting, job)
@@ -129,12 +133,17 @@ func ScheduleTasks(database *db.DB) ([]string, error) {
 			slog.Info("[task] 略過不合法的開始", "task", task.ID, "err", err)
 			continue
 		}
-		if _, err := database.SetTaskPhase(task.ID, taskrules.PhaseActive); err != nil {
+		startedTask, ok, err := database.StartQueuedTask(task.ID)
+		if err != nil {
 			return wake, err
 		}
-		sessionID, err := enqueueTaskStart(database, task)
+		if !ok {
+			continue
+		}
+		sessionID, err := enqueueTaskStart(database, startedTask)
 		if err != nil {
 			slog.Error("[task] 啟動任務失敗", "task", task.ID, "err", err)
+			_ = database.RequeueActiveTask(task.ID)
 			continue
 		}
 		NotifyTasksChanged(task.RoomID, task.ID)
@@ -164,6 +173,14 @@ func RecoverInterruptedTasks(database *db.DB) ([]string, error) {
 			continue
 		}
 		if strings.TrimSpace(task.ResultText) != "" {
+			continue
+		}
+		n, err := database.CountQueuedMessages(task.SessionID)
+		if err != nil {
+			return wake, err
+		}
+		if n > 0 {
+			wake = append(wake, task.SessionID)
 			continue
 		}
 		prompt := taskResumePrompt
@@ -201,6 +218,13 @@ func TaskSessionsToWake(database *db.DB) ([]string, error) {
 		if err != nil || sess.Status != db.SessionStatusIdle {
 			continue
 		}
+		if strings.TrimSpace(sess.ShellPending) != "" || strings.TrimSpace(sess.PendingDenials) != "" {
+			continue
+		}
+		paused, err := database.QueuePaused(task.SessionID)
+		if err != nil || paused {
+			continue
+		}
 		n, err := database.CountQueuedMessages(task.SessionID)
 		if err != nil || n == 0 {
 			continue
@@ -214,13 +238,29 @@ func enqueueTaskStart(database *db.DB, task *db.Task) (string, error) {
 	if task.SessionID == "" {
 		return "", nil
 	}
+	n, err := database.CountQueuedMessages(task.SessionID)
+	if err != nil {
+		return "", err
+	}
+	if n > 0 {
+		_ = database.SetQueuePaused(task.SessionID, false)
+		return task.SessionID, nil
+	}
 	prompt := buildTaskContext(database, task)
+	hasUser, err := database.SessionHasUserMessage(task.SessionID)
+	if err != nil {
+		return "", err
+	}
+	if hasUser {
+		prompt = taskResumePrompt
+	}
 	if strings.TrimSpace(prompt) == "" {
 		prompt = strings.TrimSpace(task.Title)
 	}
 	if _, err := database.EnqueueMessage(task.SessionID, prompt, ""); err != nil {
 		return "", err
 	}
+	_ = database.SetQueuePaused(task.SessionID, false)
 	return task.SessionID, nil
 }
 
@@ -232,17 +272,44 @@ func buildTaskContext(database *db.DB, task *db.Task) string {
 			branch = b
 		}
 	}
+	goal := strings.TrimSpace(task.Goal)
+	if goal == "" {
+		goal = strings.TrimSpace(task.Title)
+	}
 	userWords := strings.TrimSpace(task.UserText)
 	if userWords == "" {
-		userWords = strings.TrimSpace(task.Goal)
+		userWords = goal
 	}
 	return taskrules.BuildContext(taskrules.ContextPack{
-		Goal:       task.Goal,
+		Goal:       goal,
 		UserWords:  userWords,
 		Agreements: agreements,
 		WorkDir:    task.WorkDir,
 		Branch:     branch,
 	})
+}
+
+func taskSessionQueued(database *db.DB, sessionID string) bool {
+	task, err := database.GetTaskBySession(sessionID)
+	return err == nil && task.Phase == taskrules.PhaseQueued
+}
+
+func taskSessionBusy(database *db.DB, task *db.Task) bool {
+	if task == nil || task.SessionID == "" {
+		return false
+	}
+	if taskIsActive(task.SessionID) {
+		return true
+	}
+	sess, err := database.GetSession(task.SessionID)
+	if err != nil {
+		return false
+	}
+	switch sess.Status {
+	case db.SessionStatusRunning, db.SessionStatusAwaitingConfirm, db.SessionStatusAwaitingInput, db.SessionStatusAwaitingShellConfirm:
+		return true
+	}
+	return false
 }
 
 // taskOccupying：active 且還在跑、等授權，或已開始但還沒寫入結論。
