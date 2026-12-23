@@ -72,6 +72,7 @@ test('聊天畫面優先使用任務附上的 session', () => {
   assert.equal(session.name, '匿名會話');
   assert.equal(g.taskCanCancel({ state: 'running' }), true);
   assert.equal(g.taskCanDone({ state: 'result' }), true);
+  assert.equal(g.taskCanDone({ state: 'stopped' }), false);
   assert.equal(g.taskCanReopen({ state: 'done' }), true);
 });
 

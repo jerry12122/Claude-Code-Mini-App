@@ -138,6 +138,8 @@ type serverMsg struct {
 	ServerTime    int64              `json:"server_time,omitempty"`    // 同份快照的伺服器時間，供前端校正時鐘差。
 	Attachments   []db.Attachment    `json:"attachments,omitempty"`
 	Type          string             `json:"type"`
+	RoomID        string             `json:"room_id,omitempty"`
+	TaskID        string             `json:"task_id,omitempty"`
 	Role          string             `json:"role,omitempty"`
 	Value         string             `json:"value,omitempty"`
 	Content       string             `json:"content,omitempty"`

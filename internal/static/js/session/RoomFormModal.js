@@ -44,7 +44,7 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
     if (createOpen) return;
     const bad = roomFormError(form);
     if (bad) { setError(bad); return; }
-    if (!nextPM) { setError('請指定一位 PM'); return; }
+    if (form.mode !== 'tasks' && !nextPM) { setError('請指定一位 PM'); return; }
     if (handoff && preview?.busy) { setError('現任 PM 正在執行，或還有未完成的授權。先處理完才能交接。'); return; }
     setSaving(true); setError('');
     try {
@@ -121,6 +121,26 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
           <input id="room-name" value={form.name} maxLength={ROOM_NAME_MAX} autoComplete="off"
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             className="mt-1 w-full rounded-lg border border-ra-line bg-ra-card px-3 py-2 text-sm text-ra-t1 focus:border-violet-500 focus:outline-none" />
+          {!room ? (
+            <fieldset className="mt-4 min-w-0">
+              <legend className="text-xs font-semibold text-ra-t3">模式</legend>
+              <div className="mt-2 flex flex-col gap-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-ra-line-soft px-3 py-2 text-sm text-ra-t2">
+                  <input type="radio" name="room-mode" checked={form.mode !== 'tasks'}
+                    onChange={() => setForm((f) => ({ ...f, mode: 'workroom' }))} />
+                  工作室（PM 派工）
+                </label>
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-ra-line-soft px-3 py-2 text-sm text-ra-t2">
+                  <input type="radio" name="room-mode" checked={form.mode === 'tasks'}
+                    onChange={() => setForm((f) => ({ ...f, mode: 'tasks', members: [] }))} />
+                  任務空間
+                </label>
+              </div>
+            </fieldset>
+          ) : null}
+          {form.mode === 'tasks' && !room ? (
+            <p className="mt-4 text-xs text-ra-t4">任務空間用任務列表管理，建立後不必先指定 PM。</p>
+          ) : (
           <fieldset className="mt-4 min-w-0">
             <legend className="text-xs font-semibold text-ra-t3">成員（已選 {form.members.length}）</legend>
             <p className="mt-0.5 text-xs text-ra-t4">每個工作室有一位 PM。選另一位 PM 即可交接，原 PM 會改為執行者，名稱不會被改寫。</p>
@@ -201,6 +221,7 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
               </ul>
             )}
           </fieldset>
+          )}
         </div>
         <footer className="shrink-0 border-t border-ra-line-soft px-4 py-3">
           {error ? <div role="alert" className="mb-2 text-xs text-red-300">{error}</div> : null}

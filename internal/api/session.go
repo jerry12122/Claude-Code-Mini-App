@@ -82,6 +82,10 @@ func (h *SessionHandler) List(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
+	sessions, err = hideTaskSessions(h.db, sessions)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
 	if sessions == nil {
 		sessions = []*db.Session{}
 	}

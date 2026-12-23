@@ -241,6 +241,8 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	} else {
 		roomRuntime.quotaRefresh = quotaSvc.RefreshManual
 	}
+	ws.SetTaskLimits(taskLimitsFromConfig(cfg))
+	ws.SetTaskKick(roomRuntime.kickTasks)
 	roomRuntime.registerRoutes(app, authMiddleware, quotaSvc)
 
 	tgMgr := tgclient.NewManager(cfg.TelegramClient, database)

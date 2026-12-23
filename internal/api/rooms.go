@@ -56,6 +56,8 @@ type roomBody struct {
 	Name         *string           `json:"name"`
 	Members      *[]roomMemberBody `json:"members"`
 	PreviousPMID *string           `json:"previous_pm_id"`
+	Mode         *string           `json:"mode"`
+	TaskDefaults json.RawMessage   `json:"task_defaults"`
 }
 
 type roomQuotaJSON struct {
@@ -86,13 +88,15 @@ type roomMemberJSON struct {
 }
 
 type roomJSON struct {
-	ID         string           `json:"id"`
-	Name       string           `json:"name"`
-	CreatedAt  string           `json:"created_at"`
-	Members    []roomMemberJSON `json:"members"`
-	PMID       string           `json:"pm_id,omitempty"`
-	ObservedAt string           `json:"observed_at,omitempty"`
-	Handoff    *roomHandoffJSON `json:"handoff,omitempty"`
+	ID           string           `json:"id"`
+	Name         string           `json:"name"`
+	CreatedAt    string           `json:"created_at"`
+	Mode         string           `json:"mode"`
+	TaskDefaults json.RawMessage  `json:"task_defaults"`
+	Members      []roomMemberJSON `json:"members"`
+	PMID         string           `json:"pm_id,omitempty"`
+	ObservedAt   string           `json:"observed_at,omitempty"`
+	Handoff      *roomHandoffJSON `json:"handoff,omitempty"`
 }
 
 type roomHandoffJSON struct {
@@ -233,13 +237,19 @@ func (h *RoomsHandler) List(c *fiber.Ctx) error {
 		if ids == nil {
 			ids = []string{}
 		}
+		mode := r.Mode
+		if mode == "" {
+			mode = db.RoomModeWorkroom
+		}
 		out = append(out, fiber.Map{
-			"id":           r.ID,
-			"name":         r.Name,
-			"created_at":   r.CreatedAt,
-			"member_count": r.MemberCount,
-			"status":       r.Status,
-			"member_ids":   ids,
+			"id":            r.ID,
+			"name":          r.Name,
+			"created_at":    r.CreatedAt,
+			"mode":          mode,
+			"task_defaults": roomTaskDefaultsJSON(r.TaskDefaults),
+			"member_count":  r.MemberCount,
+			"status":        r.Status,
+			"member_ids":    ids,
 		})
 	}
 	c.Set("Cache-Control", "no-store")
@@ -265,9 +275,33 @@ func (h *RoomsHandler) Create(c *fiber.Ctx) error {
 			return jsonErr(c, 400, msg)
 		}
 	}
+	mode := db.RoomModeWorkroom
+	if body.Mode != nil {
+		mode = db.NormalizeRoomMode(*body.Mode)
+		if !db.ValidRoomMode(mode) {
+			return jsonErr(c, 400, db.ErrInvalidRoomMode.Error())
+		}
+	}
+	defaults := "{}"
+	if len(body.TaskDefaults) > 0 && string(body.TaskDefaults) != "null" {
+		norm, err := db.NormalizeTaskDefaults(string(body.TaskDefaults))
+		if err != nil {
+			return jsonErr(c, 400, err.Error())
+		}
+		defaults = norm
+	}
 	room, err := h.db.CreateRoom(name, members)
 	if err != nil {
 		return h.writeErr(c, "create", err)
+	}
+	if mode != db.RoomModeWorkroom || defaults != "{}" {
+		if err := h.db.SetRoomMode(room.ID, mode, defaults); err != nil {
+			return h.writeErr(c, "create", err)
+		}
+		room, err = h.db.GetRoom(room.ID)
+		if err != nil {
+			return h.writeErr(c, "create", err)
+		}
 	}
 	return c.Status(201).JSON(h.detail(room))
 }
@@ -333,7 +367,16 @@ func (h *RoomsHandler) Delete(c *fiber.Ctx) error {
 	if agent, _ := c.Locals("mcp_agent").(bool); agent {
 		return c.Status(403).JSON(fiber.Map{"error": "agent 不可借一般刪除 API 放行；請用 room_delete 並取得使用者確認"})
 	}
-	if err := h.db.DeleteRoom(c.Params("id")); err != nil {
+	id := c.Params("id")
+	if tasks, err := h.db.ListRoomTasks(id); err == nil {
+		for _, task := range tasks {
+			ws.InterruptTaskSession(h.db, task.SessionID)
+		}
+	}
+	if err := h.db.DeleteRoomTasks(id); err != nil {
+		return h.writeErr(c, "delete", err)
+	}
+	if err := h.db.DeleteRoom(id); err != nil {
 		return h.writeErr(c, "delete", err)
 	}
 	return c.SendStatus(204)
@@ -417,9 +460,24 @@ func validateRoomMembers(raw []roomMemberBody) ([]db.RoomMember, string) {
 	return members, ""
 }
 
+func roomTaskDefaultsJSON(raw string) json.RawMessage {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return json.RawMessage("{}")
+	}
+	if !json.Valid([]byte(raw)) {
+		return json.RawMessage("{}")
+	}
+	return json.RawMessage(raw)
+}
+
 func (h *RoomsHandler) detail(r *db.Room) roomJSON {
-	out := roomJSON{ID: r.ID, Name: r.Name, CreatedAt: r.CreatedAt, Members: make([]roomMemberJSON, 0, len(r.Members)),
-		ObservedAt: time.Now().UTC().Format(time.RFC3339)}
+	mode := r.Mode
+	if mode == "" {
+		mode = db.RoomModeWorkroom
+	}
+	out := roomJSON{ID: r.ID, Name: r.Name, CreatedAt: r.CreatedAt, Mode: mode, TaskDefaults: roomTaskDefaultsJSON(r.TaskDefaults),
+		Members: make([]roomMemberJSON, 0, len(r.Members)), ObservedAt: time.Now().UTC().Format(time.RFC3339)}
 	out.PMID, _ = h.db.RoomPM(r.ID)
 	for _, m := range r.Members {
 		out.Members = append(out.Members, roomMemberJSON{

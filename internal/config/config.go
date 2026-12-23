@@ -38,6 +38,14 @@ type Config struct {
 	// AgentConfigDirs 是 Claude、Codex 沒選帳號時讀登入與紀錄的設定目錄（agent → 路徑，可用 ~/ 開頭）。
 	// 沒寫時自動找：伺服器環境的 CLAUDE_CONFIG_DIR／CODEX_HOME，再來是 ~/.claude、~/.codex。設定頁可以再覆寫。
 	AgentConfigDirs map[string]string `mapstructure:"agent_config_dirs"`
+	// Tasks 是任務模式排程上限。沒寫時全域 3、每種 agent 2。
+	Tasks Tasks `mapstructure:"tasks"`
+}
+
+// Tasks 是任務排程上限。數字 <= 0 時改用預設：全域 3、每種 agent 2。
+type Tasks struct {
+	GlobalLimit   int `mapstructure:"global_limit"`
+	PerAgentLimit int `mapstructure:"per_agent_limit"`
 }
 
 // AgentProfile 是 config.yaml 裡的一個 agent 帳號。驗證與 ~ 展開在 agent.AccountDef.Resolve。
@@ -126,6 +134,8 @@ func Load() (*Config, error) {
 	v.SetDefault("quota_guard_percent", 90)
 	v.SetDefault("telegram_client.enabled", false)
 	v.SetDefault("telegram_client.session_file", "./telegram.session")
+	v.SetDefault("tasks.global_limit", 3)
+	v.SetDefault("tasks.per_agent_limit", 2)
 
 	if err := v.ReadInConfig(); err != nil {
 		var missing viper.ConfigFileNotFoundError

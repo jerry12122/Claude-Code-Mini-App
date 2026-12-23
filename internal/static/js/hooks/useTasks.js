@@ -102,7 +102,7 @@ function taskCanCancel(task) {
 
 function taskCanDone(task) {
   const state = task && task.state;
-  return state === 'result' || state === 'needs_you' || state === 'running' || state === 'stopped';
+  return state === 'result' || state === 'needs_you' || state === 'running';
 }
 
 function taskCanReopen(task) {

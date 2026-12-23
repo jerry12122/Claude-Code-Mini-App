@@ -404,6 +404,7 @@ function roomIsNearBottom(el) {
 function roomFormInit(room) {
   return {
     name: room ? room.name : '',
+    mode: room && room.mode === 'tasks' ? 'tasks' : 'workroom',
     members: room ? room.members.map((m) => ({ session_id: m.session_id, role: m.role })) : [],
   };
 }
@@ -432,9 +433,11 @@ function roomFormError(form) {
 }
 
 function roomFormBody(form) {
+  const mode = form.mode === 'tasks' ? 'tasks' : 'workroom';
   return {
     name: form.name.trim(),
-    members: form.members.map((m) => ({ session_id: m.session_id, role: m.role })),
+    mode,
+    members: mode === 'tasks' ? [] : form.members.map((m) => ({ session_id: m.session_id, role: m.role })),
   };
 }
 

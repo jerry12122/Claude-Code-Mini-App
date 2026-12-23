@@ -312,6 +312,7 @@ func (h *wsConn) runShell(line string) {
 		}
 		h.broadcast(serverMsg{Type: "shell_command_request", Command: payload.Cmd, Line: payload.Line, WorkDirKey: absDir})
 		h.broadcast(serverMsg{Type: "status", Value: StateAwaitingShellConfirm})
+		noteTaskSessionAttention(h.database, h.sessionID)
 		return
 	}
 	if !runDirect {

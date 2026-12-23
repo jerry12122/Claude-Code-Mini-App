@@ -68,6 +68,7 @@ func (r roomRuntime) registerRoutes(app *fiber.App, auth fiber.Handler, quotaSvc
 	app.Get("/rooms/:id/approval", auth, r.approvalPending)
 	app.Post("/rooms/:id/approval", auth, r.approvalAnswer)
 	app.Post("/mcp/room", r.mcpAuth, adaptor.HTTPHandler(mymcp.NewRoomHTTPHandler(r.db, quotaSvc, r.resetMemberSession)))
+	r.registerTaskRoutes(app, auth)
 }
 
 // 批准卡只給使用者看、只給使用者答；agent 憑證（MCP／worker）一律 403，訪客靠路由白名單預設拒絕。
@@ -113,6 +114,11 @@ func (r roomRuntime) listen(ctx context.Context, app *fiber.App, ln net.Listener
 		defer close(done)
 		r.watch(watchCtx)
 	}()
+	taskDone := make(chan struct{})
+	go func() {
+		defer close(taskDone)
+		r.watchTasks(watchCtx)
+	}()
 	go ws.SecretVault().Run(watchCtx) // 到期的密文要清零，不能只靠下次存取時才發現過期
 	quotaDone := make(chan struct{})
 	go func() {
@@ -123,6 +129,7 @@ func (r roomRuntime) listen(ctx context.Context, app *fiber.App, ln net.Listener
 		stop()
 		<-done
 		<-quotaDone
+		<-taskDone
 	}()
 	return app.Listener(ln)
 }

@@ -209,6 +209,9 @@ func (d *sessionDispatcher) drainLocked(guarded bool) {
 	if paused, err := d.database.QueuePaused(d.sessionID); err != nil || paused {
 		return
 	}
+	if taskSessionQueued(d.database, d.sessionID) {
+		return
+	}
 	items, err := d.database.ListQueuedMessages(d.sessionID)
 	if err != nil {
 		slog.Info("[ws] ListQueuedMessages", "err", err)
@@ -328,6 +331,10 @@ func (d *sessionDispatcher) Dispatch(input clientMsg) {
 	}
 	if strings.TrimSpace(s.ShellPending) != "" {
 		reject(fmt.Errorf("請先處理待確認的 Shell 指令"))
+		return
+	}
+	if taskSessionQueued(d.database, d.sessionID) {
+		reject(fmt.Errorf("任務還在排隊，開始後才能送出訊息"))
 		return
 	}
 	if input.RequestID != "" {
