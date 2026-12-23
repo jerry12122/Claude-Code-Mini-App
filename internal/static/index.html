@@ -350,6 +350,9 @@
       max-height: min(40vh, 240px);
     }
     .ra-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+    .ra-auto-allow { max-width: 100%; }
+    .ra-auto-allow-summary { min-height: 44px; }
+    .ra-auto-allow-body { max-width: 100%; }
     /* 桌面更新視窗的更新說明（Markdown 子集，標籤與 class 皆由 desktopUpdate.js 產生） */
     .ra-notes { font-size: 12.5px; line-height: 1.65; color: oklch(var(--ra-t2)); overflow-wrap: anywhere; }
     .ra-notes > :first-child { margin-top: 0; }
@@ -1163,6 +1166,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/cliArgs.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/replyOptions.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/messageRows.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/hooks/autoAllowTrail.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/quotaMetrics.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/systemStats.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/fileBrowser.js"></script>
@@ -1249,6 +1253,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/chat/QuotaResumeBanner.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/chat/AccountSwitchCard.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/chat/SteerComposerHint.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/chat/AutoAllowTrail.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/chat/ChatView.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/TaskView.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/setup/setupForm.js"></script>

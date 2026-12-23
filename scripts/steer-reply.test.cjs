@@ -103,6 +103,7 @@ test('delta then steer then delta stay in separate bubbles', async () => {
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'quotaResumeBanner.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'secretPrompts.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'autoAllowTrail.js'), 'utf8'), context);
   vm.runInContext(hookSrc, context);
 
   const session = { id: 'session-steer', permission_mode: 'default', model: '', effort: '', input_mode: 'agent' };
@@ -210,6 +211,7 @@ test('steer then immediate delta keeps the following text when updates are defer
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'quotaResumeBanner.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'secretPrompts.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'autoAllowTrail.js'), 'utf8'), context);
   vm.runInContext(hookSrc, context);
 
   const session = { id: 'session-steer-deferred', permission_mode: 'default', model: '', effort: '', input_mode: 'agent' };

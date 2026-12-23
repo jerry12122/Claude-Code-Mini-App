@@ -116,7 +116,7 @@ func (t *runTurn) execute(goRelease func()) {
 	}()
 	// 晚於授權通道註冊才綁定；尚未綁定時稽核只寫 log，允許行為不丟。
 	if t.askAudit != nil {
-		t.askAudit.bindNotice(t.appendNotice)
+		t.askAudit.bindSave(t.appendAutoAllow)
 	}
 
 	// 最後登記的收尾 defer 先解除舊任務登記，drainIfIdle 才會看到閒置。

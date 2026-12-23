@@ -129,42 +129,45 @@ type clientMsg struct {
 }
 
 type serverMsg struct {
-	BatchID       string             `json:"batch_id,omitempty"`
-	Question      *pendingQuestion   `json:"question,omitempty"`
-	RequestID     string             `json:"request_id,omitempty"`
-	Code          string             `json:"code,omitempty"` // 機器可讀的拒絕原因，例如 update_in_progress
-	CreatedAt     string             `json:"created_at,omitempty"`
-	RunStartedAt  int64              `json:"run_started_at,omitempty"` // status/sync：任務開始時間，Unix 毫秒。
-	ServerTime    int64              `json:"server_time,omitempty"`    // 同份快照的伺服器時間，供前端校正時鐘差。
-	Attachments   []db.Attachment    `json:"attachments,omitempty"`
-	Type          string             `json:"type"`
-	RoomID        string             `json:"room_id,omitempty"`
-	TaskID        string             `json:"task_id,omitempty"`
-	Role          string             `json:"role,omitempty"`
-	Value         string             `json:"value,omitempty"`
-	Content       string             `json:"content,omitempty"`
-	ID            int64              `json:"id,omitempty"`
-	ReplyID       int64              `json:"reply_id,omitempty"`
-	Tools         interface{}        `json:"tools,omitempty"`
-	RetryTools    bool               `json:"retry_tools,omitempty"` // 舊 Claude 重跑：本輪放行整個工具，而非單次操作
-	Messages      json.RawMessage    `json:"messages,omitempty"`
-	InputMode     string             `json:"input_mode,omitempty"`
-	CodexMode     string             `json:"codex_mode,omitempty"`
-	ShellType     string             `json:"shell_type,omitempty"`
-	WorkDir       string             `json:"work_dir,omitempty"`
-	AgentProfile  string             `json:"agent_profile,omitempty"`
-	AccountOffer  *accountOffer      `json:"account_offer,omitempty"`
-	Command       string             `json:"command,omitempty"`
-	Line          string             `json:"line,omitempty"`
-	WorkDirKey    string             `json:"work_dir_key,omitempty"`
-	Stream        string             `json:"stream,omitempty"`
-	ExitCode      int                `json:"exit_code,omitempty"`
-	ShellPending  *shellPendingInfo  `json:"shell_pending,omitempty"`
-	Quota         *quota.Payload     `json:"quota,omitempty"`
-	Model         *model.Payload     `json:"model,omitempty"`
-	Queue         []db.QueuedMessage `json:"queue,omitempty"`
-	QueuePaused   bool               `json:"queue_paused,omitempty"`
-	QueueDelivery string             `json:"queue_delivery,omitempty"`
+	BatchID        string             `json:"batch_id,omitempty"`
+	Question       *pendingQuestion   `json:"question,omitempty"`
+	RequestID      string             `json:"request_id,omitempty"`
+	Code           string             `json:"code,omitempty"` // 機器可讀的拒絕原因，例如 update_in_progress
+	CreatedAt      string             `json:"created_at,omitempty"`
+	RunStartedAt   int64              `json:"run_started_at,omitempty"` // status/sync：任務開始時間，Unix 毫秒。
+	ServerTime     int64              `json:"server_time,omitempty"`    // 同份快照的伺服器時間，供前端校正時鐘差。
+	Attachments    []db.Attachment    `json:"attachments,omitempty"`
+	Type           string             `json:"type"`
+	RoomID         string             `json:"room_id,omitempty"`
+	TaskID         string             `json:"task_id,omitempty"`
+	Role           string             `json:"role,omitempty"`
+	Value          string             `json:"value,omitempty"`
+	Content        string             `json:"content,omitempty"`
+	ID             int64              `json:"id,omitempty"`
+	ReplyID        int64              `json:"reply_id,omitempty"`
+	Tools          interface{}        `json:"tools,omitempty"`
+	RetryTools     bool               `json:"retry_tools,omitempty"` // 舊 Claude 重跑：本輪放行整個工具，而非單次操作
+	Messages       json.RawMessage    `json:"messages,omitempty"`
+	AutoAllows     []db.AutoAllow     `json:"auto_allows,omitempty"`
+	AutoAllow      *db.AutoAllow      `json:"auto_allow,omitempty"`
+	AutoAllowCount int                `json:"auto_allow_count,omitempty"`
+	InputMode      string             `json:"input_mode,omitempty"`
+	CodexMode      string             `json:"codex_mode,omitempty"`
+	ShellType      string             `json:"shell_type,omitempty"`
+	WorkDir        string             `json:"work_dir,omitempty"`
+	AgentProfile   string             `json:"agent_profile,omitempty"`
+	AccountOffer   *accountOffer      `json:"account_offer,omitempty"`
+	Command        string             `json:"command,omitempty"`
+	Line           string             `json:"line,omitempty"`
+	WorkDirKey     string             `json:"work_dir_key,omitempty"`
+	Stream         string             `json:"stream,omitempty"`
+	ExitCode       int                `json:"exit_code,omitempty"`
+	ShellPending   *shellPendingInfo  `json:"shell_pending,omitempty"`
+	Quota          *quota.Payload     `json:"quota,omitempty"`
+	Model          *model.Payload     `json:"model,omitempty"`
+	Queue          []db.QueuedMessage `json:"queue,omitempty"`
+	QueuePaused    bool               `json:"queue_paused,omitempty"`
+	QueueDelivery  string             `json:"queue_delivery,omitempty"`
 	// sync：這個會話能不能有回覆選項。nil＝不適用；false＝設定關掉。前端據此決定要不要補「好／先不要」保底按鈕。
 	ReplyOptions *bool `json:"reply_options,omitempty"`
 	// sync 與 queue_update 才帶這兩欄。指標讓 none 也能送出空的時間，清掉畫面舊狀態。

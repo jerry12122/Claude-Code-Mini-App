@@ -27,6 +27,7 @@ type Message struct {
 	CreatedAt     string       `json:"created_at"`
 	Author        string       `json:"author,omitempty"` // 說話者；空字串＝擁有者
 	Kind          string       `json:"kind,omitempty"`   // steer＝回合中插話；空字串＝一般訊息
+	AutoAllows    []AutoAllow  `json:"auto_allows,omitempty"`
 	AttachmentIDs []string     `json:"-"`
 	Attachments   []Attachment `json:"attachments,omitempty"`
 	Telegram      *TelegramRef `json:"telegram,omitempty"`
@@ -69,8 +70,10 @@ func (db *DB) AddMessageWithID(sessionID, role, content, author string) (int64, 
 func (db *DB) MessageByID(sessionID string, id int64) (*Message, error) {
 	var m Message
 	var ids string
-	err := db.QueryRow(`SELECT id, session_id, role, content, status, created_at, attachment_ids, author, COALESCE(kind, '') FROM messages WHERE session_id = ? AND id = ?`, sessionID, id).
-		Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &m.Status, &m.CreatedAt, &ids, &m.Author, &m.Kind)
+	var autoRaw string
+	err := db.QueryRow(`SELECT id, session_id, role, content, status, created_at, attachment_ids, author, COALESCE(kind, ''), COALESCE(auto_allows, '[]') FROM messages WHERE session_id = ? AND id = ?`, sessionID, id).
+		Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &m.Status, &m.CreatedAt, &ids, &m.Author, &m.Kind, &autoRaw)
+	m.AutoAllows = decodeAutoAllows(autoRaw)
 	if err != nil {
 		return nil, err
 	}
@@ -281,9 +284,11 @@ func (db *DB) FinalizeMessage(msgID int64) error {
 }
 
 // DeleteEmptyMessage 刪除未產生內容的訊息（如 Telegram 直接轉發無回覆之情況）。
+// 只有自動允許、沒有正文的回覆仍要留下，不能當成空訊息刪掉。
 func (db *DB) DeleteEmptyMessage(msgID int64) error {
 	_, err := db.Exec(
-		`DELETE FROM messages WHERE id = ? AND TRIM(COALESCE(content, '')) = ''`,
+		`DELETE FROM messages WHERE id = ? AND TRIM(COALESCE(content, '')) = ''
+		 AND (auto_allows IS NULL OR TRIM(auto_allows) = '' OR TRIM(auto_allows) = '[]')`,
 		msgID,
 	)
 	return err
@@ -359,7 +364,7 @@ func (db *DB) ListMessagesQuery(q MessageQuery) ([]*Message, error) {
 	if q.IncludeResult {
 		resultCol = `COALESCE(result_text, '')`
 	}
-	inner := `SELECT id, session_id, role, content, status, created_at, ` + resultCol + ` AS result_text, attachment_ids, author, COALESCE(kind, '') FROM messages WHERE session_id = ?`
+	inner := `SELECT id, session_id, role, content, status, created_at, ` + resultCol + ` AS result_text, attachment_ids, author, COALESCE(kind, ''), COALESCE(auto_allows, '[]') FROM messages WHERE session_id = ?`
 	args := []any{q.SessionID}
 	if q.MaxID != nil {
 		inner += ` AND id <= ?`
@@ -401,10 +406,11 @@ func (db *DB) ListMessagesQuery(q MessageQuery) ([]*Message, error) {
 	var msgs []*Message
 	for rows.Next() {
 		var m Message
-		var ids string
-		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &m.Status, &m.CreatedAt, &m.ResultText, &ids, &m.Author, &m.Kind); err != nil {
+		var ids, autoRaw string
+		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &m.Status, &m.CreatedAt, &m.ResultText, &ids, &m.Author, &m.Kind, &autoRaw); err != nil {
 			return nil, err
 		}
+		m.AutoAllows = decodeAutoAllows(autoRaw)
 		m.AttachmentIDs, err = decodeAttachmentIDs(ids)
 		if err != nil {
 			return nil, err

@@ -18,7 +18,7 @@ const files = [
   'hooks/quotaMetrics.js', 'hooks/forwardPrompt.js', 'ui/icons.js', 'ui/uiAtoms.js', 'ui/ErrorBoundary.js', 'hooks/useChatComposer.js',
   'chat/AttachmentCards.js', 'hooks/agentProfiles.js', 'chat/ChatHeader.js', 'chat/ComposerTools.js', 'chat/SessionActionCards.js', 'chat/ReplyOptions.js', 'hooks/secretCrypto.js', 'hooks/secretPrompts.js', 'chat/SecretCards.js',
   'hooks/quotaResumeBanner.js', 'chat/QuotaResumeBanner.js', 'chat/AccountSwitchCard.js', 'chat/VirtualMessages.js',
-  'hooks/steerRoute.js', 'hooks/useChatSocket.js', 'chat/SteerComposerHint.js', 'chat/ChatView.js', 'hooks/rooms.js', 'hooks/roomPoller.js',
+  'hooks/steerRoute.js', 'hooks/autoAllowTrail.js', 'hooks/useChatSocket.js', 'chat/SteerComposerHint.js', 'chat/AutoAllowTrail.js', 'chat/ChatView.js', 'hooks/rooms.js', 'hooks/roomPoller.js',
   'hooks/useRoomTimeline.js', 'hooks/useRoomApproval.js', 'session/RoomMessageBubble.js', 'session/RoomControls.js', 'session/RoomApprovalCard.js', 'session/RoomView.js',
 ].filter((file) => fs.existsSync(path.join(root, file)));
 

@@ -1059,7 +1059,8 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     : state === 'AWAITING_SHELL_CONFIRM' || state === 'SHELL_AWAITING_APPROVAL' ? '待確認 Shell' : '';
   const planAwaitingInput = !isGuest && agentType === 'codex' && state === 'AWAITING_INPUT' && !!question?.native;
   const timelineMessages = useMemo(() => messages.filter(m => agentType === 'telegram' || m.role !== 'claude' ||
-    m.status === 'interrupted' || m.content || m.html || m.attachments?.length), [messages, agentType]);
+    m.status === 'interrupted' || m.content || m.html || m.attachments?.length
+    || (Array.isArray(m.autoAllows) && m.autoAllows.length)), [messages, agentType]);
   const taskRunning = state === 'AWAITING_INPUT' || agentRunning || lingering || state === 'SHELL_RUNNING' || state === 'SHELL_EXEC';
   // Agent 執行中／等授權時仍可送出：後端排入佇列，前一輪成功後依序執行。
   const canQueue = inputMode !== 'shell' && (agentRunning || lingering || state === 'AWAITING_CONFIRM' || state === 'AWAITING_INPUT');
@@ -1331,9 +1332,10 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                       <span className="streaming-tail shrink-0 select-none" aria-hidden="true">...</span>
                     )}
                   </div>
-                ) : claudeAtts.length > 0 || m.status === 'interrupted' ? null : (
+                ) : claudeAtts.length > 0 || m.status === 'interrupted' || (Array.isArray(m.autoAllows) && m.autoAllows.length) ? null : (
                   <div className="flex gap-1 py-1"><span className="dot"/><span className="dot"/><span className="dot"/></div>
                 )}
+                <AutoAllowTrail items={m.autoAllows} messageId={m.id} />
                 <ReplyOptionButtons options={replyOptions} disabled={!connected} onPick={(text) => replyPickRef.current(text)} />
                 {forwardHints[msgKey] ? (
                   <div className="pt-1 text-[11px] text-ra-t5">

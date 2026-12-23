@@ -161,15 +161,19 @@ tests:
 
 ---
 ### Requirement: Audit trail for automatic allows
-For every automatic allow the system SHALL append one notice line to the reply of the current turn that contains the tool name and a summary of its input, and SHALL write a server log entry with the session identifier, tool name, and the same summary. The summary SHALL be the command text for `Bash` and the compact input JSON for other tools, truncated to 200 characters with an ellipsis marker when longer.
+For every automatic allow the system SHALL store one audit record on the reply of the current turn, separate from the reply body, containing the tool name, the full display content, and the time. The display content SHALL be the command text for `Bash` and the pretty-printed input JSON for other tools, truncated to 20,000 characters with a truncation note when longer. The system SHALL write a server log entry with the session identifier, tool name, and a summary truncated to 200 characters with an ellipsis marker when longer. The summary SHALL be the command text for `Bash` and the compact input JSON for other tools. The chat view SHALL show at most one collapsed line under the reply body and above the timestamp; expanding it SHALL list each record as plain text without Markdown. Shared-session guests SHALL receive each record's content truncated to 200 characters by the server. Records already written into older reply bodies SHALL stay unchanged. A live `auto_allow` event SHALL carry only the new record, the reply id, and the current record count; the chat view SHALL append that record when the count matches, and SHALL reload from sync or history when it does not.
 
 #### Scenario: Bash command is recorded
 - **WHEN** a `Bash` request with command `curl --version` is allowed automatically
-- **THEN** the turn reply SHALL contain a line naming `Bash` and `curl --version`, and the server log SHALL contain an entry for it
+- **THEN** the turn reply body SHALL NOT contain the command, the reply SHALL carry an audit record naming `Bash` and `curl --version`, and the server log SHALL contain an entry for it
 
 #### Scenario: Long input is truncated
 - **WHEN** an automatically allowed `Bash` command is 500 characters long
-- **THEN** the notice and the log summary SHALL each hold at most 200 characters of it plus the truncation marker
+- **THEN** the stored display content SHALL keep all 500 characters, and the log summary SHALL hold at most 200 characters of it plus the truncation marker
+
+#### Scenario: Guest sees a short record
+- **WHEN** a guest loads a shared session whose reply has an automatic-allow record longer than 200 characters
+- **THEN** the server SHALL send that record's content truncated to 200 characters
 
 
 <!-- @trace

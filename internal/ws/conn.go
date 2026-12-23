@@ -85,6 +85,7 @@ func (h *wsConn) send(msg serverMsg) bool {
 		return true
 	}
 	if h.isGuest {
+		msg = redactGuestAutoAllows(msg)
 		if msg.Handoff != nil {
 			handoff := *msg.Handoff
 			handoff.SystemInstruction = ""

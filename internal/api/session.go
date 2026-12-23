@@ -521,5 +521,9 @@ func (h *SessionHandler) Messages(c *fiber.Ctx) error {
 	if msgs == nil {
 		msgs = []*db.Message{}
 	}
+	// 訪客最多看到每筆 200 字；完整內容只給擁有者，不能只靠前端藏。
+	if c.Locals("share_id") != nil {
+		db.TruncateMessagesAutoAllowsForGuest(msgs)
+	}
 	return c.JSON(msgs)
 }

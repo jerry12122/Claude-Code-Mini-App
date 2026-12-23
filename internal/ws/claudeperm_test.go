@@ -317,15 +317,16 @@ func TestClaudeAsker_switchOnMidRunLeavesFirstPanel(t *testing.T) {
 	}
 }
 
-func TestClaudeAskAudit_noticeAndTruncation(t *testing.T) {
+func TestClaudeAskAudit_recordAndLogTruncation(t *testing.T) {
 	var buf bytes.Buffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	defer slog.SetDefault(prev)
 
-	var lines []string
+	type saved struct{ tool, content string }
+	var records []saved
 	audit := newClaudeAskAudit("sess-audit")
-	audit.bindNotice(func(line string) { lines = append(lines, line) })
+	audit.bindSave(func(tool, content string) { records = append(records, saved{tool, content}) })
 	_, unreg := registerClaudeAsker("s-audit", context.Background(), func(ctx context.Context, tools any) bool {
 		t.Error("自動允許不應呼叫 askUser")
 		return false
@@ -333,11 +334,11 @@ func TestClaudeAskAudit_noticeAndTruncation(t *testing.T) {
 	defer unreg()
 
 	ok, _ := AskClaudePermission(context.Background(), "s-audit", "Bash", json.RawMessage(`{"command":"curl --version"}`), "u-curl")
-	if !ok || len(lines) != 1 || !strings.Contains(lines[0], "Bash") || !strings.Contains(lines[0], "curl --version") {
-		t.Fatalf("稽核行應含 Bash 與命令: allow=%v lines=%q", ok, lines)
+	if !ok || len(records) != 1 || records[0].tool != "Bash" || records[0].content != "curl --version" {
+		t.Fatalf("紀錄應含 Bash 與完整命令: allow=%v records=%+v", ok, records)
 	}
-	if lines[0] != "\n\n已自動允許 Bash：curl --version\n\n" || !strings.HasSuffix(lines[0], "\n") {
-		t.Fatalf("稽核行前後應各空一行，行尾要有換行: %q", lines[0])
+	if strings.Contains(records[0].content, "已自動允許") {
+		t.Fatalf("紀錄內容不應再寫提示句: %q", records[0].content)
 	}
 	logText := buf.String()
 	if !strings.Contains(logText, "sess-audit") || !strings.Contains(logText, "Bash") || !strings.Contains(logText, "curl --version") {
@@ -352,15 +353,11 @@ func TestClaudeAskAudit_noticeAndTruncation(t *testing.T) {
 	if ok, _ := AskClaudePermission(context.Background(), "s-audit", "Bash", body, "u-long"); !ok {
 		t.Fatal("長命令仍應允許")
 	}
-	if len(lines) != 2 {
-		t.Fatalf("lines=%q", lines)
+	if len(records) != 2 || records[1].content != long {
+		t.Fatalf("畫面應保存完整 500 字命令: %+v", records)
 	}
-	summary := strings.TrimSuffix(strings.TrimPrefix(lines[1], "\n\n已自動允許 Bash："), "\n\n")
-	if summary == lines[1] || !strings.HasSuffix(summary, "…") || strings.Count(summary, "a") != 200 {
-		t.Fatalf("500 字元應截成 200 字元加標記: %q", summary)
-	}
-	if strings.Contains(buf.String(), strings.Repeat("a", 201)) || !strings.Contains(buf.String(), strings.Repeat("a", 200)) {
-		t.Fatal("log 摘要應與稽核行同一段截斷")
+	if strings.Contains(buf.String(), strings.Repeat("a", 201)) || !strings.Contains(buf.String(), strings.Repeat("a", 200)+"…") {
+		t.Fatal("log 摘要仍應截成 200 字元加標記")
 	}
 
 	wide := strings.Repeat("字", 250)
@@ -371,16 +368,33 @@ func TestClaudeAskAudit_noticeAndTruncation(t *testing.T) {
 	if ok, _ := AskClaudePermission(context.Background(), "s-audit", "Bash", body, "u-wide"); !ok {
 		t.Fatal("中文長命令仍應允許")
 	}
-	summary = strings.TrimSuffix(strings.TrimPrefix(lines[2], "\n\n已自動允許 Bash："), "\n\n")
-	if summary != strings.Repeat("字", 200)+"…" {
-		t.Fatalf("應按字元截斷: %q", summary)
+	if records[2].content != wide {
+		t.Fatalf("畫面應保存完整中文命令: %q", records[2].content)
+	}
+	if !strings.Contains(buf.String(), strings.Repeat("字", 200)+"…") {
+		t.Fatal("log 應按字元截斷")
 	}
 
 	if ok, _ := AskClaudePermission(context.Background(), "s-audit", "Read", json.RawMessage(`{"file_path": "a.go"}`), "u-read"); !ok {
 		t.Fatal("非 Bash 仍應允許")
 	}
-	if !strings.Contains(lines[3], "Read") || !strings.Contains(lines[3], `{"file_path":"a.go"}`) {
-		t.Fatalf("非 Bash 應使用壓縮 input JSON: %q", lines[3])
+	if records[3].tool != "Read" || !strings.Contains(records[3].content, `"file_path"`) || !strings.Contains(records[3].content, "a.go") {
+		t.Fatalf("非 Bash 應保存排版過的 input JSON: %+v", records[3])
+	}
+	if !strings.Contains(buf.String(), "file_path") || !strings.Contains(buf.String(), "a.go") {
+		t.Fatal("log 摘要仍應是壓縮 JSON")
+	}
+
+	huge := strings.Repeat("b", 20050)
+	body, err = json.Marshal(map[string]string{"command": huge})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := AskClaudePermission(context.Background(), "s-audit", "Bash", body, "u-huge"); !ok {
+		t.Fatal("超長命令仍應允許")
+	}
+	if !strings.HasPrefix(records[4].content, strings.Repeat("b", 20000)) || !strings.Contains(records[4].content, "已截斷") {
+		t.Fatalf("超過 20000 字應截斷並寫明: len=%d", len([]rune(records[4].content)))
 	}
 }
 
@@ -391,6 +405,7 @@ func TestClaudeAskAudit_noticeUnavailableStillAllows(t *testing.T) {
 	defer slog.SetDefault(prev)
 
 	audit := newClaudeAskAudit("sess-nolog-notice")
+	// 尚未 bindSave：只寫 log，仍允許。
 	_, unreg := registerClaudeAsker("s-nonotice", context.Background(), func(ctx context.Context, tools any) bool {
 		t.Error("不應詢問")
 		return false

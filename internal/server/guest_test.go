@@ -605,3 +605,44 @@ func TestGuestCannotAccessRooms(t *testing.T) {
 		t.Errorf("訪客請求後工作室應原封不動: %+v err=%v", got, err)
 	}
 }
+
+func TestGuest_AutoAllowContentTruncated(t *testing.T) {
+	e := newGuestEnv(t)
+	a := e.session("A")
+	id, err := e.database.CreatePendingMessage(a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("z", 250)
+	if _, err := e.database.AppendMessageAutoAllow(id, db.AutoAllow{Tool: "Bash", Content: long, At: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.database.FinalizeMessage(id); err != nil {
+		t.Fatal(err)
+	}
+	tok, _ := e.guest(a.ID, db.ShareRoleViewer, db.ShareModeLive, "小明")
+
+	code, body := e.do("GET", "/sessions/"+a.ID+"/messages", tok, nil, nil)
+	if code != 200 {
+		t.Fatalf("訪客 messages 得到 %d: %s", code, body)
+	}
+	var guestMsgs []db.Message
+	if err := json.Unmarshal(body, &guestMsgs); err != nil {
+		t.Fatal(err)
+	}
+	if len(guestMsgs) != 1 || len(guestMsgs[0].AutoAllows) != 1 {
+		t.Fatalf("訪客應看到自動允許紀錄: %s", body)
+	}
+	if guestMsgs[0].AutoAllows[0].Content != strings.Repeat("z", 200) {
+		t.Fatalf("訪客每筆內容應截到 200 字: %q", guestMsgs[0].AutoAllows[0].Content)
+	}
+
+	_, ownerBody := e.do("GET", "/sessions/"+a.ID+"/messages", "", nil, nil)
+	var ownerMsgs []db.Message
+	if err := json.Unmarshal(ownerBody, &ownerMsgs); err != nil {
+		t.Fatal(err)
+	}
+	if len(ownerMsgs) != 1 || ownerMsgs[0].AutoAllows[0].Content != long {
+		t.Fatalf("擁有者應看到完整內容: %s", ownerBody)
+	}
+}
