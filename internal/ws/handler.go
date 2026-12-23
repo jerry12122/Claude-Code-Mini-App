@@ -148,6 +148,7 @@ type serverMsg struct {
 	Tools         interface{}        `json:"tools,omitempty"`
 	RetryTools    bool               `json:"retry_tools,omitempty"` // 舊 Claude 重跑：本輪放行整個工具，而非單次操作
 	Messages      json.RawMessage    `json:"messages,omitempty"`
+	AutoAllows    []db.AutoAllow     `json:"auto_allows,omitempty"`
 	InputMode     string             `json:"input_mode,omitempty"`
 	CodexMode     string             `json:"codex_mode,omitempty"`
 	ShellType     string             `json:"shell_type,omitempty"`

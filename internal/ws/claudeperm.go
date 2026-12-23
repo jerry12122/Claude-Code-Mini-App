@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 )
 
 // Claude 權限詢問（--permission-prompt-tool）。
@@ -97,7 +98,7 @@ type claudeAsker struct {
 	askQuestion func(context.Context, json.RawMessage) (json.RawMessage, error)
 	askUser     func(ctx context.Context, tools any) bool
 	autoAllow   func() bool
-	audit       func(toolName, summary string)
+	audit       func(toolName string, input json.RawMessage)
 	sem         chan struct{} // 容量 1：同 session 一次只問一題（pendingPerms 每個 session 只有一格）
 
 	mu       sync.Mutex
@@ -109,7 +110,7 @@ var claudeAskers sync.Map // sessionID → *claudeAsker
 // registerClaudeAsker 登記本 run 的授權通道；runCtx 取消（使用者中斷）時正在等待的詢問一併解除。
 // autoAllow 在每次詢問時呼叫，為真則不取得信號量、不呼叫 askUser，直接回允許。
 // audit 在自動允許時呼叫；可為 nil（仍允許）。askUser／askQuestion 的 nil 與過去相同。
-func registerClaudeAsker(sessionID string, runCtx context.Context, askUser func(context.Context, any) bool, askQuestion func(context.Context, json.RawMessage) (json.RawMessage, error), autoAllow func() bool, audit func(toolName, summary string)) (a *claudeAsker, unregister func()) {
+func registerClaudeAsker(sessionID string, runCtx context.Context, askUser func(context.Context, any) bool, askQuestion func(context.Context, json.RawMessage) (json.RawMessage, error), autoAllow func() bool, audit func(toolName string, input json.RawMessage)) (a *claudeAsker, unregister func()) {
 	a = &claudeAsker{
 		runCtx:      runCtx,
 		askQuestion: askQuestion,
@@ -142,7 +143,7 @@ func (a *claudeAsker) ask(ctx context.Context, toolName string, input json.RawMe
 	// 早於信號量與 askUser：不登記待決權限、不改 session 狀態、不廣播、不發通知。
 	if a.autoAllow != nil && a.autoAllow() {
 		if a.audit != nil {
-			a.audit(toolName, claudeAskSummary(toolName, input))
+			a.audit(toolName, input)
 		}
 		return true, ""
 	}
@@ -230,42 +231,62 @@ func compactJSON(input json.RawMessage) string {
 	return buf.String()
 }
 
-func claudeAskAuditLine(toolName, summary string) string {
-	// 與 blockedNotice 相同：前面空一行。行尾再空一行，後續模型文字才會另起一段。
-	return "\n\n已自動允許 " + toolName + "：" + summary + "\n\n"
+// claudeAskStoredContent 是畫面要保存的完整內容：Bash 取命令原文，其他工具取排版過的 input JSON。
+func claudeAskStoredContent(toolName string, input json.RawMessage) string {
+	if toolName == "Bash" {
+		var body struct {
+			Command *string `json:"command"`
+		}
+		if json.Unmarshal(input, &body) == nil && body.Command != nil {
+			return db.TruncateAutoAllowStore(*body.Command)
+		}
+	}
+	return db.TruncateAutoAllowStore(prettyJSON(input))
 }
 
-// claudeAskAudit 每次自動允許寫 server log，並在回覆附加函式就緒後附上一行說明。
-// 附加函式由 run goroutine 晚綁定；尚未綁定或附加失敗時仍允許，log 一定要寫。
+func prettyJSON(input json.RawMessage) string {
+	if len(bytes.TrimSpace(input)) == 0 {
+		return ""
+	}
+	var buf bytes.Buffer
+	if err := json.Indent(&buf, input, "", "  "); err != nil {
+		return compactJSON(input)
+	}
+	return buf.String()
+}
+
+// claudeAskAudit 每次自動允許寫 server log（摘要仍截 200 字），並在紀錄函式就緒後另存完整內容。
+// 紀錄函式由 run goroutine 晚綁定；尚未綁定時仍允許，log 一定要寫。
 type claudeAskAudit struct {
 	sessionID string
 	mu        sync.Mutex
-	notice    func(line string)
+	save      func(toolName, content string)
 }
 
 func newClaudeAskAudit(sessionID string) *claudeAskAudit {
 	return &claudeAskAudit{sessionID: sessionID}
 }
 
-func (a *claudeAskAudit) bindNotice(notice func(string)) {
+func (a *claudeAskAudit) bindSave(save func(toolName, content string)) {
 	if a == nil {
 		return
 	}
 	a.mu.Lock()
-	a.notice = notice
+	a.save = save
 	a.mu.Unlock()
 }
 
-func (a *claudeAskAudit) record(toolName, summary string) {
+func (a *claudeAskAudit) record(toolName string, input json.RawMessage) {
 	if a == nil {
 		return
 	}
+	summary := claudeAskSummary(toolName, input)
 	slog.Info("[ws] claude ask 已自動允許", "session", a.sessionID, "tool", toolName, "summary", summary)
 	a.mu.Lock()
-	notice := a.notice
+	save := a.save
 	a.mu.Unlock()
-	if notice == nil {
+	if save == nil {
 		return
 	}
-	notice(claudeAskAuditLine(toolName, summary))
+	save(toolName, claudeAskStoredContent(toolName, input))
 }

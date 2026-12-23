@@ -769,7 +769,8 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
               });
               const last = updated[updated.length - 1];
               // 移除因中斷而從未收到任何內容的暫存 claude 泡泡（無 DB id、無內容）
-              if (last && last.role === 'claude' && last.id == null && !last.content && !last.html) {
+              if (last && last.role === 'claude' && last.id == null && !last.content && !last.html
+                  && !(Array.isArray(last.autoAllows) && last.autoAllows.length)) {
                 return updated.slice(0, -1);
               }
               return updated;
@@ -840,6 +841,11 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           setLiveActivity(null);
           streamBuf.current += msg.content;
           if (deltaTimer === null) deltaTimer = setTimeout(flushDelta, 50);
+        }
+
+        if (msg.type === 'auto_allow') {
+          setMessages((prev) => applyAutoAllowEvent(prev, msg));
+          return;
         }
 
         if (msg.type === 'question_request') {

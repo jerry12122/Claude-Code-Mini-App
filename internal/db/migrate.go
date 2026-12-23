@@ -42,6 +42,9 @@ var migrations = []migration{
 	{name: "task_report_guards", upTx: migrateTaskReportGuards},
 	{name: "task_report_inflight", upTx: migrateTaskReportInflight},
 	{name: "task_report_queue_stamps", upTx: migrateTaskReportQueueStamps},
+	{name: "message_auto_allows", upTx: func(tx *sql.Tx) error {
+		return addMessageColumn(tx, "auto_allows", "TEXT NOT NULL DEFAULT '[]'")
+	}},
 }
 
 func migrateCodexMode(tx *sql.Tx) error {

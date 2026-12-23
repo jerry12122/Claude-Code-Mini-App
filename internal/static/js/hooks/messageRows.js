@@ -80,6 +80,7 @@ function mapMessageRow(m) {
     createdAt: m.created_at || m.createdAt || null,
     author: m.author || '', // 分享聊天室／Telegram：空字串＝擁有者；有值＝說話者暱稱
     kind: m.kind || '', // steer＝回合進行中插話
+    autoAllows: Array.isArray(m.auto_allows) ? m.auto_allows : (Array.isArray(m.autoAllows) ? m.autoAllows : []),
     // Telegram 時間線：穩定識別、送達狀態與取代關係（其他 agent 為空值）。
     telegram: m.telegram || null,
     delivery: m.delivery || '',
