@@ -194,6 +194,7 @@ func (h *wsConn) publishQuestion(ctx, runCtx context.Context, q *pendingQuestion
 	pendingQuestions.m[h.sessionID] = q
 	h.broadcast(serverMsg{Type: "status", Value: StateAwaitingInput})
 	h.broadcast(serverMsg{Type: "question_request", Question: q})
+	noteTaskSessionAttention(h.database, h.sessionID)
 	return func() {
 		pendingQuestions.Lock()
 		defer pendingQuestions.Unlock()

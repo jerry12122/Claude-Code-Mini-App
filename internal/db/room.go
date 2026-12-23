@@ -57,19 +57,23 @@ type RoomHandoffPreview struct {
 }
 
 type Room struct {
-	ID        string
-	Name      string
-	CreatedAt string
-	Members   []RoomMemberInfo
+	ID           string
+	Name         string
+	CreatedAt    string
+	Mode         string
+	TaskDefaults string
+	Members      []RoomMemberInfo
 }
 
 type RoomSummary struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	CreatedAt   string   `json:"created_at"`
-	MemberCount int      `json:"member_count"`
-	Status      string   `json:"status"`
-	MemberIDs   []string `json:"member_ids,omitempty"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	CreatedAt    string   `json:"created_at"`
+	Mode         string   `json:"mode"`
+	TaskDefaults string   `json:"task_defaults,omitempty"`
+	MemberCount  int      `json:"member_count"`
+	Status       string   `json:"status"`
+	MemberIDs    []string `json:"member_ids,omitempty"`
 }
 
 // migrateRooms 建立工作室兩張表。role 用 CHECK 把關，即使上層漏驗證也寫不進非法角色。
@@ -466,7 +470,7 @@ func roomAggregateStatus(statuses []string) string {
 
 // ListRooms 新到舊。member_count 只算 session 仍存在的成員，status 取成員中最高優先狀態。
 func (db *DB) ListRooms() ([]*RoomSummary, error) {
-	rows, err := db.Query(`SELECT r.id, r.name, r.created_at, COALESCE(m.session_id, ''), COALESCE(m.status, '')
+	rows, err := db.Query(`SELECT r.id, r.name, r.created_at, COALESCE(r.mode, 'workroom'), COALESCE(r.task_defaults, '{}'), COALESCE(m.session_id, ''), COALESCE(m.status, '')
 		FROM rooms r
 		LEFT JOIN (
 			SELECT rm.room_id, rm.session_id, s.status, rm.position
@@ -482,13 +486,16 @@ func (db *DB) ListRooms() ([]*RoomSummary, error) {
 	byID := make(map[string]*RoomSummary)
 	statuses := make(map[string][]string)
 	for rows.Next() {
-		var id, name, createdAt, sessionID, status string
-		if err := rows.Scan(&id, &name, &createdAt, &sessionID, &status); err != nil {
+		var id, name, createdAt, mode, defaults, sessionID, status string
+		if err := rows.Scan(&id, &name, &createdAt, &mode, &defaults, &sessionID, &status); err != nil {
 			return nil, err
 		}
 		r, ok := byID[id]
 		if !ok {
-			r = &RoomSummary{ID: id, Name: name, CreatedAt: createdAt}
+			if mode == "" {
+				mode = RoomModeWorkroom
+			}
+			r = &RoomSummary{ID: id, Name: name, CreatedAt: createdAt, Mode: mode, TaskDefaults: defaults}
 			byID[id] = r
 			out = append(out, r)
 		}
@@ -519,7 +526,10 @@ type roomReader interface {
 
 func getRoom(reader roomReader, id string) (*Room, error) {
 	var r Room
-	err := reader.QueryRow(`SELECT id, name, created_at FROM rooms WHERE id = ?`, id).Scan(&r.ID, &r.Name, &r.CreatedAt)
+	err := reader.QueryRow(`SELECT id, name, created_at, COALESCE(mode, 'workroom'), COALESCE(task_defaults, '{}') FROM rooms WHERE id = ?`, id).Scan(&r.ID, &r.Name, &r.CreatedAt, &r.Mode, &r.TaskDefaults)
+	if r.Mode == "" {
+		r.Mode = RoomModeWorkroom
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrRoomNotFound
 	}

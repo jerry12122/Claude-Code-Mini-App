@@ -80,6 +80,18 @@ func (d *deps) listSessions(_ context.Context, _ *gomcp.CallToolRequest, in list
 	if err != nil {
 		return nil, listSessionsOut{}, err
 	}
+	hidden, err := d.db.TaskSessionIDs()
+	if err != nil {
+		return nil, listSessionsOut{}, err
+	}
+	visible := sessions[:0]
+	for _, s := range sessions {
+		if _, skip := hidden[s.ID]; skip {
+			continue
+		}
+		visible = append(visible, s)
+	}
+	sessions = visible
 	out := make([]sessionOut, 0, len(sessions))
 	for _, s := range sessions {
 		if since != "" && s.LastActive < since {

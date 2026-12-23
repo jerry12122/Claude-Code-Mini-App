@@ -1,0 +1,266 @@
+package ws
+
+import (
+	"log/slog"
+	"strings"
+	"sync"
+
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/gitinfo"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/taskrules"
+)
+
+const taskResumePrompt = "伺服器重新啟動，上一輪被中斷。請從目前進度繼續完成這個任務。"
+
+var (
+	taskScheduleMu sync.Mutex
+	taskLimits     = taskrules.Limits{Global: 3, PerAgent: 2}
+	taskKick       func()
+)
+
+// SetTaskLimits 由 server 在啟動時注入設定值。
+func SetTaskLimits(limits taskrules.Limits) {
+	if limits.Global <= 0 {
+		limits.Global = 3
+	}
+	if limits.PerAgent <= 0 {
+		limits.PerAgent = 2
+	}
+	taskLimits = limits
+}
+
+// SetTaskKick 在任務需要重新排程或喚醒會話時呼叫；可為 nil。
+func SetTaskKick(fn func()) {
+	taskKick = fn
+}
+
+func kickTasks() {
+	if taskKick != nil {
+		taskKick()
+	}
+}
+
+// NotifyTasksChanged 廣播任務列表變更。
+func NotifyTasksChanged(roomID, taskID string) {
+	hub.Broadcast(eventsKey, serverMsg{Type: "tasks_changed", RoomID: roomID, TaskID: taskID})
+}
+
+// InterruptTaskSession 中斷任務會話並暫停佇列，避免停止後又自動接著跑。
+func InterruptTaskSession(database *db.DB, sessionID string) {
+	if sessionID == "" {
+		return
+	}
+	if _, waiting := permPending(sessionID); waiting || questionPending(sessionID) != nil {
+		if !dropStalePrompts(sessionID) {
+			taskCancel(sessionID)
+		}
+	} else {
+		taskInterrupt(sessionID)
+	}
+	if database != nil {
+		_ = database.PauseQueueIfPending(sessionID)
+		BroadcastQueue(database, sessionID)
+	}
+}
+
+func noteTaskSessionAttention(database *db.DB, sessionID string) {
+	task, err := database.GetTaskBySession(sessionID)
+	if err != nil {
+		return
+	}
+	NotifyTasksChanged(task.RoomID, task.ID)
+}
+
+func noteTaskSessionIdle(database *db.DB, sessionID, fallback string) {
+	task, err := database.GetTaskBySession(sessionID)
+	if err != nil {
+		return
+	}
+	if task.Phase == taskrules.PhaseActive {
+		text, err := database.LatestAssistantText(sessionID)
+		if err != nil {
+			slog.Info("[task] 讀取任務回覆失敗", "task", task.ID, "err", err)
+		}
+		if strings.TrimSpace(text) == "" {
+			text = strings.TrimSpace(fallback)
+		}
+		if strings.TrimSpace(text) != "" {
+			if err := database.SaveTaskResult(task.ID, text); err != nil {
+				slog.Info("[task] 寫入任務結果失敗", "task", task.ID, "err", err)
+			}
+		}
+	}
+	NotifyTasksChanged(task.RoomID, task.ID)
+	kickTasks()
+}
+
+// ScheduleTasks 依 taskrules 挑出可開始的排隊任務，改成 active 並把第一則訊息排進會話。
+// 回傳需要喚醒的 session id。
+func ScheduleTasks(database *db.DB) ([]string, error) {
+	taskScheduleMu.Lock()
+	defer taskScheduleMu.Unlock()
+
+	all, err := database.ListAllTasks()
+	if err != nil {
+		return nil, err
+	}
+	var occupying, waiting []taskrules.Job
+	byID := make(map[string]*db.Task, len(all))
+	for _, task := range all {
+		byID[task.ID] = task
+		job := taskrules.Job{ID: task.ID, AgentType: task.AgentType, WorkDir: task.WorkDir, ParallelOK: task.ParallelOK}
+		switch task.Phase {
+		case taskrules.PhaseQueued:
+			waiting = append(waiting, job)
+		case taskrules.PhaseActive:
+			if taskOccupying(database, task) {
+				occupying = append(occupying, job)
+			}
+		}
+	}
+	started := taskrules.NextToRun(occupying, waiting, taskLimits)
+	var wake []string
+	for _, job := range started {
+		task := byID[job.ID]
+		if task == nil {
+			continue
+		}
+		if err := taskrules.Transition(task.Phase, taskrules.PhaseActive); err != nil {
+			slog.Info("[task] 略過不合法的開始", "task", task.ID, "err", err)
+			continue
+		}
+		if _, err := database.SetTaskPhase(task.ID, taskrules.PhaseActive); err != nil {
+			return wake, err
+		}
+		sessionID, err := enqueueTaskStart(database, task)
+		if err != nil {
+			slog.Error("[task] 啟動任務失敗", "task", task.ID, "err", err)
+			continue
+		}
+		NotifyTasksChanged(task.RoomID, task.ID)
+		if sessionID != "" {
+			wake = append(wake, sessionID)
+		}
+	}
+	return wake, nil
+}
+
+// RecoverInterruptedTasks 在啟動時處理仍是 active、但會話已閒置的任務。
+func RecoverInterruptedTasks(database *db.DB) ([]string, error) {
+	active, err := database.ListTasksByPhase(taskrules.PhaseActive)
+	if err != nil {
+		return nil, err
+	}
+	var wake []string
+	for _, task := range active {
+		if task.SessionID == "" {
+			continue
+		}
+		sess, err := database.GetSession(task.SessionID)
+		if err != nil {
+			continue
+		}
+		if sess.Status != db.SessionStatusIdle {
+			continue
+		}
+		if strings.TrimSpace(task.ResultText) != "" {
+			continue
+		}
+		prompt := taskResumePrompt
+		hasUser, err := database.SessionHasUserMessage(task.SessionID)
+		if err != nil {
+			return wake, err
+		}
+		if !hasUser {
+			prompt = buildTaskContext(database, task)
+		}
+		if strings.TrimSpace(prompt) == "" {
+			continue
+		}
+		if _, err := database.EnqueueMessage(task.SessionID, prompt, ""); err != nil {
+			return wake, err
+		}
+		wake = append(wake, task.SessionID)
+		NotifyTasksChanged(task.RoomID, task.ID)
+	}
+	return wake, nil
+}
+
+// TaskSessionsToWake 找出已排入訊息、會話閒置、可以喚醒的任務會話。
+func TaskSessionsToWake(database *db.DB) ([]string, error) {
+	active, err := database.ListTasksByPhase(taskrules.PhaseActive)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, task := range active {
+		if task.SessionID == "" {
+			continue
+		}
+		sess, err := database.GetSession(task.SessionID)
+		if err != nil || sess.Status != db.SessionStatusIdle {
+			continue
+		}
+		n, err := database.CountQueuedMessages(task.SessionID)
+		if err != nil || n == 0 {
+			continue
+		}
+		ids = append(ids, task.SessionID)
+	}
+	return ids, nil
+}
+
+func enqueueTaskStart(database *db.DB, task *db.Task) (string, error) {
+	if task.SessionID == "" {
+		return "", nil
+	}
+	prompt := buildTaskContext(database, task)
+	if strings.TrimSpace(prompt) == "" {
+		prompt = strings.TrimSpace(task.Title)
+	}
+	if _, err := database.EnqueueMessage(task.SessionID, prompt, ""); err != nil {
+		return "", err
+	}
+	return task.SessionID, nil
+}
+
+func buildTaskContext(database *db.DB, task *db.Task) string {
+	agreements, _ := database.RoomMemoText(task.RoomID)
+	branch := strings.TrimSpace(task.Branch)
+	if branch == "" {
+		if b, ok := gitinfo.Branch(task.WorkDir); ok {
+			branch = b
+		}
+	}
+	userWords := strings.TrimSpace(task.UserText)
+	if userWords == "" {
+		userWords = strings.TrimSpace(task.Goal)
+	}
+	return taskrules.BuildContext(taskrules.ContextPack{
+		Goal:       task.Goal,
+		UserWords:  userWords,
+		Agreements: agreements,
+		WorkDir:    task.WorkDir,
+		Branch:     branch,
+	})
+}
+
+// taskOccupying：active 且還在跑、等授權，或已開始但還沒寫入結論。
+// 只等使用者按「完成」的任務（閒置且已有結果）不佔資料夾。
+func taskOccupying(database *db.DB, task *db.Task) bool {
+	if task == nil || task.SessionID == "" {
+		return false
+	}
+	if taskIsActive(task.SessionID) {
+		return true
+	}
+	sess, err := database.GetSession(task.SessionID)
+	if err != nil {
+		return strings.TrimSpace(task.ResultText) == ""
+	}
+	switch sess.Status {
+	case db.SessionStatusRunning, db.SessionStatusAwaitingConfirm, db.SessionStatusAwaitingInput, db.SessionStatusAwaitingShellConfirm:
+		return true
+	}
+	return strings.TrimSpace(task.ResultText) == ""
+}

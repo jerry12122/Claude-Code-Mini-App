@@ -86,6 +86,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		slog.Info(fmt.Sprintf("[ws] UpdateSessionStatus running: %v", err))
 	}
 	h.broadcast(serverMsg{Type: "status", Value: StateThinking})
+	noteTaskSessionAttention(h.database, h.sessionID)
 
 	extra := h.runExtraArgs(s, pm, cliExtra, allowedOnce, userMsgID, tgFiles)
 	opts := agent.RunOptions{

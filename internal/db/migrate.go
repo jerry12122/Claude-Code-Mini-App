@@ -34,6 +34,7 @@ var migrations = []migration{
 		return addSessionColumn(tx, "launch_handoff", "INTEGER NOT NULL DEFAULT 0")
 	}},
 	{name: "mcp_tokens", upTx: migrateMCPTokens},
+	{name: "task_mode", upTx: migrateTaskMode},
 }
 
 func migrateCodexMode(tx *sql.Tx) error {

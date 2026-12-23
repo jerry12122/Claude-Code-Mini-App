@@ -79,6 +79,7 @@ func (t *runTurn) failToStart(err error) {
 	taskFinish(h.sessionID, t.msgID)
 	close(t.done)
 	h.pauseQueue()
+	noteTaskSessionIdle(h.database, h.sessionID, err.Error())
 	notifyTaskAsync(h.botToken, h.tgUserID, h.notifyConfig(), tg.TaskAlert{
 		SessionName: h.sess.Name,
 		AgentType:   h.agentType,
@@ -347,6 +348,7 @@ func (t *runTurn) onPermDenied(e agent.Event) {
 	}
 	h.broadcast(serverMsg{Type: "status", Value: StateAwaitingConfirm})
 	h.broadcast(serverMsg{Type: "permission_request", Tools: pending, RetryTools: true})
+	noteTaskSessionAttention(h.database, h.sessionID)
 	notifyTaskAsync(h.botToken, h.confirmNotifyID(), h.notifyConfig(), tg.TaskAlert{
 		SessionName: h.sess.Name,
 		Outcome:     tg.OutcomeConfirm,
@@ -449,9 +451,11 @@ func (t *runTurn) finish(err error) {
 	}
 
 	if t.permDenied {
+		noteTaskSessionAttention(h.database, h.sessionID)
 		return
 	}
 	t.finishRoomJob()
+	noteTaskSessionIdle(h.database, h.sessionID, t.errText)
 }
 
 // tryHandoff：agent session 救不回來時保留本會話，另開新會話讓它透過 MCP 讀本會話後接手。
