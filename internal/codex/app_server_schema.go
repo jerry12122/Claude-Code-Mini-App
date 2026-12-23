@@ -39,12 +39,13 @@ type threadStartParams struct {
 }
 
 type threadResumeParams struct {
-	ThreadID       string `json:"threadId"`
-	Model          string `json:"model,omitempty"`
-	CWD            string `json:"cwd,omitempty"`
-	ApprovalPolicy string `json:"approvalPolicy"`
-	Sandbox        string `json:"sandbox"`
-	ExcludeTurns   bool   `json:"excludeTurns"`
+	ThreadID              string `json:"threadId"`
+	Model                 string `json:"model,omitempty"`
+	CWD                   string `json:"cwd,omitempty"`
+	ApprovalPolicy        string `json:"approvalPolicy"`
+	Sandbox               string `json:"sandbox"`
+	DeveloperInstructions string `json:"developerInstructions,omitempty"`
+	ExcludeTurns          bool   `json:"excludeTurns"`
 }
 
 type turnInterruptParams struct {
@@ -78,7 +79,18 @@ type turnStartParams struct {
 	Input             []turnInputTextItem       `json:"input"`
 	Model             string                    `json:"model,omitempty"`
 	Effort            string                    `json:"effort,omitempty"`
-	CollaborationMode *collaborationModePayload `json:"collaborationMode"`
+	CollaborationMode *collaborationModePayload `json:"collaborationMode,omitempty"`
+}
+
+// turnSteerParams 對應官方 TurnSteerParams：expectedTurnId 必須是目前進行中的回合。
+type turnSteerParams struct {
+	ThreadID       string              `json:"threadId"`
+	Input          []turnInputTextItem `json:"input"`
+	ExpectedTurnID string              `json:"expectedTurnId"`
+}
+
+type turnSteerResult struct {
+	TurnID string `json:"turnId"`
 }
 
 type turnInputTextItem struct {

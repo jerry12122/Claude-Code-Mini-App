@@ -40,7 +40,14 @@
 ```bash
 agy acp [--dangerously-skip-permissions]
 # JSON-RPC：initialize → session/new 或 session/load → session/prompt
+# 回合中插話：再送一則 session/prompt；回合以最後一則 prompt 的回覆結束
 ```
+
+## 插話（2026-12-23）
+
+ACP v1 沒有標準 steer 方法。本機 `agy 1.6.3` 的 `initialize` 沒有 steer capability，自訂 `_session/steering`／`session/steer` 回 method not found。官方與多家客戶端紀錄：回合進行中再送 `session/prompt` 會把新訊息併進同一輪，前一則 prompt 先以 `end_turn` 結束，整輪以最後一則 prompt 的回覆結束。不要用 `session/cancel` 來插話。
+
+本環境沒有 agy 登入，`session/new` 回 `Authentication required`，所以真實已登入回合沒有在這裡跑完。假 ACP 已覆蓋第二則 prompt。等待授權時 agy 會拒絕第二則 prompt；runner 這時 Ack 失敗，上層改排隊。`/compact` 與暫留 stream-json／print 仍是單次輸入，不接受插話。
 
 `/compact` 與暫定保留的舊路徑：
 

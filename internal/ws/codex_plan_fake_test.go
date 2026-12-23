@@ -120,10 +120,10 @@ func TestCodexPlanWSFakeCLI(t *testing.T) {
 	t.Setenv("FAKE_CODEX_SCENARIO", "setter_happy")
 	owner.send(t, map[string]any{"type": "set_codex_mode", "mode": "exec"})
 	owner.await(t, "Default committed", func(m map[string]any) bool { return m["type"] == "codex_mode_changed" && m["value"] == "exec" })
-	t.Setenv("FAKE_CODEX_SCENARIO", "exec_resume_probe")
+	t.Setenv("FAKE_CODEX_SCENARIO", "chat_resume_probe")
 	owner.send(t, map[string]any{"type": "input", "request_id": "go-exec", "data": "synthetic exec continuation"})
-	owner.await(t, "resume exec output", func(m map[string]any) bool { return m["type"] == "delta" && m["content"] == "ordinary-exec-resumed" })
-	waitFor(t, "exec child exit", func() bool { return !taskIsActive(s.ID) })
+	owner.await(t, "resume chat output", func(m map[string]any) bool { return m["type"] == "delta" && m["content"] == "ordinary-chat-resumed" })
+	waitFor(t, "chat child exit", func() bool { return !taskIsActive(s.ID) })
 	cur, err := database.GetSession(s.ID)
 	if err != nil || cur.CodexMode != "exec" || cur.AgentSessionID != "thr_plan_new_1" {
 		t.Fatalf("session continuity failed: %+v %v", cur, err)
@@ -188,13 +188,12 @@ func TestCodexPlanWSFakeCLI(t *testing.T) {
 	if replyCount != 1 || alive != 0 {
 		t.Fatalf("reply count=%d or child still present=%d", replyCount, alive)
 	}
-	if !slices.Equal(methods, []string{"initialize", "initialized", "thread/start", "turn/start", "turn/interrupt", "initialize", "initialized", "thread/resume", "turn/start", "", "initialize", "initialized", "thread/resume", "thread/settings/update"}) {
+	if !slices.Equal(methods, []string{"initialize", "initialized", "thread/start", "turn/start", "turn/interrupt", "initialize", "initialized", "thread/resume", "turn/start", "", "initialize", "initialized", "thread/resume", "thread/settings/update", "initialize", "initialized", "thread/resume", "turn/start"}) {
 		t.Fatalf("unexpected protocol sequence: %v", methods)
 	}
-	// 回到 exec 後，回覆選項規則走 developer_instructions（與 codex runner 的引號方式相同）。
-	rule, _ := json.Marshal(replyOptionsRule)
+	// 回到一般聊天後仍走短命 app-server，回覆選項規則改由 thread/resume 的 developerInstructions 帶入。
 	if len(starts) != 4 || !slices.Equal(starts[0], []string{"app-server"}) || !slices.Equal(starts[1], []string{"app-server"}) || !slices.Equal(starts[2], []string{"app-server"}) ||
-		!slices.Equal(starts[3], []string{"exec", "resume", "thr_plan_new_1", "--json", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", "-m", "fixture-model", "-c", "model_reasoning_effort=high", "-c", "developer_instructions=" + string(rule), "synthetic exec continuation"}) {
+		!slices.Equal(starts[3], []string{"app-server"}) {
 		t.Fatalf("unexpected child argv: %v", starts)
 	}
 	t.Logf("SameFile confirmed, isolated cwd/HOME/USERPROFILE/CODEX_HOME, steps=%v, children exited=%d, owned_processes_left=0", methods, len(starts))

@@ -77,7 +77,7 @@ func (r *Runner) runACP(ctx context.Context, opts agent.RunOptions, cb agent.Eve
 	if loadFailed {
 		state.emitLoadFailureNotice()
 	}
-	raw, err := c.prompt(ctx, sess.SessionID, opts.Prompt)
+	raw, err := c.promptTurn(ctx, sess.SessionID, opts)
 	state.mu.Lock()
 	state.active = false
 	text := state.text

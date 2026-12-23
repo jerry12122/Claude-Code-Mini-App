@@ -32,6 +32,7 @@ var resultExitGrace = 5 * time.Second
 // Runner 是 cursor-agent CLI 的 agent.Runner 實作。
 //
 // 採用官方 stream-json 格式 + --stream-partial-output 取得字元級 delta。
+// 不實作 Steerer：`--print` 的 prompt 是一次性 positional 引數，行程啟動後沒有回合中輸入通道。
 // 參考文件：docs/cursor-agent-cli.md
 type Runner struct{}
 

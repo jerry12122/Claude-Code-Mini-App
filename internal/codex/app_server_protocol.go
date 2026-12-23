@@ -26,6 +26,7 @@ const (
 	appServerMethodThreadStart      = "thread/start"
 	appServerMethodThreadResume     = "thread/resume"
 	appServerMethodTurnStart        = "turn/start"
+	appServerMethodTurnSteer        = "turn/steer"
 	appServerMethodTurnInterrupt    = "turn/interrupt"
 	appServerMethodSettingsUpdate   = "thread/settings/update"
 	appServerMethodSettingsUpdated  = "thread/settings/updated"

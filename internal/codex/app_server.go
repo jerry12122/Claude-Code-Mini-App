@@ -63,6 +63,8 @@ func newThreadResumeParams(opts agent.RunOptions, model string) threadResumePara
 }
 
 func (r *Runner) runQuestionsAppServer(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) (runErr error) {
+	closeSteer := onceCloseCodexSteer(opts)
+	defer closeSteer()
 	defer func() { emitNonCancelError(ctx, cb, runErr) }()
 	if err := ctx.Err(); err != nil {
 		return err
@@ -105,6 +107,9 @@ func (r *Runner) runQuestionsAppServer(ctx context.Context, opts agent.RunOption
 		return err
 	}
 	st.turnID = turnID
+
+	stopSteer := startCodexSteerPump(ctx, client, threadID, turnID, opts, closeSteer)
+	defer stopSteer()
 
 	if err := drivePlanTurnLoop(ctx, client, st, opts.RequestQuestion, cb); err != nil {
 		return err

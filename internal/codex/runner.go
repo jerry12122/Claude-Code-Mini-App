@@ -1,20 +1,14 @@
 package codex
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-
 	"os"
-	"os/exec"
 	"strings"
-	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
-	"github.com/jerry12122/Claude-Code-Mini-App/internal/proc"
 	"log/slog"
 )
 
@@ -24,11 +18,15 @@ func init() {
 	})
 }
 
-// Runner 是 codex exec --json 的 agent.Runner 實作。
+// Runner 是 Codex 的 agent.Runner 實作。
+// 一般聊天與 Plan 問答都走短命 `codex app-server`；`codex exec` 必須先關 stdin 才開回合，無法真正插話。
 // 參考：docs/spec/codex-cli.md
 type Runner struct{}
 
 func (r *Runner) Name() string { return agent.TypeCodex }
+
+// SupportsSteer 表示 Codex 可用 app-server 的 turn/steer 把訊息追加進進行中的回合。
+func (r *Runner) SupportsSteer() bool { return true }
 
 // SetDefaultCollaborationMode 透過短命 codex app-server 將既定執行緒切回 Default 模式（不啟動新回合）。
 func (r *Runner) SetDefaultCollaborationMode(ctx context.Context, opts agent.RunOptions) error {
@@ -38,7 +36,7 @@ func (r *Runner) SetDefaultCollaborationMode(ctx context.Context, opts agent.Run
 func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
 	switch mode := optionExtraArg(opts.ExtraArgs, agent.ArgCodexMode); mode {
 	case "", "exec":
-		// 既有 codex exec 行為完全保留，不變更任何旗標或事件流。
+		return r.runChatAppServer(ctx, opts, cb)
 	case "questions":
 		return r.runQuestionsAppServer(ctx, opts, cb)
 	default:
@@ -46,104 +44,6 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 		cb(agent.Event{Type: agent.EventError, Err: err})
 		return err
 	}
-	start := time.Now()
-	codexBin, err := ResolveBin()
-	if err != nil {
-		cb(agent.Event{Type: agent.EventError, Err: err})
-		return err
-	}
-	if !HasAuthConfig(opts.Account) {
-		slog.Info(fmt.Sprintf("[codex] 警告：未找到 CODEX_API_KEY 或 ~/.codex/auth.json，仍嘗試執行 exec"))
-	}
-
-	args := buildArgs(opts)
-	slog.Info(fmt.Sprintf("[codex] 執行指令: codex %s (prompt len=%d, account=%q)", strings.Join(redactArgs(args), " "), len(opts.Prompt), opts.Account.AccountName()))
-	if opts.WorkDir != "" {
-		slog.Info(fmt.Sprintf("[codex] 工作目錄: %s", opts.WorkDir))
-	}
-
-	cmd := exec.CommandContext(ctx, codexBin, args...)
-	if opts.SessionID == "" && opts.WorkDir != "" {
-		cmd.Dir = opts.WorkDir
-	} else if opts.WorkDir != "" {
-		cmd.Dir = opts.WorkDir
-	}
-	cmd.Env = codexEnv(opts.Account)
-	cmd.SysProcAttr = proc.SysProcAttr()
-	cmd.WaitDelay = 5 * time.Second
-	cmd.Cancel = func() error {
-		if cmd.Process != nil {
-			return proc.KillTree(cmd.Process.Pid)
-		}
-		return nil
-	}
-
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return err
-	}
-
-	var stderrBuf bytes.Buffer
-	cmd.Stderr = &stderrBuf
-
-	if err := cmd.Start(); err != nil {
-		slog.Error(fmt.Sprintf("[codex] 子進程啟動失敗: %v", err))
-		return err
-	}
-	_ = stdin.Close()
-	slog.Info(fmt.Sprintf("[codex] 子進程已啟動，PID=%d", cmd.Process.Pid))
-	if opts.OnStart != nil {
-		opts.OnStart(cmd.Process.Pid)
-	}
-
-	var st dispatchState
-	scanner := bufio.NewScanner(stdout)
-	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
-	lineCount := 0
-
-	for scanner.Scan() {
-		raw := scanner.Bytes()
-		if len(raw) == 0 {
-			continue
-		}
-		lineCount++
-		slog.Debug(fmt.Sprintf("[codex] 收到第 %d 行: %s", lineCount, truncate(string(raw), 200)))
-		ev, parseErr := ParseEvent(raw)
-		if parseErr != nil {
-			slog.Warn(fmt.Sprintf("[codex] 解析失敗: %v", parseErr))
-			continue
-		}
-		r.dispatch(ev, cb, &st)
-	}
-	if err := scanner.Err(); err != nil {
-		slog.Error(fmt.Sprintf("[codex] scanner 錯誤: %v", err))
-	}
-
-	waitErr := cmd.Wait()
-	if stderr := stderrBuf.String(); stderr != "" {
-		slog.Debug(fmt.Sprintf("[codex] stderr:\n%s", truncate(stderr, 500)))
-	}
-
-	sessionID := opts.SessionID
-	if st.sessionID != "" {
-		sessionID = st.sessionID
-	}
-	duration := time.Since(start)
-
-	if ctx.Err() == nil {
-		st.finish(cb, waitErr, stderrBuf.String())
-	}
-	if waitErr != nil && ctx.Err() == nil {
-		slog.Error("[codex] run 結束", "session_id", sessionID, "duration", duration, "lines", lineCount, "ok", false, "err", waitErr)
-		return waitErr
-	}
-	slog.Info("[codex] run 結束", "session_id", sessionID, "duration", duration, "lines", lineCount, "ok", true)
-	cb(agent.Event{Type: agent.EventDone, SessionID: sessionID})
-	return waitErr
 }
 
 type dispatchState struct {

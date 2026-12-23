@@ -232,21 +232,38 @@ func (c *acpClient) setConfigOption(ctx context.Context, sess *acpSession, id, v
 }
 
 func (c *acpClient) prompt(ctx context.Context, sessionID, text string) (json.RawMessage, error) {
+	return c.promptTurn(ctx, sessionID, agent.RunOptions{Prompt: text})
+}
+
+func (c *acpClient) promptTurn(ctx context.Context, sessionID string, opts agent.RunOptions) (json.RawMessage, error) {
 	type outcome struct {
 		raw json.RawMessage
 		err error
 	}
-	done := make(chan outcome, 1)
+	done := make(chan outcome, 4)
 	reqCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go func() {
-		// 實際上限由下面的暫停計時決定；這裡給一個遠大於單輪的上限，避免 request 自己先 abort。
-		raw, err := c.request(reqCtx, "session/prompt", map[string]any{
-			"sessionId": sessionID,
-			"prompt":    []any{map[string]any{"type": "text", "text": text}},
-		}, 24*time.Hour)
-		done <- outcome{raw: raw, err: err}
-	}()
+	outstanding := 1
+	startPrompt := func(text string) {
+		go func() {
+			// 實際上限由下面的暫停計時決定；這裡給一個遠大於單輪的上限，避免 request 自己先 abort。
+			raw, err := c.request(reqCtx, "session/prompt", map[string]any{
+				"sessionId": sessionID,
+				"prompt":    []any{map[string]any{"type": "text", "text": text}},
+			}, 24*time.Hour)
+			done <- outcome{raw: raw, err: err}
+		}()
+	}
+	startPrompt(opts.Prompt)
+	steer := opts.Steer
+	closeSteer := func() {
+		if opts.OnSteerClosed != nil {
+			opts.OnSteerClosed()
+			opts.OnSteerClosed = nil
+		}
+		steer = nil
+	}
+	defer closeSteer()
 	remaining := promptTimeout()
 	last := time.Now()
 	tick := time.NewTicker(50 * time.Millisecond)
@@ -254,13 +271,39 @@ func (c *acpClient) prompt(ctx context.Context, sessionID, text string) (json.Ra
 	for {
 		select {
 		case o := <-done:
+			outstanding--
+			if o.err != nil {
+				closeSteer()
+				return o.raw, o.err
+			}
+			if outstanding > 0 {
+				// agy 收到第二則 session/prompt 時會先結束前一則；回合以最後一則的回覆為準。
+				continue
+			}
+			closeSteer()
 			return o.raw, o.err
+		case req, ok := <-steer:
+			if !ok {
+				steer = nil
+				continue
+			}
+			if strings.TrimSpace(req.Text) == "" {
+				ackACPSteer(req, errors.New("插話是空的"))
+				continue
+			}
+			if c.permWaiting.Load() {
+				ackACPSteer(req, errors.New("等待授權時不能插話"))
+				continue
+			}
+			outstanding++
+			startPrompt(req.Text)
+			ackACPSteer(req, nil)
 		case <-ctx.Done():
 			// 先 abort 送 session/cancel，再等 request 收尾。若這裡直接 return，
 			// runACP 的 close() 會搶在取消通知之前把傳輸關掉。
 			cancel()
 			c.abort(ctx.Err())
-			<-done
+			drainPromptOutcomes(done, outstanding)
 			return nil, ctx.Err()
 		case <-tick.C:
 			now := time.Now()
@@ -271,7 +314,7 @@ func (c *acpClient) prompt(ctx context.Context, sessionID, text string) (json.Ra
 			if remaining <= 0 {
 				cancel()
 				c.abort(context.DeadlineExceeded)
-				<-done
+				drainPromptOutcomes(done, outstanding)
 				return nil, context.DeadlineExceeded
 			}
 		}

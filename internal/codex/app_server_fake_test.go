@@ -175,6 +175,7 @@ type fakeAppServerHarness struct {
 	turnID    string
 	model     string
 	cwd       string
+	sandbox   string
 }
 
 func (h *fakeAppServerHarness) exitWith(code int) int {
@@ -252,6 +253,9 @@ func runFakeCodexAppServer() int {
 	if strings.HasPrefix(h.scenario, "setter_") {
 		return h.runSetterScenario()
 	}
+	if strings.HasPrefix(h.scenario, "chat_") {
+		return h.runChatTurnScenario()
+	}
 	return h.runPlanTurnScenario()
 }
 
@@ -314,6 +318,7 @@ func (h *fakeAppServerHarness) handshake() (bool, int) {
 		ThreadID     string `json:"threadId"`
 		Model        string `json:"model"`
 		CWD          string `json:"cwd"`
+		Sandbox      string `json:"sandbox"`
 		ExcludeTurns bool   `json:"excludeTurns"`
 	}
 	_ = json.Unmarshal(msg.Params, &tp)
@@ -321,6 +326,7 @@ func (h *fakeAppServerHarness) handshake() (bool, int) {
 		h.model = tp.Model
 	}
 	h.cwd = tp.CWD
+	h.sandbox = tp.Sandbox
 
 	switch msg.Method {
 	case "thread/start":
@@ -371,7 +377,7 @@ func (h *fakeAppServerHarness) emitThreadResult(id json.RawMessage, threadID, cw
 			"model":          h.model,
 			"cwd":            cwd,
 			"approvalPolicy": "never",
-			"sandbox":        map[string]any{"type": "readOnly", "networkAccess": false},
+			"sandbox":        fakeSandboxResult(h.sandbox),
 		},
 	})
 }
@@ -724,6 +730,26 @@ func (h *fakeAppServerHarness) runPlanTurnScenario() int {
 		})
 		h.waitEOF(5 * time.Second)
 		return h.exitWith(0)
+	case "plan_steer":
+		h.emitLine(map[string]any{
+			"method": "item/agentMessage/delta",
+			"params": map[string]any{"threadId": h.threadID, "turnId": h.turnID, "itemId": "item_plan_steer", "delta": "plan-working"},
+		})
+		steer, ok := h.waitMsg(4 * time.Second)
+		if !ok || steer.Method != "turn/steer" {
+			return h.exitWith(31)
+		}
+		h.emitLine(map[string]any{"id": steer.ID, "result": map[string]any{"turnId": h.turnID}})
+		h.emitLine(map[string]any{
+			"method": "item/agentMessage/delta",
+			"params": map[string]any{"threadId": h.threadID, "turnId": h.turnID, "itemId": "item_plan_steer2", "delta": "plan-steer-seen"},
+		})
+		h.emitLine(map[string]any{
+			"method": "turn/completed",
+			"params": map[string]any{"threadId": h.threadID, "turn": map[string]any{"id": h.turnID, "status": "completed"}},
+		})
+		h.waitEOF(2 * time.Second)
+		return h.exitWith(0)
 	case "plan_500_deltas_immediate_exit":
 		h.emitNumberedDeltas(500)
 		h.emitLine(map[string]any{
@@ -873,5 +899,63 @@ func (h *fakeAppServerHarness) emitHappyPlanStream() int {
 	if h.scenario == "plan_nonzero_after_completed" {
 		return h.exitWith(3)
 	}
+	return h.exitWith(0)
+}
+
+func fakeSandboxResult(sandbox string) map[string]any {
+	switch sandbox {
+	case "danger-full-access", "dangerFullAccess":
+		return map[string]any{"type": "dangerFullAccess"}
+	case "workspace-write", "workspaceWrite":
+		return map[string]any{"type": "workspaceWrite"}
+	default:
+		return map[string]any{"type": "readOnly", "networkAccess": false}
+	}
+}
+
+func (h *fakeAppServerHarness) runChatTurnScenario() int {
+	msg, ok := h.waitMsg(5 * time.Second)
+	if !ok || msg.Method != "turn/start" {
+		return h.exitWith(30)
+	}
+	h.emitLine(map[string]any{
+		"id":     msg.ID,
+		"result": map[string]any{"turn": map[string]any{"id": h.turnID, "status": "inProgress"}},
+	})
+	h.emitLine(map[string]any{
+		"method": "turn/started",
+		"params": map[string]any{"threadId": h.threadID, "turn": map[string]any{"id": h.turnID, "status": "inProgress"}},
+	})
+	text := "chat-ok"
+	if h.scenario == "chat_resume_probe" {
+		text = "ordinary-chat-resumed"
+	}
+	h.emitLine(map[string]any{
+		"method": "item/agentMessage/delta",
+		"params": map[string]any{"threadId": h.threadID, "turnId": h.turnID, "itemId": "item_chat", "delta": text},
+	})
+	if h.scenario == "chat_steer" || h.scenario == "chat_steer_reject" {
+		steer, ok := h.waitMsg(4 * time.Second)
+		if !ok || steer.Method != "turn/steer" {
+			return h.exitWith(31)
+		}
+		if h.scenario == "chat_steer_reject" {
+			h.emitLine(map[string]any{
+				"id":    steer.ID,
+				"error": map[string]any{"code": -32600, "message": "no active turn to steer"},
+			})
+		} else {
+			h.emitLine(map[string]any{"id": steer.ID, "result": map[string]any{"turnId": h.turnID}})
+			h.emitLine(map[string]any{
+				"method": "item/agentMessage/delta",
+				"params": map[string]any{"threadId": h.threadID, "turnId": h.turnID, "itemId": "item_chat_steer", "delta": " steer-seen"},
+			})
+		}
+	}
+	h.emitLine(map[string]any{
+		"method": "turn/completed",
+		"params": map[string]any{"threadId": h.threadID, "turn": map[string]any{"id": h.turnID, "status": "completed"}},
+	})
+	h.waitEOF(2 * time.Second)
 	return h.exitWith(0)
 }
