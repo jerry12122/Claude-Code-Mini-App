@@ -351,6 +351,23 @@ func (db *DB) UpdateShellPending(id, pendingJSON string) error {
 	return err
 }
 
+// TakeShellPending 在 shell_pending 仍等於 expected 時清掉它。
+// 兩個連線同時允許或拒絕同一筆待確認時，只有第一個會拿到 true。
+func (db *DB) TakeShellPending(id, expected string) (bool, error) {
+	if strings.TrimSpace(expected) == "" {
+		return false, nil
+	}
+	res, err := db.Exec(
+		`UPDATE sessions SET shell_pending = '' WHERE id = ? AND shell_pending = ?`,
+		id, expected,
+	)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // UpdateSessionStatus 更新背景任務／授權狀態（idle | running | awaiting_confirm | awaiting_shell_confirm）。
 func (db *DB) UpdateSessionStatus(id, status string) error {
 	_, err := db.Exec(

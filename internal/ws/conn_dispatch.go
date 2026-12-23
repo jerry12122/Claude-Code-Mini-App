@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
-	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 )
 
 // handleMsg 依訊息型別分派。各 onXxx 做完即返回，等同處理完這則訊息、回到讀取迴圈。
@@ -154,10 +154,19 @@ func (h *wsConn) onQuestionAnswer(msg clientMsg) {
 }
 
 func (h *wsConn) onShellDeny() {
-	clearShellPending(h.database, h.sessionID)
-	clearInMemoryShellApproval(h.sessionID)
-	if err := h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusIdle); err != nil {
-		slog.Info(fmt.Sprintf("[ws] UpdateSessionStatus idle (shell_deny): %v", err))
+	sess, err := h.database.GetSession(h.sessionID)
+	if err != nil {
+		slog.Info(fmt.Sprintf("[ws] GetSession (shell_deny): %v", err))
+		return
 	}
-	h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
+	pendingJSON := sess.ShellPending
+	if strings.TrimSpace(pendingJSON) == "" {
+		return
+	}
+	// 允許已取走待確認後再收到拒絕，不可把正在跑的指令狀態蓋成閒置。
+	if !h.takeShellPendingJSON(pendingJSON) {
+		return
+	}
+	clearInMemoryShellApproval(h.sessionID)
+	h.finishTakenShellPendingIdle()
 }
