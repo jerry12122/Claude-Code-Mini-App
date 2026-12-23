@@ -40,6 +40,7 @@ var migrations = []migration{
 	}},
 	{name: "task_reported", upTx: migrateTaskReported},
 	{name: "task_report_guards", upTx: migrateTaskReportGuards},
+	{name: "task_report_inflight", upTx: migrateTaskReportInflight},
 }
 
 func migrateCodexMode(tx *sql.Tx) error {

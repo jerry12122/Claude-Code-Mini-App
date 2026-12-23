@@ -220,13 +220,24 @@ func TestSteerCancelDoesNotHoldDispatch(t *testing.T) {
 	client.send(t, map[string]any{"type": "input", "data": "holdsteer 先做 A"})
 	waitFor(t, "turn running", func() bool { return taskIsActive(s.ID) })
 	client.send(t, map[string]any{"type": "steer", "data": "取消中", "request_id": "steer-cancel"})
-	// 同一條連線的讀取迴圈會被卡住的 steer 擋住，中斷要從另一條連線送。
-	other := dialClient(t, wsURL(s.ID))
-	other.await(t, "sync", isType("sync"))
-	other.send(t, map[string]any{"type": "interrupt"})
+	if _, err := database.EnqueueMessage(s.ID, "下一則不該自動跑", ""); err != nil {
+		t.Fatal(err)
+	}
+	// 同一條連線在插話等待時也要能立刻停止。
+	client.send(t, map[string]any{"type": "interrupt"})
 	client.await(t, "steer released after cancel", func(m map[string]any) bool {
 		return (m["type"] == "steer_result" && m["request_id"] == "steer-cancel") ||
 			(m["type"] == "input_accepted" && m["request_id"] == "steer-cancel")
 	})
 	waitFor(t, "holdsteer ended", func() bool { return !taskIsActive(s.ID) })
+	paused, err := database.QueuePaused(s.ID)
+	if err != nil || !paused {
+		t.Fatalf("停止後佇列應暫停: paused=%v err=%v", paused, err)
+	}
+	if taskIsActive(s.ID) {
+		t.Fatal("停止後不該自動開始下一則")
+	}
+	if queueLen(database, s.ID) == 0 {
+		t.Fatal("暫停的佇列不該被吃掉")
+	}
 }

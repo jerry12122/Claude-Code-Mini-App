@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 )
@@ -58,6 +59,64 @@ func (db *DB) DeliverTaskReports(pmID, roomID, content string, stamps []TaskRepo
 		}
 		if n != 1 {
 			return ErrTaskReportStale
+		}
+	}
+	raw, err := json.Marshal(stamps)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO task_report_inflight (pm_id, stamps) VALUES (?, ?)
+		ON CONFLICT(pm_id) DO UPDATE SET stamps = excluded.stamps`, pmID, string(raw)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func migrateTaskReportInflight(tx *sql.Tx) error {
+	_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS task_report_inflight (
+		pm_id TEXT PRIMARY KEY,
+		stamps TEXT NOT NULL
+	)`)
+	return err
+}
+
+// LoadTaskReportInflight 讀出已交給總管、但還沒確認 CLI 讀到的那批回報。
+func (db *DB) LoadTaskReportInflight(pmID string) ([]TaskReportStamp, error) {
+	var raw string
+	err := db.QueryRow(`SELECT stamps FROM task_report_inflight WHERE pm_id = ?`, pmID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var stamps []TaskReportStamp
+	if err := json.Unmarshal([]byte(raw), &stamps); err != nil {
+		return nil, err
+	}
+	return stamps, nil
+}
+
+// ClearTaskReportInflight 在 CLI 確認讀到 prompt 後丟掉進行中的回報紀錄。
+func (db *DB) ClearTaskReportInflight(pmID string) error {
+	_, err := db.Exec(`DELETE FROM task_report_inflight WHERE pm_id = ?`, pmID)
+	return err
+}
+
+// UnmarkTaskReports 把指定結論改回未回報，讓之後能再送給總管。
+func (db *DB) UnmarkTaskReports(stamps []TaskReportStamp) error {
+	if len(stamps) == 0 {
+		return nil
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, stamp := range stamps {
+		if _, err := tx.Exec(`UPDATE tasks SET reported = 0, updated_at = datetime('now')
+			WHERE id = ? AND revision = ? AND result_at = ?`, stamp.ID, stamp.Revision, stamp.ResultAt); err != nil {
+			return err
 		}
 	}
 	return tx.Commit()

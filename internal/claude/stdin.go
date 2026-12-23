@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 )
@@ -43,15 +44,18 @@ func encodeUserStdin(text, uuid, priority string) ([]byte, error) {
 }
 
 // stdinSession 在一輪 Claude 執行期間保持 stdin 可寫，並追蹤已寫入與已確認的使用者訊息。
+// writeMu 只串寫入；mu 保護計數與 pending。寫 pipe 時不可拿 mu，否則讀 stdout 的 noteReplay 會一起卡住。
 type stdinSession struct {
-	mu       sync.Mutex
-	w        io.WriteCloser
-	closed   bool
-	written  int
-	replayed int
-	results  int
-	pending  map[string]struct{}
-	onClose  func()
+	writeMu        sync.Mutex
+	mu             sync.Mutex
+	w              io.WriteCloser
+	closed         bool
+	written        int
+	replayed       int
+	results        int
+	pending        map[string]struct{}
+	onClose        func()
+	firstWriteDone atomic.Bool
 }
 
 func newStdinSession(w io.WriteCloser) *stdinSession {
@@ -59,23 +63,46 @@ func newStdinSession(w io.WriteCloser) *stdinSession {
 }
 
 func (s *stdinSession) writeUser(text, priority string) (string, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed {
+		s.mu.Unlock()
 		return "", fmt.Errorf("stdin 已關閉")
 	}
 	id := uuid.NewString()
+	// 先登記 pending，CLI 若在 Write 返回前就重播，noteReplay 才對得上。
+	s.pending[id] = struct{}{}
+	s.written++
+	s.mu.Unlock()
+
 	line, err := encodeUserStdin(text, id, priority)
 	if err != nil {
+		s.rollbackWrite(id)
 		return "", err
 	}
 	if _, err := s.w.Write(line); err != nil {
+		s.rollbackWrite(id)
 		return "", err
 	}
-	s.written++
-	s.pending[id] = struct{}{}
 	return id, nil
 }
+
+func (s *stdinSession) rollbackWrite(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.pending[id]; ok {
+		delete(s.pending, id)
+		if s.written > 0 {
+			s.written--
+		}
+	}
+}
+
+func (s *stdinSession) markFirstWriteDone() { s.firstWriteDone.Store(true) }
+
+func (s *stdinSession) firstPromptReady() bool { return s.firstWriteDone.Load() }
 
 // noteReplay 只承認自己寫入的 uuid。子 agent 或其他 user 重播不算。
 func (s *stdinSession) noteReplay(id string) {

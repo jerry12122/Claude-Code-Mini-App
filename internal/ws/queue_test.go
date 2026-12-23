@@ -109,6 +109,10 @@ func (fakeClaude) Run(ctx context.Context, opts agent.RunOptions, cb agent.Event
 		<-ctx.Done()
 		return ctx.Err()
 	}
+	if strings.Contains(opts.Prompt, "noreply") {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	if strings.Contains(opts.Prompt, "lingersteer") {
 		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
 		cb(agent.Event{Type: agent.EventDone})

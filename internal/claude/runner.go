@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
@@ -168,22 +169,50 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 
 	in := newStdinSession(stdin)
 	in.onClose = opts.OnSteerClosed
-	_, writeErr := in.writeUser(opts.Prompt, "")
-	if writeErr != nil {
-		slog.Error(fmt.Sprintf("[claude] 寫入第一則 prompt 失敗: %v", writeErr))
-		_ = in.close()
-	} else if opts.Steer == nil {
-		// 本輪不接受插話：第一則寫完就關 stdin，行為接近舊的一次寫完。
-		_ = in.close()
-	} else {
-		go in.pumpSteer(ctx, opts.Steer)
-	}
 
-	sessionID, lineCount, scanErr := r.readStream(stdout, cb, opts, in)
+	var promptWritten atomic.Bool
+	var sawOutput atomic.Bool
+	writeDone := make(chan error, 1)
+	stopReject := startClaudeSteerRejector(ctx, opts.Steer)
+
+	// 先讀 stdout，prompt 在另一條 goroutine 寫。CLI 還沒讀 stdin 時，大 prompt 才不會把讀取端一起卡住。
+	go func() {
+		_, err := in.writeUser(opts.Prompt, "")
+		if err != nil {
+			slog.Error(fmt.Sprintf("[claude] 寫入第一則 prompt 失敗: %v", err))
+			_ = in.close()
+			stopReject()
+			writeDone <- err
+			return
+		}
+		promptWritten.Store(true)
+		in.markFirstWriteDone()
+		if opts.Steer == nil {
+			// 本輪不接受插話：第一則寫完就關 stdin，行為接近舊的一次寫完。
+			_ = in.close()
+			stopReject()
+			writeDone <- nil
+			return
+		}
+		stopReject()
+		writeDone <- nil
+		in.pumpSteer(ctx, opts.Steer)
+	}()
+
+	watchDone := make(chan struct{})
+	go watchClaudeNoOutput(ctx, watchDone, &sawOutput, &promptWritten, cb)
+
+	sessionID, lineCount, scanErr := r.readStream(stdout, func(e agent.Event) {
+		sawOutput.Store(true)
+		cb(e)
+	}, opts, in)
+	close(watchDone)
 	if scanErr != nil {
 		slog.Error(fmt.Sprintf("[claude] scanner 錯誤: %v", scanErr))
 	}
 	_ = in.close()
+	stopReject()
+	writeErr := <-writeDone
 
 	waitErr := cmd.Wait()
 	stderr := stderrBuf.String()
@@ -203,6 +232,32 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 		return writeErr
 	}
 	return nil
+}
+
+// noOutputWarnAfter：啟動後這麼久還沒有任何 stdout，就提醒畫面並寫 WARN。測試可縮短。
+var noOutputWarnAfter = 60 * time.Second
+
+func watchClaudeNoOutput(ctx context.Context, done <-chan struct{}, sawOutput, promptWritten *atomic.Bool, cb agent.EventCallback) {
+	timer := time.NewTimer(noOutputWarnAfter)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return
+	case <-ctx.Done():
+		return
+	case <-timer.C:
+	}
+	if sawOutput.Load() {
+		return
+	}
+	written := "還沒寫完"
+	if promptWritten.Load() {
+		written = "已寫完"
+	}
+	slog.Warn(fmt.Sprintf("[claude] 啟動後 %s 沒有任何輸出，prompt %s", noOutputWarnAfter, written))
+	if cb != nil {
+		cb(agent.Event{Type: agent.EventActivity, Text: "Claude 還沒有開始回應"})
+	}
 }
 
 // streamState 追蹤單次 Run 的串流進度（同一則 assistant 可能先 delta 再送完整 assistant，後者需略過）。

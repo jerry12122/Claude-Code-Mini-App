@@ -136,6 +136,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		return
 	}
 	t.runner = runner
+	t.reportStamps = loadTaskReportStamps(h.database, h.sessionID, userMsgID)
 	if agent.SupportsSteer(runner) {
 		ch := make(chan agent.SteerRequest, 8)
 		t.opts.Steer = ch

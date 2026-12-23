@@ -428,14 +428,16 @@ func (h *wsConn) onInterrupt(msg clientMsg) {
 	}
 	// kiroacp 等授權時子進程在等我們回覆，直接強制取消。
 	if _, waiting := permPending(h.sessionID); waiting || questionPending(h.sessionID) != nil {
+		h.pauseQueueNow()
 		if !dropStalePrompts(h.sessionID) { // 沒有任務支撐的殘留項目直接清掉；有任務則照舊取消
 			taskCancel(h.sessionID)
 		}
-		h.pauseQueue()
 		return
 	}
-	if taskInterrupt(h.sessionID) {
-		h.pauseQueue()
+	if taskIsActive(h.sessionID) {
+		// 先暫停佇列再取消，避免卡住的插話改走 Dispatch 時搶在暫停前啟動下一則。
+		h.pauseQueueNow()
+		taskInterrupt(h.sessionID)
 	} else if clearStaleAwaitingConfirm(h.database, h.sessionID) {
 		h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
 	}

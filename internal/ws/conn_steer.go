@@ -7,12 +7,18 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"log/slog"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 )
+
+// steerAckTimeout：等 runner 確認插話的上限。測試可縮短。
+var steerAckTimeout = 10 * time.Second
+
+var errSteerNotStarted = fmt.Errorf("runner 還沒開始寫入插話")
 
 type steerInbox struct {
 	ch     chan agent.SteerRequest
@@ -48,6 +54,16 @@ func lookupSteerInbox(sessionID string) *steerInbox {
 	return v.(*steerInbox)
 }
 
+type steerInflight struct {
+	done chan struct{}
+}
+
+var steerInflightReqs sync.Map // session\x00actor\x00requestID → *steerInflight
+
+func steerInflightKey(sessionID, actor, requestID string) string {
+	return sessionID + "\x00" + actor + "\x00" + requestID
+}
+
 func (h *wsConn) onSteer(msg clientMsg) {
 	h.dispatcher.Steer(msg)
 }
@@ -74,6 +90,28 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 		return
 	}
 	defer release()
+
+	if input.RequestID != "" {
+		key := steerInflightKey(d.sessionID, d.actor, input.RequestID)
+		flight := &steerInflight{done: make(chan struct{})}
+		if actual, loaded := steerInflightReqs.LoadOrStore(key, flight); loaded {
+			<-actual.(*steerInflight).done
+			accepted, accErr := d.database.InputAccepted(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs)
+			if accErr != nil {
+				reject(accErr)
+				return
+			}
+			if accepted {
+				d.reply(serverMsg{Type: "input_accepted", RequestID: input.RequestID, Value: "steer"})
+			}
+			return
+		}
+		defer func() {
+			close(flight.done)
+			steerInflightReqs.CompareAndDelete(key, flight)
+		}()
+	}
+
 	dl := dispatchLock(d.sessionID)
 	dl.Lock()
 	locked := true
@@ -122,13 +160,28 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 		reject(err)
 		return
 	}
-	if err := deliverSteer(box, prompt); err != nil {
+	// 等 Ack 時放開 dispatchLock，避免 BroadcastQueue 與排程被同一個會話卡住。
+	locked = false
+	dl.Unlock()
+
+	started := &atomic.Bool{}
+	if err := deliverSteer(box, prompt, started); err != nil {
+		if started.Load() {
+			// 已經開始寫，不能再排一次，否則 CLI 可能收到兩份。
+			box.turn.broadcastSteer(steerMsg)
+			if input.RequestID != "" {
+				if _, recErr := d.database.RecordInputReceipt(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs); recErr != nil {
+					slog.Info(fmt.Sprintf("[ws] steer receipt: %v", recErr))
+				}
+				d.reply(serverMsg{Type: "input_accepted", RequestID: input.RequestID, Value: "steer"})
+			}
+			d.reply(serverMsg{Type: "steer_result", RequestID: input.RequestID, Value: "steer"})
+			return
+		}
 		// 只刪插話列。附件留給接著的排隊，這時還沒有佇列引用，傳 ID 會把附件列一起刪掉。
 		if delErr := d.database.DeleteImageMessage(d.sessionID, steerMsg.ID, nil); delErr != nil {
 			slog.Info(fmt.Sprintf("[ws] 撤回未送出的插話: %v", delErr))
 		}
-		locked = false
-		dl.Unlock()
 		d.fallbackSteerToQueue(input)
 		return
 	}
@@ -142,15 +195,17 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 	d.reply(serverMsg{Type: "steer_result", RequestID: input.RequestID, Value: "steer"})
 }
 
-func deliverSteer(box *steerInbox, prompt string) error {
+func deliverSteer(box *steerInbox, prompt string, started *atomic.Bool) error {
 	if box == nil || box.closed.Load() {
 		return fmt.Errorf("stdin 已關閉")
 	}
 	ack := make(chan error, 1)
-	req := agent.SteerRequest{Text: prompt, Ack: ack}
+	req := agent.SteerRequest{Text: prompt, Ack: ack, Started: started}
 	if !sendSteerReq(box, req) {
 		return fmt.Errorf("stdin 已關閉")
 	}
+	timer := time.NewTimer(steerAckTimeout)
+	defer timer.Stop()
 	select {
 	case err := <-ack:
 		return err
@@ -158,6 +213,16 @@ func deliverSteer(box *steerInbox, prompt string) error {
 		return ackOrClosed(ack)
 	case <-steerCanceled(box):
 		return ackOrClosed(ack)
+	case <-timer.C:
+		if started != nil && started.Load() {
+			select {
+			case err := <-ack:
+				return err
+			default:
+				return fmt.Errorf("插話已開始寫入但尚未確認")
+			}
+		}
+		return errSteerNotStarted
 	}
 }
 

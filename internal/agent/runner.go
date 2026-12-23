@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 )
 
 // ErrHandoff 表示復原策略建議換新會話；不代表已證明 session 永久損壞。
@@ -56,6 +57,8 @@ type RunOptions struct {
 type SteerRequest struct {
 	Text string
 	Ack  chan error
+	// Started 在 runner 開始把這則插話寫進 CLI 時設為 true。逾時時用來判斷能不能改排隊。
+	Started *atomic.Bool
 }
 
 const QuestionMaxBytes = 16000
@@ -103,6 +106,7 @@ const (
 	EventToolStarted     EventType = "tool_started"
 	EventToolCompleted   EventType = "tool_completed"
 	EventCompactBoundary EventType = "compact_boundary" // 只代表頂層 native compact_boundary，不是成功
+	EventPromptReplay    EventType = "prompt_replay"    // CLI 重播了我們寫入的使用者 prompt，代表已讀到
 )
 
 // PermissionDenial 是 Claude 特有的授權拒絕資訊，其他工具可忽略。
