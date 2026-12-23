@@ -68,7 +68,15 @@
 
 確認的事：CLI 在 `SessionStart` hook 跑完前不讀 stdin；這時 prompt 超過管線緩衝就會卡住，畫面和使用者看到的一樣。
 
-**推測（沒有在 Windows 驗過）：** 使用者那次為什麼卡了 12 分鐘以上、而不是等 hook 跑完就好。最可能是第 4 點的互相等，例如 hook 的輸出先塞滿 stdout。確認方式：按停止後，`logs/server.log` 會出現 `[claude] 寫入第一則 prompt 失敗`，同一輪的 `run 結束` 是 `ok=false`、`lines` 接近 0。有這兩行就確定是這個原因。
+**Windows 已確認是同一個原因**（2026-12-23）。使用者按停止後，日誌出現：
+
+```
+[claude] 寫入第一則 prompt 失敗: write |1: The pipe has been ended.
+```
+
+這行只會在第一則 prompt 還沒寫完、管線就被關掉時出現，表示那一輪從頭到尾都停在寫 prompt。
+
+**仍是推測：** CLI 為什麼 12 分鐘以上都沒有讀 stdin。最可能是第 4 點的互相等，例如 hook 的輸出先塞滿 stdout。不影響修法，下面的做法 1 兩種情況都能解。
 
 **同一個問題還會擴大**
 
