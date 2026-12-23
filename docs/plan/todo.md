@@ -18,6 +18,7 @@
 - [ ] Antigravity 後續驗收：真實 CLI 多輪對話、權限模式、帳戶配額與 TG WebView；回合 Token 統計串接待補（見 [整合計劃](agy-integration.md)）；補充（2026-11-18 核對）：「回合 Token 統計」不是只補 agy 一條線，而是尚未設計的跨 provider 資料流（`agent.Event` 沒有用量欄位；`internal/usage` 的單回合 `Info` 與 `FromClaudeResult` 等解析函式沒有呼叫者，2026-12-17 已刪除，該套件其餘部分則被額度功能使用）。已寫設計草案並建議預設不做，待使用者決定（見 [草案](todo/turn-token-usage.md)）
 - [x] 附件輸入與聊天呈現：輸入框內佔位／重試、訊息附件卡片、驗證預覽與歷史持久化；實機驗證待補（見 [計劃](todo/attachment-experience.md)）
 - [ ] Claude ask 規則走 miniapp 授權：瀏覽器已驗（2026-11-18，臨時實例，`bypassPermissions`，既有 `Bash(curl *)`）：面板顯示 `Bash` 與 `curl --version`；允許後同輪執行（回覆為 curl 8.8.0）；拒絕後不執行、也不再跳第二次允許。單元測試 `TestClaudeAsker`／handoff 通過。另有全域開關「Claude 完全跳過授權」（`claudeAutoAllowAsk`，預設關，開啟需確認）：只對 `bypassPermissions` 的 Claude run 自動允許 ask 規則詢問，回覆與 server log 各留一行摘要（最多 200 字元）。尚未做：桌面版、Telegram 通知、連續 20 次、等待超過 5 分鐘、未命中規則不詢問。開關的真實 `claude -p` 端到端已驗（2026-11-18）：關有面板、開無面板且回覆有稽核行、`AskUserQuestion` 仍提問、`deny` 仍擋（見 [計劃](todo/claude-permission-prompt.md)）
+- [ ] 插話（回合進行中把訊息送進正在跑的 agent，任務模式需求 8）：使用者 2026-12-23 決定要做。只需要回合期間 stdin 保持開著，不依賴常駐 agent 主機；先做 Claude（`--input-format stream-json`），其他 agent 視實測結果，不行就退回排隊／立刻執行。會改到 CLAUDE.md 的架構決策（見 [需求、現況與做法](todo/session-steer.md)）
 - [ ] 手機實機驗證：TG WebView（iOS／Android）📎 檔案選擇器、佇列 UI
 - [x] 驗證 Codex／Cursor／Kiro 能以絕對路徑讀取工作目錄外的圖片（2026-11-18）：claude／codex／kiroacp／antigravity／cursor 皆讀到影像且像素核對正確；測試路徑是 `workspace/rooms/…`，不是真實附件上傳流程，附件流程的實機驗證仍待補（見 [supervisor 試跑紀錄](todo/supervisor-room.md)）
 - [ ] （未來優化，2026-10-06 決定暫緩）agent 圖片的 session／分享驗證與歷史 URL 遷移；目前 `internal/static/uploads` 仍由公開靜態路由讀取，需先確認相容性與授權載入方式
