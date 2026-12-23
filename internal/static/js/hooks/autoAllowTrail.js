@@ -58,6 +58,36 @@ function autoAllowRecordFromEvent(msg) {
   return null;
 }
 
+function autoAllowCountsFromMessages(messages) {
+  const counts = new Map();
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (!m || m.id == null) continue;
+    const n = Array.isArray(m.autoAllows) ? m.autoAllows.length
+      : (Array.isArray(m.auto_allows) ? m.auto_allows.length : 0);
+    if (n > 0) counts.set(m.id, n);
+  }
+  return counts;
+}
+
+function mergeAutoAllowCounts(counts, messages) {
+  const next = counts instanceof Map ? counts : new Map();
+  for (const [id, n] of autoAllowCountsFromMessages(messages)) next.set(id, n);
+  return next;
+}
+
+// 用同步更新的筆數判斷有沒有漏，不看要等 render 才更新的畫面狀態。
+function acceptAutoAllowCount(counts, msg) {
+  const rec = autoAllowRecordFromEvent(msg);
+  const count = Number(msg && msg.auto_allow_count) || 0;
+  const id = msg && msg.id;
+  if (!rec || count < 1 || id == null) return { ok: false, duplicate: false };
+  const current = counts.get(id) || 0;
+  if (count === current) return { ok: true, duplicate: true };
+  if (count !== current + 1) return { ok: false, duplicate: false };
+  counts.set(id, count);
+  return { ok: true, duplicate: false };
+}
+
 function applyAutoAllowEvent(messages, msg) {
   const list = Array.isArray(messages) ? messages : [];
   const rec = autoAllowRecordFromEvent(msg);

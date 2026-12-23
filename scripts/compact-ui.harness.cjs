@@ -16,7 +16,7 @@ const files = [
   'hooks/quotaMetrics.js', 'hooks/forwardPrompt.js', 'ui/icons.js', 'ui/uiAtoms.js', 'core/desktopFolder.js', 'ui/FolderPickButton.js', 'ui/WorkDirPicker.js', 'ui/ErrorBoundary.js', 'hooks/useChatComposer.js',
   'chat/AttachmentCards.js', 'hooks/agentProfiles.js', 'chat/ChatHeader.js', 'chat/ComposerTools.js', 'chat/SessionActionCards.js', 'chat/ReplyOptions.js', 'hooks/secretCrypto.js', 'hooks/secretPrompts.js', 'chat/SecretCards.js',
   'hooks/quotaResumeBanner.js', 'chat/QuotaResumeBanner.js', 'chat/AccountSwitchCard.js', 'chat/VirtualMessages.js',
-  'hooks/useChatSocket.js', 'hooks/autoAllowTrail.js', 'chat/AutoAllowTrail.js', 'chat/ChatView.js',
+  'hooks/autoAllowTrail.js', 'hooks/useChatSocket.js', 'chat/AutoAllowTrail.js', 'chat/ChatView.js',
 ].filter((file) => fs.existsSync(path.join(root, file)));
 
 const frames = [];

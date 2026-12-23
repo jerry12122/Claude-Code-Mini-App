@@ -236,6 +236,7 @@ function createHarness() {
   ctx.Date = class FakeDate extends Date { static now() { return nowMs; } };
   vm.runInContext(read('hooks/quotaResumeBanner.js'), ctx);
   vm.runInContext(read('hooks/secretPrompts.js'), ctx);
+  vm.runInContext(read('hooks/autoAllowTrail.js'), ctx);
   vm.runInContext(read('hooks/useChatSocket.js'), ctx);
 
   function mount(props) {

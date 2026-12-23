@@ -106,3 +106,156 @@ test('只有自動允許、沒有正文的回覆仍留在時間軸', () => {
   assert.match(chat, /m\.autoAllows/);
   assert.match(chat, /<AutoAllowTrail /);
 });
+
+test('同步筆數用 Map 判斷，連續加一不重連，跳號才失敗', () => {
+  const counts = new Map();
+  assert.equal(context.acceptAutoAllowCount(counts, {
+    id: 7, auto_allow: { tool: 'Bash', content: 'one' }, auto_allow_count: 1,
+  }).ok, true);
+  assert.equal(context.acceptAutoAllowCount(counts, {
+    id: 7, auto_allow: { tool: 'Bash', content: 'two' }, auto_allow_count: 2,
+  }).ok, true);
+  assert.equal(counts.get(7), 2);
+  assert.equal(context.acceptAutoAllowCount(counts, {
+    id: 7, auto_allow: { tool: 'Bash', content: 'four' }, auto_allow_count: 4,
+  }).ok, false);
+});
+
+function createDeferredReact() {
+  const store = [];
+  const effects = [];
+  const pending = [];
+  let cursor = 0;
+  return {
+    effects,
+    useState(init) {
+      const i = cursor++;
+      if (store[i] === undefined) store[i] = typeof init === 'function' ? init() : init;
+      return [store[i], (value) => {
+        pending.push(() => {
+          store[i] = typeof value === 'function' ? value(store[i]) : value;
+        });
+      }];
+    },
+    useRef(init) {
+      const i = cursor++;
+      if (store[i] === undefined) store[i] = { current: init };
+      return store[i];
+    },
+    useEffect(fn) { effects.push(fn); },
+    useCallback(fn) { return fn; },
+    useMemo(fn) { return fn(); },
+    rewind() { cursor = 0; effects.length = 0; },
+    flush() {
+      while (pending.length) pending.shift()();
+    },
+  };
+}
+
+function bind(context, react) {
+  context.useState = react.useState.bind(react);
+  context.useRef = react.useRef.bind(react);
+  context.useEffect = react.useEffect.bind(react);
+  context.useLayoutEffect = react.useEffect.bind(react);
+  context.useCallback = react.useCallback.bind(react);
+  context.useMemo = react.useMemo.bind(react);
+}
+
+function mountSocket(deferred) {
+  const root = path.join(__dirname, '..', 'internal', 'static', 'js');
+  const hookContext = {
+    Intl, Date, Object, Array, Map, Set, JSON, Math, Number, Promise, String,
+    console,
+    isTelegram: false,
+    isGuestMode: false,
+    socketMessageLimit: 16 * 1024 * 1024,
+    AbortController: class { abort() {} },
+    setTimeout,
+    clearTimeout,
+    WebSocket: class {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSED = 3;
+      static CLOSING = 2;
+      constructor(url) {
+        this.url = url;
+        this.readyState = 1;
+        this.closeCount = 0;
+        hookContext.WebSocket.latest = this;
+      }
+      close() { this.closeCount += 1; this.readyState = 3; }
+      send() {}
+    },
+    document: { hidden: false, addEventListener() {}, removeEventListener() {}, hasFocus() { return false; } },
+    window: { addEventListener() {}, removeEventListener() {} },
+    normalizePermMode() { return 'default'; },
+    readInputModeForSession() { return 'agent'; },
+    wsURL(id) { return `ws://fixture/sessions/${id}/ws`; },
+    parseMarkdown(text) { return text; },
+    agentMarkdown(text) { return text; },
+    mapMessageRow(row) {
+      return {
+        ...row,
+        autoAllows: Array.isArray(row.auto_allows) ? row.auto_allows : (Array.isArray(row.autoAllows) ? row.autoAllows : []),
+      };
+    },
+    showToast() {},
+    apiFetch() { return Promise.resolve({ ok: true, json: async () => [] }); },
+  };
+  vm.createContext(hookContext);
+  vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'quotaResumeBanner.js'), 'utf8'), hookContext);
+  vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'secretPrompts.js'), 'utf8'), hookContext);
+  vm.runInContext(src, hookContext);
+  vm.runInContext(fs.readFileSync(path.join(root, 'hooks', 'useChatSocket.js'), 'utf8'), hookContext);
+  const session = { id: 'session-auto-allow', permission_mode: 'default', model: '', effort: '', input_mode: 'agent' };
+  const react = deferred;
+  bind(hookContext, react);
+  react.rewind();
+  hookContext.useChatSocket({
+    session,
+    agentType: 'claude',
+    showPermModeSelect: false,
+    showEffortSelect: false,
+  });
+  react.effects.forEach((effect) => effect());
+  return { hookContext, react, session };
+}
+
+test('延後更新時連續三筆自動允許不斷線，flush 後有三筆', async () => {
+  const react = createDeferredReact();
+  const { hookContext, session } = mountSocket(react);
+  react.flush();
+  const ws = hookContext.WebSocket.latest;
+  const deliver = (msg) => ws.onmessage({ data: JSON.stringify(msg) });
+  deliver({ type: 'sync', value: 'IDLE', queue: [], queue_paused: false });
+  deliver({ type: 'status', value: 'THINKING' });
+  deliver({ type: 'auto_allow', id: 7, auto_allow: { tool: 'Bash', content: 'one', at: 't1' }, auto_allow_count: 1 });
+  deliver({ type: 'auto_allow', id: 7, auto_allow: { tool: 'Bash', content: 'two', at: 't2' }, auto_allow_count: 2 });
+  deliver({ type: 'auto_allow', id: 7, auto_allow: { tool: 'Bash', content: 'three', at: 't3' }, auto_allow_count: 3 });
+  assert.equal(ws.closeCount, 0);
+  react.flush();
+  bind(hookContext, react);
+  react.rewind();
+  const view = hookContext.useChatSocket({
+    session,
+    agentType: 'claude',
+    showPermModeSelect: false,
+    showEffortSelect: false,
+  });
+  const reply = [...view.messages].reverse().find((m) => m.role === 'claude');
+  assert.equal(reply && reply.autoAllows && reply.autoAllows.length, 3);
+  assert.equal(reply.autoAllows[2].content, 'three');
+});
+
+test('延後更新時跳號才重連', () => {
+  const react = createDeferredReact();
+  const { hookContext } = mountSocket(react);
+  react.flush();
+  const ws = hookContext.WebSocket.latest;
+  const deliver = (msg) => ws.onmessage({ data: JSON.stringify(msg) });
+  deliver({ type: 'sync', value: 'IDLE', queue: [], queue_paused: false });
+  deliver({ type: 'status', value: 'THINKING' });
+  deliver({ type: 'auto_allow', id: 7, auto_allow: { tool: 'Bash', content: 'one', at: 't1' }, auto_allow_count: 1 });
+  deliver({ type: 'auto_allow', id: 7, auto_allow: { tool: 'Bash', content: 'three', at: 't3' }, auto_allow_count: 3 });
+  assert.equal(ws.closeCount, 1);
+});

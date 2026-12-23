@@ -70,6 +70,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   const [messages, setMessages]   = useState([]);
   const messagesRef = useRef([]);
   messagesRef.current = messages;
+  const autoAllowCountRef = useRef(new Map());
   const [state, setState]         = useState('IDLE');
   const [question, setQuestion] = useState(null);
   const [questionError, setQuestionError] = useState('');
@@ -194,6 +195,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     activeSessionRef.current = session.id;
     readIDsRef.current = new Set();
     streamBuf.current = '';
+    autoAllowCountRef.current = new Map();
     setLiveActivity(null);
     setRunStartedAt(null);
     shellBuf.current = [];
@@ -432,11 +434,14 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           // 依穩定識別併入：WS sync／live 可能已先寫入，不能整份覆蓋。
           // HTTP 先於 WS 完成；舊帳號資料由之後 sync 的 scope 改綁偵測丟棄（見 tgApplySync）。
           const rows = hist.map(mapMessageRow);
+          mergeAutoAllowCounts(autoAllowCountRef.current, rows);
           setMessages((prev) => tgMergeList(prev, rows));
           if (tgPage) setTgPaging(tgPage);
         } else {
           // snapshot：截止當下可能還有一則進行中的回覆，但之後不會再更新，不顯示串流動畫。
-          setMessages(hist.map(mapMessageRow).map((r) => (guestSnapshot ? { ...r, streaming: false } : r)));
+          const mappedHist = hist.map(mapMessageRow).map((r) => (guestSnapshot ? { ...r, streaming: false } : r));
+          autoAllowCountRef.current = autoAllowCountsFromMessages(mappedHist);
+          setMessages(mappedHist);
           const lastClaude = [...hist].reverse().find((m) => m.role === 'claude' && m.status === 'pending');
           streamBuf.current = lastClaude ? (lastClaude.content || '') : '';
           setHistoryPaging({ nextCursor: hist[0]?.id || null, hasMore: hist.length === 100, loading: false });
@@ -498,6 +503,8 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           tgAbortRequest();
           setTgPaging((p) => p && { ...p, nextCursor: null, hasMore: null, loading: false, error: null, needsInit: true, retryAt: 0 });
         }
+        if (scopeChanged) autoAllowCountRef.current = autoAllowCountsFromMessages(mapped);
+        else mergeAutoAllowCounts(autoAllowCountRef.current, mapped);
         setMessages((prev) => tgApplySync(prev, mapped, scope, prevScope));
         if (msg.sync_state) setTgPaging((p) => (p ? { ...p, syncState: msg.sync_state } : p));
       };
@@ -628,6 +635,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           else if (msg.messages) {
             const rows = Array.isArray(msg.messages) ? msg.messages : JSON.parse(msg.messages);
             const mapped = rows.map(mapMessageRow);
+            autoAllowCountRef.current = autoAllowCountsFromMessages(mapped);
             const previous = messagesRef.current;
             const firstID = rows[0]?.id;
             const lastID = rows[rows.length - 1]?.id;
@@ -849,11 +857,12 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
         }
 
         if (msg.type === 'auto_allow') {
-          const preview = applyAutoAllowEvent(messagesRef.current || [], msg);
-          if (preview.needSync) {
+          const accepted = acceptAutoAllowCount(autoAllowCountRef.current, msg);
+          if (!accepted.ok) {
             ws.close();
             return;
           }
+          if (accepted.duplicate) return;
           setMessages((prev) => applyAutoAllowEvent(prev, msg).messages);
           return;
         }
@@ -1144,6 +1153,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
         if (stale()) return;
         if (!Array.isArray(rows)) throw new Error('無法讀取較早訊息');
         const mapped = rows.map(mapMessageRow);
+        mergeAutoAllowCounts(autoAllowCountRef.current, mapped);
         setMessages(prev => {
           const ids = new Set(prev.map(m => m.id));
           return [...mapped.filter(m => !ids.has(m.id)), ...prev];
