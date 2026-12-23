@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/gofiber/fiber/v2"
@@ -244,6 +246,181 @@ func TestTasksAPIReopenClearsResultAndUnpauses(t *testing.T) {
 	paused, err := database.QueuePaused(sessionID)
 	if err != nil || paused {
 		t.Fatalf("重新打開應解除佇列暫停 paused=%v err=%v", paused, err)
+	}
+}
+
+func TestTasksAPIInheritParentSettings(t *testing.T) {
+	database := testDB(t)
+	rooms := NewRoomsHandler(database, nil)
+	tasks := NewTasksHandler(database)
+	app := fiber.New(fiber.Config{DisableStartupMessage: true})
+	app.Post("/rooms", rooms.Create)
+	app.Post("/rooms/:id/tasks", tasks.Create)
+	app.Get("/tasks/:id", tasks.Get)
+	app.Get("/sessions", NewSessionHandler(database).List)
+
+	status, body := taskDo(t, app, "POST", "/rooms", map[string]any{"name": "任務空間", "mode": "tasks"})
+	if status != 201 {
+		t.Fatalf("建立任務空間 %d %s", status, body)
+	}
+	var room map[string]any
+	if err := json.Unmarshal(body, &room); err != nil {
+		t.Fatal(err)
+	}
+	roomID := room["id"].(string)
+	dir := t.TempDir()
+	status, body = taskDo(t, app, "POST", "/rooms/"+roomID+"/tasks", map[string]any{
+		"title": "先查原因", "goal": "找出登入失敗", "agent_type": "claude", "model": "opus",
+		"effort": "high", "permission_mode": "acceptEdits", "work_dir": dir, "branch": "feat-login",
+	})
+	if status != 201 {
+		t.Fatalf("建立父任務 %d %s", status, body)
+	}
+	var parent map[string]any
+	if err := json.Unmarshal(body, &parent); err != nil {
+		t.Fatal(err)
+	}
+
+	status, body = taskDo(t, app, "POST", "/rooms/"+roomID+"/tasks", map[string]any{
+		"title": "接著修", "parent_id": parent["id"],
+	})
+	if status != 201 {
+		t.Fatalf("繼承建立 %d %s", status, body)
+	}
+	var child map[string]any
+	if err := json.Unmarshal(body, &child); err != nil {
+		t.Fatal(err)
+	}
+	if child["parent_id"] != parent["id"] {
+		t.Fatalf("parent_id = %v", child["parent_id"])
+	}
+	if child["session_id"] == parent["session_id"] {
+		t.Fatal("繼承應開新會話，不可沿用父任務會話")
+	}
+	if child["agent_type"] != "claude" || child["model"] != "opus" || child["effort"] != "high" {
+		t.Fatalf("應沿用 agent／模型／思考強度：%v", child)
+	}
+	if child["permission_mode"] != "acceptEdits" || child["work_dir"] != dir || child["branch"] != "feat-login" {
+		t.Fatalf("應沿用權限／資料夾／分支：%v", child)
+	}
+
+	status, body = taskDo(t, app, "POST", "/rooms/"+roomID+"/tasks", map[string]any{
+		"title": "改用 Codex", "parent_id": parent["id"], "agent_type": "codex", "model": "",
+	})
+	if status != 201 {
+		t.Fatalf("覆寫 agent %d %s", status, body)
+	}
+	var overridden map[string]any
+	if err := json.Unmarshal(body, &overridden); err != nil {
+		t.Fatal(err)
+	}
+	if overridden["agent_type"] != "codex" || overridden["model"] != "" {
+		t.Fatalf("有指定的設定不該被父任務蓋掉：%v", overridden)
+	}
+	if overridden["work_dir"] != dir {
+		t.Fatalf("沒指定的資料夾仍應沿用：%v", overridden)
+	}
+
+	status, body = taskDo(t, app, "POST", "/rooms/"+roomID+"/tasks", map[string]any{
+		"title": "只換 Codex", "parent_id": parent["id"], "agent_type": "codex",
+	})
+	if status != 201 {
+		t.Fatalf("只換 agent %d %s", status, body)
+	}
+	var switched map[string]any
+	if err := json.Unmarshal(body, &switched); err != nil {
+		t.Fatal(err)
+	}
+	if switched["agent_type"] != "codex" || switched["model"] != "" || switched["effort"] != "" {
+		t.Fatalf("換 agent 且沒帶模型／思考強度時應改用預設：%v", switched)
+	}
+	if switched["permission_mode"] != "default" {
+		t.Fatalf("父任務權限對 Codex 無效時應退回 default：%v", switched)
+	}
+
+	if err := database.UpdateModel(parent["session_id"].(string), "sonnet"); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.UpdateEffort(parent["session_id"].(string), "low"); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.UpdatePermissionMode(parent["session_id"].(string), "bypassPermissions"); err != nil {
+		t.Fatal(err)
+	}
+	status, body = taskDo(t, app, "POST", "/rooms/"+roomID+"/tasks", map[string]any{
+		"title": "沿用目前會話", "parent_id": parent["id"],
+	})
+	if status != 201 {
+		t.Fatalf("沿用會話設定 %d %s", status, body)
+	}
+	var live map[string]any
+	if err := json.Unmarshal(body, &live); err != nil {
+		t.Fatal(err)
+	}
+	if live["model"] != "sonnet" || live["effort"] != "low" || live["permission_mode"] != "bypassPermissions" {
+		t.Fatalf("應沿用父任務會話目前的模型／思考強度／權限：%v", live)
+	}
+
+	otherDir := t.TempDir()
+	gitDir := filepath.Join(otherDir, ".git")
+	if err := os.Mkdir(gitDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(gitDir, "HEAD"), []byte("ref: refs/heads/other-branch\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	status, body = taskDo(t, app, "POST", "/rooms/"+roomID+"/tasks", map[string]any{
+		"title": "換資料夾", "parent_id": parent["id"], "work_dir": otherDir,
+	})
+	if status != 201 {
+		t.Fatalf("換資料夾 %d %s", status, body)
+	}
+	var moved map[string]any
+	if err := json.Unmarshal(body, &moved); err != nil {
+		t.Fatal(err)
+	}
+	if moved["work_dir"] != otherDir {
+		t.Fatalf("應使用新資料夾：%v", moved)
+	}
+	if moved["branch"] == "feat-login" {
+		t.Fatalf("換資料夾後不該沿用舊分支：%v", moved)
+	}
+	if moved["branch"] != "other-branch" {
+		t.Fatalf("換資料夾後應讀新資料夾的分支：%v", moved)
+	}
+
+	status, body = taskDo(t, app, "GET", "/sessions", nil)
+	if status != 200 {
+		t.Fatalf("sessions %d %s", status, body)
+	}
+	var sessions []map[string]any
+	if err := json.Unmarshal(body, &sessions); err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 0 {
+		t.Fatalf("繼承後的任務會話仍不該出現在一般列表：%v", sessions)
+	}
+
+	status, _ = taskDo(t, app, "POST", "/rooms/"+roomID+"/tasks", map[string]any{
+		"title": "沒有父任務", "parent_id": "missing-parent",
+	})
+	if status != 400 {
+		t.Fatalf("不存在的父任務應 400，got %d", status)
+	}
+
+	status, body = taskDo(t, app, "POST", "/rooms", map[string]any{"name": "另一個空間", "mode": "tasks"})
+	if status != 201 {
+		t.Fatalf("建立另一空間 %d %s", status, body)
+	}
+	var other map[string]any
+	if err := json.Unmarshal(body, &other); err != nil {
+		t.Fatal(err)
+	}
+	status, _ = taskDo(t, app, "POST", "/rooms/"+other["id"].(string)+"/tasks", map[string]any{
+		"title": "跨空間繼承", "parent_id": parent["id"],
+	})
+	if status != 400 {
+		t.Fatalf("跨空間父任務應 400，got %d", status)
 	}
 }
 

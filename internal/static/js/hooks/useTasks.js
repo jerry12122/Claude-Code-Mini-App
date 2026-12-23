@@ -120,6 +120,40 @@ function taskFormInit(defaults) {
     effort: d.effort || '',
     permission_mode: d.permission_mode || 'default',
     work_dir: d.work_dir || '',
+    parent_id: '',
+    branch: '',
+  };
+}
+
+function taskParentLiveSettings(parent) {
+  const session = parent && parent.session && typeof parent.session === 'object' ? parent.session : null;
+  const agentType = (session && session.agent_type) || (parent && parent.agent_type) || '';
+  return {
+    agent_type: agentType,
+    model: session && session.model != null ? session.model : ((parent && parent.model) || ''),
+    effort: session && session.effort != null ? session.effort : ((parent && parent.effort) || ''),
+    permission_mode: (session && session.permission_mode) || (parent && parent.permission_mode) || 'default',
+    work_dir: (parent && parent.work_dir) || '',
+    branch: (parent && parent.branch) || '',
+  };
+}
+
+/** 接續任務：標題與目標留空，設定沿用父任務（模型／思考強度／權限優先用會話目前值）。 */
+function taskFormInitFromParent(parent, defaults) {
+  const form = taskFormInit(defaults);
+  if (!parent) return form;
+  const live = taskParentLiveSettings(parent);
+  return {
+    ...form,
+    agent_type: live.agent_type || form.agent_type,
+    model: live.model || '',
+    effort: live.agent_type === 'cursor' ? '' : (live.effort || ''),
+    permission_mode: live.permission_mode || 'default',
+    work_dir: live.work_dir || form.work_dir,
+    parent_id: parent.id || '',
+    parent_work_dir: live.work_dir || '',
+    parent_branch: live.branch || '',
+    branch: live.branch || '',
   };
 }
 
@@ -134,7 +168,7 @@ function taskFormError(form) {
 }
 
 function taskFormBody(form) {
-  return {
+  const body = {
     title: String(form.title || '').trim(),
     goal: String(form.goal || '').trim(),
     agent_type: form.agent_type || 'claude',
@@ -143,6 +177,15 @@ function taskFormBody(form) {
     permission_mode: form.permission_mode || 'default',
     work_dir: String(form.work_dir || '').trim(),
   };
+  const parentId = String(form && form.parent_id || '').trim();
+  if (parentId) {
+    body.parent_id = parentId;
+    const workDir = String(form.work_dir || '').trim();
+    const parentDir = String(form.parent_work_dir || '').trim();
+    const branch = String(form.branch || '').trim();
+    if (branch && workDir === parentDir) body.branch = branch;
+  }
+  return body;
 }
 
 async function taskReadError(res, fallback) {

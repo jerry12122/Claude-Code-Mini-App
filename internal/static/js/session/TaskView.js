@@ -12,6 +12,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [formParent, setFormParent] = useState(null);
   const [busy, setBusy] = useState('');
   const [actionError, setActionError] = useState('');
   const [isWideTask, setIsWideTask] = useState(false);
@@ -51,7 +52,10 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
 
   useEffect(() => {
     if (!loaded) return;
-    const next = pickDefaultTaskId(tasks, taskId || readOpenTask(roomId));
+    const preferred = taskId || readOpenTask(roomId);
+    // 剛建立的任務可能還沒出現在列表裡，先留在該 id，避免被預設任務蓋回去。
+    if (preferred && !tasks.some((item) => item.id === preferred)) return;
+    const next = pickDefaultTaskId(tasks, preferred);
     if (next && next !== taskId) {
       rememberOpenTask(roomId, next);
       setTaskId(next);
@@ -87,6 +91,9 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
 
   const showOwnList = !sidebarVisible;
   const compact = !isWideTask;
+  const parentTask = task && task.parent_id ? tasks.find((item) => item.id === task.parent_id) : null;
+  const openCreateForm = () => { setFormParent(null); setFormOpen(true); };
+  const openContinueForm = () => { if (!task) return; setFormParent(task); setFormOpen(true); };
   const list = room ? (
     <TasksSection room={room} activeTaskId={taskId} onOpenTask={openTask} />
   ) : null;
@@ -114,6 +121,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
                   {taskStateLabel(task.state)}
                   {' · '}{taskAgentLabel(task.agent_type)}
                   {' · '}{task.model || '預設模型'}
+                  {parentTask ? ' · 接續自 ' + parentTask.title : ''}
                 </p>
               ) : (
                 <p className="truncate text-xs text-ra-t4">{room ? room.name : '載入中…'}</p>
@@ -122,6 +130,10 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
           )}
           {compact ? null : (
             <>
+              {task ? (
+                <button type="button" onClick={openContinueForm}
+                  className="ra-btn shrink-0">接續這個任務</button>
+              ) : null}
               {task && taskCanCancel(task) ? (
                 <button type="button" disabled={!!busy} onClick={() => runAction('cancel')}
                   className="ra-btn ra-btn-danger shrink-0">{busy === 'cancel' ? '停止中…' : '停止'}</button>
@@ -140,7 +152,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
             <button type="button" onClick={() => setMembersOpen(true)} aria-label="開啟成員" aria-expanded={membersOpen}
               className="task-icon-btn flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg px-2 text-sm font-semibold text-ra-t2 hover:bg-ra-raised">成員</button>
           ) : null}
-          <button type="button" onClick={() => setFormOpen(true)} aria-label="新增任務"
+          <button type="button" onClick={openCreateForm} aria-label="新增任務"
             className="task-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg font-semibold text-violet-400 hover:bg-violet-500/10">＋</button>
         </div>
         {compact ? (
@@ -154,11 +166,16 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
                   {taskStateLabel(task.state)}
                   {' · '}{taskAgentLabel(task.agent_type)}
                   {' · '}{task.model || '預設模型'}
+                  {parentTask ? ' · 接續自 ' + parentTask.title : ''}
                 </p>
               ) : (
                 <p className="truncate text-xs text-ra-t4">{room ? room.name : '載入中…'}</p>
               )}
             </div>
+            {task ? (
+              <button type="button" onClick={openContinueForm} aria-label="接續這個任務"
+                className="ra-btn shrink-0">接續</button>
+            ) : null}
             {task && taskCanCancel(task) ? (
               <button type="button" disabled={!!busy} onClick={() => runAction('cancel')}
                 className="ra-btn ra-btn-danger shrink-0">{busy === 'cancel' ? '停止中…' : '停止'}</button>
@@ -227,8 +244,8 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
         ) : null}
       </div>
       {formOpen && room ? (
-        <TaskFormModal roomId={room.id} defaults={room.task_defaults} onClose={() => setFormOpen(false)}
-          onCreated={(created) => { setFormOpen(false); if (created && created.id) openTask(room.id, created.id); }} />
+        <TaskFormModal roomId={room.id} defaults={room.task_defaults} parent={formParent} onClose={() => { setFormOpen(false); setFormParent(null); }}
+          onCreated={(created) => { setFormOpen(false); setFormParent(null); if (created && created.id) openTask(room.id, created.id); }} />
       ) : null}
     </section>
   );

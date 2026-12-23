@@ -397,6 +397,13 @@ def main():
                     expect(dialog.get_by_label("目標")).to_be_visible()
                     page.keyboard.press("Escape")
                     expect(dialog).to_have_count(0)
+                    page.locator("[data-task-screen='r1']").get_by_role("button", name="接續這個任務").click()
+                    expect(dialog).to_be_visible()
+                    expect(dialog.get_by_role("heading", name="接續這個任務")).to_be_visible()
+                    expect(dialog.get_by_text("不複製對話")).to_be_visible()
+                    expect(dialog.get_by_label("標題")).to_have_value("")
+                    page.keyboard.press("Escape")
+                    expect(dialog).to_have_count(0)
                     assert_no_overflow(page, f"width {width}", require_touch=touch)
                     ctx.close()
 
