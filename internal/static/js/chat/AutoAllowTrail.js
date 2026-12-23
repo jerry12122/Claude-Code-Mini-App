@@ -9,7 +9,7 @@ function AutoAllowTrail({ items, messageId }) {
   const summary = autoAllowSummary(list);
   return (
     <details
-      className="ra-auto-allow min-w-0 max-w-full"
+      className="ra-auto-allow group min-w-0 max-w-full"
       open={open}
       onToggle={(e) => {
         const next = e.currentTarget.open;
@@ -22,6 +22,7 @@ function AutoAllowTrail({ items, messageId }) {
         title={summary}
       >
         <span className="min-w-0 flex-1 truncate whitespace-nowrap">{summary}</span>
+        <span className="ra-chevron shrink-0 group-open:rotate-180" aria-hidden="true">⌄</span>
       </summary>
       <div className="ra-auto-allow-body mt-1 max-h-48 overflow-auto app-scroll rounded-md border border-ra-line-soft bg-ra-sunken px-2 py-1.5">
         {list.map((item, i) => (

@@ -815,6 +815,11 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           else setMessages(prev => {
             if (msg.id && prev.some(m => m.id === msg.id)) return prev;
             if (msg.kind === 'steer' && msg.reply_id) {
+              const last = prev[prev.length - 1];
+              // 自動允許可能比插話的 user_message 先到，新回覆泡泡已在最後。
+              if (last && last.role === 'claude' && last.id === msg.reply_id) {
+                return [...prev.slice(0, -1), row, last];
+              }
               const closed = prev.map((m, i) => i === prev.length - 1 && m.role === 'claude'
                 ? { ...m, streaming: false, status: m.status === 'pending' ? 'done' : m.status }
                 : m);
@@ -844,7 +849,12 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
         }
 
         if (msg.type === 'auto_allow') {
-          setMessages((prev) => applyAutoAllowEvent(prev, msg));
+          const preview = applyAutoAllowEvent(messagesRef.current || [], msg);
+          if (preview.needSync) {
+            ws.close();
+            return;
+          }
+          setMessages((prev) => applyAutoAllowEvent(prev, msg).messages);
           return;
         }
 

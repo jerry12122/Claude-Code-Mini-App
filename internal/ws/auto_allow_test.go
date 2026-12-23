@@ -60,7 +60,7 @@ func TestAppendAutoAllowKeepsBodySeparateAndSplitsParagraphs(t *testing.T) {
 	}
 	var sawAllow, sawStreaming bool
 	for _, msg := range sent {
-		if msg.Type == "auto_allow" && msg.ID == msgID && len(msg.AutoAllows) == 1 {
+		if msg.Type == "auto_allow" && msg.ID == msgID && msg.AutoAllow != nil && msg.AutoAllowCount == 1 && len(msg.AutoAllows) == 0 {
 			sawAllow = true
 		}
 		if msg.Type == "status" && msg.Value == StateStreaming {
@@ -72,6 +72,17 @@ func TestAppendAutoAllowKeepsBodySeparateAndSplitsParagraphs(t *testing.T) {
 	}
 	if sawStreaming {
 		t.Fatal("自動允許紀錄不可把狀態切成 STREAMING")
+	}
+
+	turn.appendAutoAllow("Bash", "echo second")
+	var second *serverMsg
+	for i := range sent {
+		if sent[i].Type == "auto_allow" && sent[i].AutoAllowCount == 2 {
+			second = &sent[i]
+		}
+	}
+	if second == nil || second.AutoAllow == nil || second.AutoAllow.Content != "echo second" || len(second.AutoAllows) != 0 {
+		t.Fatalf("第二次只應送新的那一筆: %+v", sent)
 	}
 }
 
@@ -131,12 +142,14 @@ func TestAppendAutoAllowFollowsCurrentMessageAfterSteerSplit(t *testing.T) {
 
 func TestRedactGuestAutoAllows(t *testing.T) {
 	long := strings.Repeat("z", 250)
+	rec := db.AutoAllow{Tool: "Bash", Content: long}
 	msg := redactGuestAutoAllows(serverMsg{
-		Type:       "auto_allow",
-		AutoAllows: []db.AutoAllow{{Tool: "Bash", Content: long}},
+		Type:           "auto_allow",
+		AutoAllow:      &rec,
+		AutoAllowCount: 1,
 	})
-	if msg.AutoAllows[0].Content != strings.Repeat("z", 200) {
-		t.Fatalf("即時事件也要截斷: %q", msg.AutoAllows[0].Content)
+	if msg.AutoAllow == nil || msg.AutoAllow.Content != strings.Repeat("z", 200) {
+		t.Fatalf("即時事件也要截斷: %+v", msg.AutoAllow)
 	}
 	raw, err := json.Marshal([]syncMsgRow{{ID: 1, AutoAllows: []db.AutoAllow{{Content: long}}}})
 	if err != nil {

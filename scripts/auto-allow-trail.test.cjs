@@ -29,11 +29,69 @@ test('即時事件把紀錄掛到對應訊息，不改寫正文', () => {
   const prev = [{ id: 7, role: 'claude', content: '先看狀態', html: '<p>先看狀態</p>' }];
   const next = context.applyAutoAllowEvent(prev, {
     id: 7,
-    auto_allows: [{ tool: 'Bash', content: 'curl --version', at: 't' }],
+    auto_allow: { tool: 'Bash', content: 'curl --version', at: 't' },
+    auto_allow_count: 1,
   });
-  assert.equal(next[0].content, '先看狀態');
-  assert.equal(next[0].autoAllows.length, 1);
-  assert.equal(next[0].autoAllows[0].content, 'curl --version');
+  assert.equal(next.needSync, false);
+  assert.equal(next.messages[0].content, '先看狀態');
+  assert.equal(next.messages[0].autoAllows.length, 1);
+  assert.equal(next.messages[0].autoAllows[0].content, 'curl --version');
+});
+
+test('插話後找不到新回覆時新增一則，不蓋掉前一則紀錄', () => {
+  const prev = [
+    { id: 10, role: 'claude', content: '前半', autoAllows: [{ tool: 'Bash', content: 'old', at: 't1' }] },
+    { id: 11, role: 'user', content: '改做 B', kind: 'steer' },
+  ];
+  const next = context.applyAutoAllowEvent(prev, {
+    id: 12,
+    auto_allow: { tool: 'Bash', content: 'new', at: 't2' },
+    auto_allow_count: 1,
+  });
+  assert.equal(next.needSync, false);
+  assert.equal(next.messages[0].autoAllows[0].content, 'old');
+  assert.equal(next.messages.length, 3);
+  assert.equal(next.messages[2].id, 12);
+  assert.equal(next.messages[2].autoAllows[0].content, 'new');
+});
+
+test('只退回還沒有 ID 且正在串流的回覆', () => {
+  const prev = [{ id: null, role: 'claude', content: '', streaming: true, autoAllows: [] }];
+  const next = context.applyAutoAllowEvent(prev, {
+    id: 8,
+    auto_allow: { tool: 'Bash', content: 'pwd', at: 't' },
+    auto_allow_count: 1,
+  });
+  assert.equal(next.needSync, false);
+  assert.equal(next.messages.length, 1);
+  assert.equal(next.messages[0].id, 8);
+  assert.equal(next.messages[0].autoAllows[0].content, 'pwd');
+});
+
+test('序號對不上時要求重新同步', () => {
+  const prev = [{ id: 7, role: 'claude', autoAllows: [] }];
+  const next = context.applyAutoAllowEvent(prev, {
+    id: 7,
+    auto_allow: { tool: 'Bash', content: 'second', at: 't' },
+    auto_allow_count: 2,
+  });
+  assert.equal(next.needSync, true);
+  assert.equal(next.messages[0].autoAllows.length, 0);
+});
+
+test('連續兩筆只接上新的那一筆', () => {
+  const first = context.applyAutoAllowEvent(
+    [{ id: 7, role: 'claude', autoAllows: [] }],
+    { id: 7, auto_allow: { tool: 'Bash', content: 'one', at: 't1' }, auto_allow_count: 1 },
+  );
+  const second = context.applyAutoAllowEvent(first.messages, {
+    id: 7,
+    auto_allow: { tool: 'Edit', content: '{"file_path":"a.go"}', at: 't2' },
+    auto_allow_count: 2,
+  });
+  assert.equal(second.needSync, false);
+  assert.equal(second.messages[0].autoAllows.length, 2);
+  assert.equal(second.messages[0].autoAllows[1].tool, 'Edit');
 });
 
 test('展開狀態記在訊息 id 上，後續更新不會自己收合', () => {

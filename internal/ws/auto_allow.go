@@ -39,7 +39,8 @@ func (t *runTurn) appendAutoAllowLocked(toolName, content string) {
 		slog.Info(fmt.Sprintf("[ws] AppendMessageAutoAllow: %v", err))
 		return
 	}
-	h.broadcast(serverMsg{Type: "auto_allow", ID: t.msgID, AutoAllows: items})
+	saved := items[len(items)-1]
+	h.broadcast(serverMsg{Type: "auto_allow", ID: t.msgID, AutoAllow: &saved, AutoAllowCount: len(items)})
 }
 
 // ensureParagraphBreakLocked 在已有正文且尚未分段時補空行，取代舊提示前後的空行。
@@ -69,6 +70,10 @@ func (t *runTurn) ensureParagraphBreakLocked() {
 }
 
 func redactGuestAutoAllows(msg serverMsg) serverMsg {
+	if msg.AutoAllow != nil {
+		trimmed := db.TruncateAutoAllowsForGuest([]db.AutoAllow{*msg.AutoAllow})
+		msg.AutoAllow = &trimmed[0]
+	}
 	if len(msg.AutoAllows) > 0 {
 		msg.AutoAllows = db.TruncateAutoAllowsForGuest(msg.AutoAllows)
 	}

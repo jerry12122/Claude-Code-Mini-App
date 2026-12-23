@@ -53,27 +53,42 @@ function setAutoAllowOpen(messageId, open) {
   else autoAllowOpen.delete(key);
 }
 
+function autoAllowRecordFromEvent(msg) {
+  if (msg && msg.auto_allow && typeof msg.auto_allow === 'object') return msg.auto_allow;
+  return null;
+}
+
 function applyAutoAllowEvent(messages, msg) {
   const list = Array.isArray(messages) ? messages : [];
-  const items = Array.isArray(msg && msg.auto_allows) ? msg.auto_allows : [];
+  const rec = autoAllowRecordFromEvent(msg);
+  const count = Number(msg && msg.auto_allow_count) || 0;
   const id = msg && msg.id;
+  if (!rec || count < 1) return { messages: list, needSync: true };
   let idx = -1;
   if (id != null) idx = list.findIndex((m) => m.id != null && m.id === id);
   if (idx < 0) {
-    for (let i = list.length - 1; i >= 0; i--) {
-      if (list[i].role === 'claude') {
-        idx = i;
-        break;
-      }
-    }
+    const last = list[list.length - 1];
+    // 只退回還沒有 ID、而且正在串流的那一則；插話後最後是使用者訊息時不可猜前一則。
+    if (last && last.role === 'claude' && last.id == null && last.streaming) idx = list.length - 1;
   }
   if (idx < 0) {
-    return [...list, {
-      role: 'claude', content: '', html: null, streaming: true, status: 'pending',
-      createdAt: new Date().toISOString(), autoAllows: items, id: id != null ? id : null,
-    }];
+    if (count !== 1) return { messages: list, needSync: true };
+    return {
+      messages: [...list, {
+        role: 'claude', content: '', html: null, streaming: true, status: 'pending',
+        createdAt: new Date().toISOString(), autoAllows: [rec], id: id != null ? id : null,
+      }],
+      needSync: false,
+    };
   }
+  const current = Array.isArray(list[idx].autoAllows) ? list[idx].autoAllows : [];
+  if (count === current.length) return { messages: list, needSync: false };
+  if (count !== current.length + 1) return { messages: list, needSync: true };
   const copy = [...list];
-  copy[idx] = { ...copy[idx], autoAllows: items, id: copy[idx].id != null ? copy[idx].id : id };
-  return copy;
+  copy[idx] = {
+    ...copy[idx],
+    autoAllows: [...current, rec],
+    id: copy[idx].id != null ? copy[idx].id : id,
+  };
+  return { messages: copy, needSync: false };
 }
