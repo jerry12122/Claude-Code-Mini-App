@@ -50,6 +50,14 @@ function writeAccountOfferCache(sessionId, offer) {
   else accountOfferCache.delete(sessionId);
 }
 
+function isTaskReportAuthor(author) {
+  return String(author || '').startsWith('task-report:');
+}
+
+function visibleChatMessages(rows) {
+  return (Array.isArray(rows) ? rows : []).filter((m) => !isTaskReportAuthor(m && (m.author || m.Author)));
+}
+
 /**
  * ChatView 的 WebSocket 生命週期 + 串流解析 + 訊息／設定狀態。
  * 從 ChatView.js 抽出（原本塞在元件裡的 330 行 init effect）。
@@ -151,6 +159,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   };
   useEffect(() => () => { clearQueueRunNow(); }, []);
   const [queuePaused, setQueuePaused] = useState(false);
+  const [taskReportWaiting, setTaskReportWaiting] = useState(false);
   const [queueDelivery, setQueueDelivery] = useState('each');
   // 回覆選項保底：伺服器說這個會話適用（sync 帶 reply_options）且設定開著，才補「好／先不要」。設定頁存檔時跟著更新。
   const [replyFallback, setReplyFallback] = useState(false);
@@ -232,6 +241,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
       queueEditRequestsRef.current.delete(id);
     }
     setQueuePaused(false);
+    setTaskReportWaiting(false);
     setQueueDelivery('each');
     setQuotaResume(emptyQuotaResume());
     setLingering(false);
@@ -439,10 +449,11 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           if (tgPage) setTgPaging(tgPage);
         } else {
           // snapshot：截止當下可能還有一則進行中的回覆，但之後不會再更新，不顯示串流動畫。
-          const mappedHist = hist.map(mapMessageRow).map((r) => (guestSnapshot ? { ...r, streaming: false } : r));
+          const visibleHist = visibleChatMessages(hist);
+          const mappedHist = visibleHist.map(mapMessageRow).map((r) => (guestSnapshot ? { ...r, streaming: false } : r));
           autoAllowCountRef.current = autoAllowCountsFromMessages(mappedHist);
           setMessages(mappedHist);
-          const lastClaude = [...hist].reverse().find((m) => m.role === 'claude' && m.status === 'pending');
+          const lastClaude = [...visibleHist].reverse().find((m) => m.role === 'claude' && m.status === 'pending');
           streamBuf.current = lastClaude ? (lastClaude.content || '') : '';
           setHistoryPaging({ nextCursor: hist[0]?.id || null, hasMore: hist.length === 100, loading: false });
         }
@@ -633,7 +644,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           if (msg.shell_pending) setShellPendingCmd(msg.shell_pending);
           if (isTG) applyTelegramScope(msg);
           else if (msg.messages) {
-            const rows = Array.isArray(msg.messages) ? msg.messages : JSON.parse(msg.messages);
+            const rows = visibleChatMessages(Array.isArray(msg.messages) ? msg.messages : JSON.parse(msg.messages));
             const mapped = rows.map(mapMessageRow);
             autoAllowCountRef.current = autoAllowCountsFromMessages(mapped);
             const previous = messagesRef.current;
@@ -659,8 +670,9 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           }
           if (msg.quota) setQuota(msg.quota);
           if (msg.model) setSessionModel(msg.model);
-          setQueue(msg.queue || []);
+          setQueue((msg.queue || []).filter((q) => !isTaskReportAuthor(q && q.author)));
           setQueuePaused(!!msg.queue_paused);
+          setTaskReportWaiting(!!msg.task_report_waiting);
           setQueueDelivery(msg.queue_delivery === 'batch' ? 'batch' : 'each');
           setQuotaResume((prev) => reduceQuotaResume(prev, msg));
           setLingering(!!msg.lingering);
@@ -679,8 +691,9 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           if (mutation?.ws === ws && (mutation.type === 'queue_remove' ? !(msg.queue || []).some(q => q.id === mutation.id) : mutation.type === 'queue_resume' && !msg.queue_paused)) finishBatch(mutation);
           const pending = queueRunNowRef.current;
           if (pending?.ws === ws && !(msg.queue || []).some(q => q.id === pending.id)) clearQueueRunNow(pending);
-          setQueue(msg.queue || []);
+          setQueue((msg.queue || []).filter((q) => !isTaskReportAuthor(q && q.author)));
           setQueuePaused(!!msg.queue_paused);
+          setTaskReportWaiting(!!msg.task_report_waiting);
           setQueueDelivery(msg.queue_delivery === 'batch' ? 'batch' : 'each');
           setQuotaResume((prev) => reduceQuotaResume(prev, msg));
           return;
@@ -817,6 +830,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
         }
 
         if (msg.type === 'user_message') {
+          if (isTaskReportAuthor(msg.author)) return;
           const row = mapMessageRow({ ...msg, role: 'user', created_at: msg.created_at || new Date().toISOString() });
           if (msg.kind === 'steer' && msg.reply_id) streamBuf.current = '';
           if (isTG) setMessages((prev) => tgUpsert(prev, row));
@@ -1149,16 +1163,17 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
       try {
         const res = await apiFetch(`/sessions/${sid}/messages?limit=100&before=${p.nextCursor}`, { signal: controller.signal });
         if (!res.ok) throw new Error('較早訊息載入失敗，請重試');
-        const rows = await res.json();
+        const rawRows = await res.json();
         if (stale()) return;
-        if (!Array.isArray(rows)) throw new Error('無法讀取較早訊息');
+        if (!Array.isArray(rawRows)) throw new Error('無法讀取較早訊息');
+        const rows = visibleChatMessages(rawRows);
         const mapped = rows.map(mapMessageRow);
         mergeAutoAllowCounts(autoAllowCountRef.current, mapped);
         setMessages(prev => {
           const ids = new Set(prev.map(m => m.id));
           return [...mapped.filter(m => !ids.has(m.id)), ...prev];
         });
-        setHistoryPaging({ nextCursor: rows[0]?.id || null, hasMore: rows.length === 100, loading: false });
+        setHistoryPaging({ nextCursor: rawRows[0]?.id || null, hasMore: rawRows.length === 100, loading: false });
       } catch (err) {
         if (!stale() && !controller.signal.aborted) setHistoryPaging(prev => ({ ...prev, loading: false, error: { message: err.message } }));
       } finally {
@@ -1393,7 +1408,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     sessionModel,
     liveActivity,
     runStartedAt,
-    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback, steerSupported,
+    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback, steerSupported, taskReportWaiting,
     send,
     submitInput,
     editQueuedMessage, changeQueueBatch, queueBatching, queueOperationPending,

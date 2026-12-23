@@ -195,25 +195,26 @@ func TestTwoQueuedTaskReportsKeepOwnStamps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := database.SetQueuePaused(pm, true); err != nil {
+		t.Fatal(err)
+	}
 	client := dialClient(t, wsURL(pm))
 	client.await(t, "sync", isType("sync"))
-	client.send(t, map[string]any{"type": "input", "data": "holdsteer 先忙"})
-	waitFor(t, "manager busy", func() bool { return taskIsActive(pm) })
 
 	old := time.Now().UTC().Add(-10 * time.Second).Format("2006-01-02 15:04:05")
 	first := saveActiveResult(t, database, room.ID, "noreply 第一批", "noreply first")
 	if _, err := database.Exec(`UPDATE tasks SET result_at = ? WHERE id = ?`, old, first.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := FlushDueTaskReports(database, time.Now()); len(got) != 1 {
-		t.Fatalf("第一批應入列: %v", got)
+	if got := FlushDueTaskReports(database, time.Now()); len(got) != 0 {
+		t.Fatalf("暫停中不該叫醒總管: %v", got)
 	}
 	second := saveActiveResult(t, database, room.ID, "noreply 第二批", "noreply second")
 	if _, err := database.Exec(`UPDATE tasks SET result_at = ? WHERE id = ?`, old, second.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := FlushDueTaskReports(database, time.Now()); len(got) != 1 {
-		t.Fatalf("第二批應入列: %v", got)
+	if got := FlushDueTaskReports(database, time.Now()); len(got) != 0 {
+		t.Fatalf("暫停中第二批也不該叫醒: %v", got)
 	}
 	if queueLen(database, pm) != 2 {
 		t.Fatalf("兩批回報都應留在佇列: %d", queueLen(database, pm))

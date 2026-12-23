@@ -469,6 +469,13 @@ func (t *runTurn) beginSteer(content string, attachmentIDs []string, author stri
 	return m, nil
 }
 
+// beginTaskReportSteer 把任務回報插進目前這一輪。不標 steer、不切開回覆，避免畫面出現空白泡泡。
+func (t *runTurn) beginTaskReportSteer(content, author, stamps string) (*db.Message, error) {
+	t.steerMu.Lock()
+	defer t.steerMu.Unlock()
+	return t.h.database.AddTaskReportMessage(t.h.sessionID, content, author, stamps)
+}
+
 func (t *runTurn) steerSplitOpenLocked() bool {
 	if t.steerBox == nil || t.steerBox.closed.Load() || t.succeeded || t.runFailed {
 		return false
@@ -481,6 +488,9 @@ func (t *runTurn) steerSplitOpenLocked() bool {
 
 func (t *runTurn) broadcastSteer(m *db.Message, replyID int64) {
 	if m == nil {
+		return
+	}
+	if db.IsTaskReportAuthor(m.Author) {
 		return
 	}
 	t.h.broadcast(serverMsg{

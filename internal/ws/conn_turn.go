@@ -91,7 +91,7 @@ func (t *runTurn) failToStart(err error) {
 		SessionName: h.sess.Name,
 		AgentType:   h.agentType,
 		Outcome:     tg.OutcomeError,
-		Prompt:      t.userPrompt,
+		Prompt:      notifyTaskPrompt(h.database, h.sessionID, t.userMsgID, t.userPrompt),
 		Error:       err.Error(),
 	})
 }
@@ -195,7 +195,7 @@ func (t *runTurn) settleQueue() {
 			dropDeferredWakes(h.sessionID)
 		}
 		if (t.runFailed || !t.succeeded) && !t.cancelled && t.userMsgID > 0 {
-			go h.offerAccountSwitch(100, t.userPrompt, true)
+			go h.offerAccountSwitch(100, notifyTaskPrompt(h.database, h.sessionID, t.userMsgID, t.userPrompt), true)
 		}
 	}
 }
@@ -209,7 +209,7 @@ func (t *runTurn) finishTask() {
 			SessionName: h.sess.Name,
 			AgentType:   h.agentType,
 			Outcome:     tg.OutcomeCancelled,
-			Prompt:      t.userPrompt,
+			Prompt:      notifyTaskPrompt(h.database, h.sessionID, t.userMsgID, t.userPrompt),
 		})
 	}
 	close(t.done)
@@ -591,7 +591,7 @@ func (t *runTurn) finishRoomJob() {
 			SessionName: h.sess.Name,
 			AgentType:   h.agentType,
 			Outcome:     tg.OutcomeError,
-			Prompt:      t.userPrompt,
+			Prompt:      notifyTaskPrompt(h.database, h.sessionID, t.userMsgID, t.userPrompt),
 			Error:       t.errText,
 		})
 	}

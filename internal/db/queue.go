@@ -290,3 +290,28 @@ func (db *DB) CountQueuedMessages(sessionID string) (int, error) {
 	err := db.QueryRow(`SELECT COUNT(*) FROM queued_messages WHERE session_id = ?`, sessionID).Scan(&n)
 	return n, err
 }
+
+// VisibleQueuedMessages 去掉任務回報，給使用者畫面用。Count 仍看完整佇列，排程才不會漏送。
+func VisibleQueuedMessages(items []QueuedMessage) []QueuedMessage {
+	if len(items) == 0 {
+		return items
+	}
+	out := make([]QueuedMessage, 0, len(items))
+	for _, item := range items {
+		if IsTaskReportAuthor(item.Author) {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+// QueueHasTaskReports 表示佇列裡還有隱藏的任務回報。
+func QueueHasTaskReports(items []QueuedMessage) bool {
+	for _, item := range items {
+		if IsTaskReportAuthor(item.Author) {
+			return true
+		}
+	}
+	return false
+}

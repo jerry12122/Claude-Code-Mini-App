@@ -146,6 +146,64 @@ func (db *DB) TaskReportHeld(pmID string) (bool, error) {
 	return n > 0, err
 }
 
+// MarkTaskReports 在插話 Ack 成功後把這批結論標成已回報。對不上的列略過，避免蓋掉更新後的結論。
+func (db *DB) MarkTaskReports(roomID string, stamps []TaskReportStamp) error {
+	if len(stamps) == 0 {
+		return nil
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, stamp := range stamps {
+		res, err := tx.Exec(`UPDATE tasks SET reported = 1, updated_at = datetime('now')
+			WHERE id = ? AND room_id = ? AND revision = ? AND result_at = ? AND reported = 0`,
+			stamp.ID, roomID, stamp.Revision, stamp.ResultAt)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return ErrTaskReportStale
+		}
+	}
+	return tx.Commit()
+}
+
+// TaskReportStampsMatch 核對這批結論仍是交出的那一版且尚未回報。
+func (db *DB) TaskReportStampsMatch(roomID string, stamps []TaskReportStamp) error {
+	if len(stamps) == 0 {
+		return errors.New("回報資料不完整")
+	}
+	for _, stamp := range stamps {
+		var revision, reported int
+		var resultAt, resultText string
+		err := db.QueryRow(`SELECT revision, result_at, result_text, reported FROM tasks WHERE id = ? AND room_id = ?`, stamp.ID, roomID).
+			Scan(&revision, &resultAt, &resultText, &reported)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrTaskNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if reported != 0 || revision != stamp.Revision || resultAt != stamp.ResultAt || strings.TrimSpace(resultText) == "" {
+			return ErrTaskReportStale
+		}
+	}
+	return nil
+}
+
+// CountQueuedTaskReports 回傳佇列裡尚未送出的任務回報筆數。
+func (db *DB) CountQueuedTaskReports(sessionID string) (int, error) {
+	var n int
+	err := db.QueryRow(`SELECT COUNT(*) FROM queued_messages WHERE session_id = ? AND author LIKE ?`, sessionID, TaskReportAuthorPref+"%").Scan(&n)
+	return n, err
+}
+
 // UnmarkTaskReports 把指定結論改回未回報，讓之後能再送給總管。
 func (db *DB) UnmarkTaskReports(stamps []TaskReportStamp) error {
 	if len(stamps) == 0 {
@@ -245,8 +303,15 @@ func enqueueTaskReportTx(tx *sql.Tx, sessionID, content, author, stamps string) 
 		return err
 	}
 	if n == 0 {
-		if _, err := tx.Exec(`UPDATE sessions SET queue_paused = 0 WHERE id = ?`, sessionID); err != nil {
+		var paused int
+		if err := tx.QueryRow(`SELECT queue_paused FROM sessions WHERE id = ?`, sessionID).Scan(&paused); err != nil {
 			return err
+		}
+		// 暫停中的空佇列保持暫停，畫面才能顯示「有任務結果等著交給總管」並讓使用者按繼續。
+		if paused == 0 {
+			if _, err := tx.Exec(`UPDATE sessions SET queue_paused = 0 WHERE id = ?`, sessionID); err != nil {
+				return err
+			}
 		}
 	}
 	_, err := tx.Exec(`INSERT INTO queued_messages (session_id, content, attachment_ids, author, source_session_id, report_stamps) VALUES (?, ?, '[]', ?, '', ?)`,

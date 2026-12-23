@@ -291,7 +291,9 @@ func (h *wsConn) startInput(input clientMsg, queued *db.QueuedMessage) error {
 	if err != nil {
 		return err
 	}
-	h.broadcast(serverMsg{Type: "user_message", ID: m.ID, Content: m.Content, CreatedAt: m.CreatedAt, Attachments: m.Attachments, Author: m.Author})
+	if !db.IsTaskReportAuthor(m.Author) {
+		h.broadcast(serverMsg{Type: "user_message", ID: m.ID, Content: m.Content, CreatedAt: m.CreatedAt, Attachments: m.Attachments, Author: m.Author})
+	}
 	if input.RequestID != "" {
 		h.send(serverMsg{Type: "input_accepted", RequestID: input.RequestID})
 	}

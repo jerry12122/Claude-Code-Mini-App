@@ -129,7 +129,9 @@ func (h *wsConn) startQueuedBatch(q *db.QueuedMessage) error {
 		return err
 	}
 	for _, m := range msgs {
-		h.broadcast(serverMsg{Type: "user_message", ID: m.ID, Content: m.Content, CreatedAt: m.CreatedAt, Attachments: m.Attachments, Author: m.Author})
+		if !db.IsTaskReportAuthor(m.Author) {
+			h.broadcast(serverMsg{Type: "user_message", ID: m.ID, Content: m.Content, CreatedAt: m.CreatedAt, Attachments: m.Attachments, Author: m.Author})
+		}
 	}
 	// 所有 user 原列均先提交，最後一筆是本輪回覆的原來源；不把合送文字寫進 history。
 	h.runAgent(prompt, nil, msgs[len(msgs)-1].ID, nil)

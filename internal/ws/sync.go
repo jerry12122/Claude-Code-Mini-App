@@ -87,7 +87,7 @@ func buildSyncPayload(database *db.DB, sessionID string, limits ...int) (SyncPay
 		}
 	} else {
 		var err error
-		query := db.MessageQuery{SessionID: sessionID, IncludeResult: true}
+		query := db.MessageQuery{SessionID: sessionID, IncludeResult: true, HideTaskReports: true}
 		if limit > 0 {
 			query.Limit = limit + 1
 		}
@@ -159,29 +159,36 @@ func queueUpdate(database *db.DB, sessionID string) (serverMsg, error) {
 	if err != nil {
 		return serverMsg{}, err
 	}
+	waiting := db.QueueHasTaskReports(q)
 	return serverMsg{
-		Type:             "queue_update",
-		Queue:            q,
-		QueuePaused:      paused,
-		QueueDelivery:    settings.QueueDelivery,
-		QuotaResumeState: stringPtr(state),
-		QuotaResumeAt:    stringPtr(at),
+		Type:              "queue_update",
+		Queue:             db.VisibleQueuedMessages(q),
+		QueuePaused:       paused,
+		QueueDelivery:     settings.QueueDelivery,
+		QuotaResumeState:  stringPtr(state),
+		QuotaResumeAt:     stringPtr(at),
+		TaskReportWaiting: waiting,
 	}, nil
 }
 
 // loadQueueState 讀出佇列、暫停旗標與全域送出模式；讀取失敗只記 log，回安全預設讓 UI 照常運作。
 func loadQueueState(database *db.DB, sessionID string) ([]db.QueuedMessage, bool, string) {
+	q, paused, delivery, _ := loadQueueStateFull(database, sessionID)
+	return q, paused, delivery
+}
+
+func loadQueueStateFull(database *db.DB, sessionID string) ([]db.QueuedMessage, bool, string, bool) {
 	q, err := database.ListQueuedMessages(sessionID)
 	if err != nil {
 		slog.Info(fmt.Sprintf("[ws] ListQueuedMessages: %v", err))
-		return nil, false, db.QueueDeliveryEach
+		return nil, false, db.QueueDeliveryEach, false
 	}
 	paused, _ := database.QueuePaused(sessionID)
 	delivery := db.QueueDeliveryEach
 	if settings, err := database.GetGeneralSettings(); err == nil {
 		delivery = settings.QueueDelivery
 	}
-	return q, paused, delivery
+	return db.VisibleQueuedMessages(q), paused, delivery, db.QueueHasTaskReports(q)
 }
 
 // RemoveQueuedMessage 與佇列啟動共用鎖，刪除後推播最新佇列給所有訂閱者。
