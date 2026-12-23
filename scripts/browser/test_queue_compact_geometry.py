@@ -33,6 +33,9 @@ def test_queue_compact_geometry_and_screens(page, login, request):
     expect(page.get_by_text("queue-run-now partial A", exact=False)).to_be_visible(timeout=15000)
 
     # 排入三則訊息以產生三列佇列
+    prefer_queue = page.get_by_role("button", name="改為排隊", exact=True)
+    if prefer_queue.count():
+        prefer_queue.click()
     for text in ["排隊第一則：資料庫查詢優化", "排隊第二則：快取失效處理", "排隊第三則：邊界條件驗證"]:
         draft.fill(text)
         page.get_by_role("button", name="排入佇列", exact=True).click()

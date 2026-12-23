@@ -1,0 +1,284 @@
+// 回合進行中把使用者訊息交給正在跑、且宣告能插話的 runner。
+
+package ws
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"log/slog"
+
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
+)
+
+type steerInbox struct {
+	ch     chan agent.SteerRequest
+	turn   *runTurn
+	closed atomic.Bool
+	done   chan struct{}
+	once   sync.Once
+}
+
+func (b *steerInbox) markClosed() {
+	if b == nil {
+		return
+	}
+	b.closed.Store(true)
+	b.once.Do(func() { close(b.done) })
+}
+
+var steerInboxes sync.Map // sessionID → *steerInbox
+
+func registerSteerInbox(sessionID string, box *steerInbox) {
+	steerInboxes.Store(sessionID, box)
+}
+
+func unregisterSteerInbox(sessionID string, box *steerInbox) {
+	steerInboxes.CompareAndDelete(sessionID, box)
+}
+
+func lookupSteerInbox(sessionID string) *steerInbox {
+	v, ok := steerInboxes.Load(sessionID)
+	if !ok {
+		return nil
+	}
+	return v.(*steerInbox)
+}
+
+func (h *wsConn) onSteer(msg clientMsg) {
+	h.dispatcher.Steer(msg)
+}
+
+func (d *sessionDispatcher) Steer(input clientMsg) {
+	reject := func(err error) {
+		kind := "error"
+		if input.RequestID != "" {
+			kind = "input_rejected"
+		}
+		d.reply(serverMsg{Type: kind, RequestID: input.RequestID, Content: err.Error()})
+	}
+	if len(input.RequestID) > 128 {
+		reject(fmt.Errorf("訊息 ID 不可超過 128 bytes"))
+		return
+	}
+	if strings.TrimSpace(input.Data) == "" && len(input.AttachmentIDs) == 0 {
+		reject(fmt.Errorf("請輸入訊息或加入附件"))
+		return
+	}
+	release, err := admitWork()
+	if err != nil {
+		d.reply(updateInProgressMsg(input.RequestID))
+		return
+	}
+	defer release()
+	dl := dispatchLock(d.sessionID)
+	dl.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			dl.Unlock()
+		}
+	}()
+
+	if input.RequestID != "" {
+		accepted, err := d.database.InputAccepted(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs)
+		if err != nil {
+			reject(err)
+			return
+		}
+		if accepted {
+			d.reply(serverMsg{Type: "input_accepted", RequestID: input.RequestID, Value: "steer"})
+			return
+		}
+	}
+
+	if !d.canSteerNow() {
+		locked = false
+		dl.Unlock()
+		d.fallbackSteerToQueue(input)
+		return
+	}
+	box := lookupSteerInbox(d.sessionID)
+	if box == nil || box.turn == nil || box.closed.Load() {
+		locked = false
+		dl.Unlock()
+		d.fallbackSteerToQueue(input)
+		return
+	}
+	prompt, err := attachmentPrompt(d.database, d.sessionID, input.Data, input.AttachmentIDs)
+	if err != nil {
+		reject(err)
+		return
+	}
+	if d.author != "" {
+		prompt = "[" + db.RoomMessageAuthor(d.author) + "] " + prompt
+	}
+	// 同一把鎖內：結束舊回覆列 → 寫入插話列 → 建新的回覆列。寫入失敗就刪掉插話列。
+	steerMsg, err := box.turn.beginSteer(input.Data, input.AttachmentIDs, d.author)
+	if err != nil {
+		reject(err)
+		return
+	}
+	if err := deliverSteer(box, prompt); err != nil {
+		// 只刪插話列。附件留給接著的排隊，這時還沒有佇列引用，傳 ID 會把附件列一起刪掉。
+		if delErr := d.database.DeleteImageMessage(d.sessionID, steerMsg.ID, nil); delErr != nil {
+			slog.Info(fmt.Sprintf("[ws] 撤回未送出的插話: %v", delErr))
+		}
+		locked = false
+		dl.Unlock()
+		d.fallbackSteerToQueue(input)
+		return
+	}
+	box.turn.broadcastSteer(steerMsg)
+	if input.RequestID != "" {
+		if _, err := d.database.RecordInputReceipt(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs); err != nil {
+			slog.Info(fmt.Sprintf("[ws] steer receipt: %v", err))
+		}
+		d.reply(serverMsg{Type: "input_accepted", RequestID: input.RequestID, Value: "steer"})
+	}
+	d.reply(serverMsg{Type: "steer_result", RequestID: input.RequestID, Value: "steer"})
+}
+
+func deliverSteer(box *steerInbox, prompt string) error {
+	if box == nil || box.closed.Load() {
+		return fmt.Errorf("stdin 已關閉")
+	}
+	ack := make(chan error, 1)
+	req := agent.SteerRequest{Text: prompt, Ack: ack}
+	if !sendSteerReq(box, req) {
+		return fmt.Errorf("stdin 已關閉")
+	}
+	select {
+	case err := <-ack:
+		return err
+	case <-box.done:
+		return ackOrClosed(ack)
+	case <-steerCanceled(box):
+		return ackOrClosed(ack)
+	}
+}
+
+func ackOrClosed(ack <-chan error) error {
+	select {
+	case err := <-ack:
+		return err
+	default:
+		return fmt.Errorf("stdin 已關閉")
+	}
+}
+
+func steerCanceled(box *steerInbox) <-chan struct{} {
+	if box == nil || box.turn == nil || box.turn.ctx == nil {
+		return nil
+	}
+	return box.turn.ctx.Done()
+}
+
+func sendSteerReq(box *steerInbox, req agent.SteerRequest) (ok bool) {
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	select {
+	case box.ch <- req:
+		return true
+	case <-box.done:
+		return false
+	case <-steerCanceled(box):
+		return false
+	default:
+		return false
+	}
+}
+
+func (d *sessionDispatcher) fallbackSteerToQueue(input clientMsg) {
+	input.Type = "input"
+	d.reply(serverMsg{Type: "steer_result", RequestID: input.RequestID, Value: "queue"})
+	d.Dispatch(input)
+}
+
+func (d *sessionDispatcher) canSteerNow() bool {
+	s, err := d.database.GetSession(d.sessionID)
+	if err != nil || s == nil {
+		return false
+	}
+	if !agent.AgentSupportsSteer(s.AgentType) {
+		return false
+	}
+	if !taskIsActive(d.sessionID) || runNowPending(d.sessionID) != nil {
+		return false
+	}
+	if _, permission := permPending(d.sessionID); permission || questionPending(d.sessionID) != nil {
+		return false
+	}
+	if strings.TrimSpace(s.PendingDenials) != "" || strings.TrimSpace(s.ShellPending) != "" {
+		return false
+	}
+	if shellTaskActive(d.sessionID) || peekShellPending(d.sessionID) != nil {
+		return false
+	}
+	box := lookupSteerInbox(d.sessionID)
+	return box != nil && !box.closed.Load()
+}
+
+// beginSteer 在同一把鎖內依序結束舊回覆列、寫入插話列、建立新的回覆列。
+// 廣播留到 stdin 寫入成功之後，失敗時由呼叫端刪掉這則插話。
+func (t *runTurn) beginSteer(content string, attachmentIDs []string, author string) (*db.Message, error) {
+	t.steerMu.Lock()
+	defer t.steerMu.Unlock()
+	split := t.steerSplitOpenLocked() && t.content != nil
+	if split {
+		_ = t.content.Flush()
+		t.rotateAssistantLocked()
+	}
+	m, err := t.h.database.AddSteerMessage(t.h.sessionID, content, author, attachmentIDs)
+	if err != nil {
+		return nil, err
+	}
+	if split {
+		msgID, err := t.h.database.CreatePendingMessage(t.h.sessionID)
+		if err != nil {
+			slog.Info(fmt.Sprintf("[ws] CreatePendingMessage (steer): %v", err))
+			return m, nil
+		}
+		taskSetMsgID(t.h.sessionID, t.msgID, msgID)
+		t.msgID = msgID
+		t.content = &messageBuffer{write: func(text string) error { return t.h.database.AppendMessageContent(t.msgID, text) }, send: t.h.broadcast}
+	}
+	return m, nil
+}
+
+func (t *runTurn) steerSplitOpenLocked() bool {
+	if t.steerBox == nil || t.steerBox.closed.Load() || t.succeeded || t.runFailed {
+		return false
+	}
+	t.lingerMu.Lock()
+	ended := t.runEnded
+	t.lingerMu.Unlock()
+	return !ended
+}
+
+func (t *runTurn) broadcastSteer(m *db.Message) {
+	if m == nil {
+		return
+	}
+	t.h.broadcast(serverMsg{
+		Type: "user_message", ID: m.ID, Content: m.Content, CreatedAt: m.CreatedAt,
+		Attachments: m.Attachments, Author: m.Author, Kind: m.Kind,
+	})
+}
+
+func (t *runTurn) rotateAssistantLocked() {
+	h := t.h
+	if t.msgID == 0 {
+		return
+	}
+	if err := h.database.FinalizeMessage(t.msgID); err != nil {
+		slog.Info(fmt.Sprintf("[ws] FinalizeMessage (steer): %v", err))
+	}
+	_ = h.database.DeleteEmptyMessage(t.msgID)
+}

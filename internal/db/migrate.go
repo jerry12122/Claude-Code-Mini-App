@@ -35,6 +35,9 @@ var migrations = []migration{
 	}},
 	{name: "mcp_tokens", upTx: migrateMCPTokens},
 	{name: "task_mode", upTx: migrateTaskMode},
+	{name: "message_kind", upTx: func(tx *sql.Tx) error {
+		return addMessageColumn(tx, "kind", "TEXT NOT NULL DEFAULT ''")
+	}},
 }
 
 func migrateCodexMode(tx *sql.Tx) error {

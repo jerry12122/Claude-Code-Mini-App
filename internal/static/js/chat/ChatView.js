@@ -124,7 +124,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     sessionModel,
     liveActivity,
     runStartedAt,
-    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback,
+    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback, steerSupported,
     send,
     submitInput,
     editQueuedMessage, changeQueueBatch, queueBatching, queueOperationPending,
@@ -199,6 +199,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
   const lastKeyRef = useRef(null);
   const [hasNewBelow, setHasNewBelow] = useState(false);
   const chatInputRef = useRef(null);
+  const [preferQueue, setPreferQueue] = useState(false);
   const [queueEdit, setQueueEdit] = useState(null);
   const queueEditRef = useRef(null);
   queueEditRef.current = queueEdit;
@@ -725,7 +726,8 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     const selected = inputMode === 'shell' || quick ? [] : attachmentItemsRef.current;
     const chips = quick ? [] : mentionChips;
     if ((!trimmed && selected.length === 0) || selected.some(a => a.status !== 'ready')) return;
-    const sizeError = socketPayloadError({ type: inputMode === 'shell' ? 'shell_exec' : 'input', data: expandMentionPrompt(trimmed, session, chips), attachment_ids:selected.map(a=>a.attachmentId), request_id:'00000000-0000-0000-0000-000000000000' });
+    const sendRoute = shouldSteerSend({ steerSupported, state, preferQueue }) ? 'steer' : 'input';
+    const sizeError = socketPayloadError({ type: inputMode === 'shell' ? 'shell_exec' : sendRoute, data: expandMentionPrompt(trimmed, session, chips), attachment_ids:selected.map(a=>a.attachmentId), request_id:'00000000-0000-0000-0000-000000000000' });
     if (sizeError) { showToast(sizeError, {error:true,duration:5000}); return; }
     if (!quick && (trimmed === '/reset' || trimmed === '/clear')) {
       if (state !== 'IDLE' && state !== 'SHELL_IDLE') return;
@@ -768,7 +770,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     try {
       record = beginPendingInput(session.id, {
         data: expandMentionPrompt(trimmed, session, chips), text: raw,
-        attachments: selected, mentions: chips,
+        attachments: selected, mentions: chips, route: sendRoute,
       });
     } catch (err) {
       showToast(err.message, { error: true });
@@ -1061,6 +1063,9 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
   const taskRunning = state === 'AWAITING_INPUT' || agentRunning || lingering || state === 'SHELL_RUNNING' || state === 'SHELL_EXEC';
   // Agent 執行中／等授權時仍可送出：後端排入佇列，前一輪成功後依序執行。
   const canQueue = inputMode !== 'shell' && (agentRunning || lingering || state === 'AWAITING_CONFIRM' || state === 'AWAITING_INPUT');
+  const steerHint = steerComposerHint({ steerSupported, state, preferQueue, canQueue });
+  const sendLabel = steerSendLabel({ canQueue, steerSupported, state, preferQueue });
+  useEffect(() => { if (!canQueue) setPreferQueue(false); }, [canQueue]);
   const isDisabled = !canAct || codexModePending || draftRestoring || (!canQueue && (state === 'THINKING' || state === 'STREAMING' || state === 'AWAITING_CONFIRM' || state === 'AWAITING_INPUT' || state === 'SHELL_RUNNING' || state === 'SHELL_AWAITING_APPROVAL' || state === 'SHELL_EXEC' || state === 'AWAITING_SHELL_CONFIRM'));
   uploadAllowedRef.current = canAct && !shareOver && !sending && !isDisabled && inputMode !== 'shell';
   const modeSwitchDisabled = ['THINKING', 'STREAMING', 'AWAITING_CONFIRM', 'AWAITING_INPUT', 'SHELL_RUNNING', 'SHELL_AWAITING_APPROVAL', 'SHELL_EXEC', 'AWAITING_SHELL_CONFIRM'].includes(state);
@@ -1276,6 +1281,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             {m.role === 'user' ? (
               <div className="bubble-user text-white px-4 py-3 text-sm w-fit max-w-full min-w-0">
                 {authorLabel && <div className="mb-1 text-[11px] font-semibold text-white/70" data-msg-author>{authorLabel}</div>}
+                {m.kind === 'steer' && <div className="mb-1 text-[11px] font-semibold text-white/80" data-msg-kind="steer">插話</div>}
                 <MessageAttachments items={userParts.attachments} onPreview={setLightboxSrc} />
                 {userParts.text && <div className="whitespace-pre-wrap break-words leading-relaxed">{userParts.text}</div>}
                 {m.delivery && m.delivery !== 'sent' && (
@@ -1459,6 +1465,8 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             {draftSaveError && <div role="alert" className="mb-2 text-xs text-amber-400">
               {draftSaveError}<button type="button" onClick={draftRestoreFailed ? retryDraftFiles : saveFiles} disabled={draftSaving || draftRestoring} className="ml-2 underline disabled:opacity-40">{draftRestoreFailed ? '重試還原' : '重試保存'}</button>
             </div>}
+            <SteerComposerHint hint={steerHint} canPreferQueue={!!steerSupported && (state === 'THINKING' || state === 'STREAMING')}
+              preferQueue={preferQueue} onPreferQueue={setPreferQueue} />
             {pendingInput && <div role="status" className="mb-2 rounded-lg border border-amber-700/50 px-3 py-2 text-xs text-ra-t3">
               <div>{sending ? '訊息確認中…可繼續輸入下一則' : pendingInput.notSent ? '尚未連線，連上後會自動送出' : '上一則訊息尚未確認，已保留原內容'}</div>
               <div className="mt-1 line-clamp-2 whitespace-pre-wrap break-words">{pendingInput.text || '附件訊息'}</div>
@@ -1547,7 +1555,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                   onKeyDown={handleKeyDown}
                   onPaste={handlePaste}
                   disabled={isDisabled && !sending}
-                  placeholder={taskRunning && !canQueue ? '執行中…可按右邊的停止鈕中斷' : inputMode === 'shell' ? `輸入 ${shellType || 'Shell'} 指令…` : canQueue ? '執行中…送出會排入佇列' : attachments.length ? '想請我如何處理這些附件？（可直接送出）' : '輸入指令… @ 標記會話'}
+                  placeholder={taskRunning && !canQueue ? '執行中…可按右邊的停止鈕中斷' : inputMode === 'shell' ? `輸入 ${shellType || 'Shell'} 指令…` : canQueue ? (sendLabel === '插話' ? '執行中…送出會插話' : '執行中…送出會排入佇列') : attachments.length ? '想請我如何處理這些附件？（可直接送出）' : '輸入指令… @ 標記會話'}
                   rows={1}
                   className={[
                     'w-full min-w-0 resize-none border-0 bg-transparent px-1 py-1.5 text-[13.5px] leading-relaxed placeholder-ra-t5 focus:outline-none disabled:opacity-40 min-h-[2rem] max-h-[240px] box-border app-scroll',
@@ -1645,8 +1653,8 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                   </button>
                 )}
                 <button type="button" onClick={() => handleSend()} disabled={!!pendingInput || sending || isDisabled || (!input.trim() && (inputMode === 'shell' || attachments.length === 0)) || (inputMode !== 'shell' && attachments.some(a => a.status !== 'ready'))}
-                  aria-label={canQueue ? '排入佇列' : '送出'}
-                  title={sending ? '送出中…' : inputMode !== 'shell' && attachments.some(a => a.status !== 'ready') ? '請等待附件上傳完成，或移除失敗的附件' : (canQueue ? '排入佇列' : '送出') + (coarsePointer ? '' : '（Enter）')}
+                  aria-label={sendLabel}
+                  title={sending ? '送出中…' : inputMode !== 'shell' && attachments.some(a => a.status !== 'ready') ? '請等待附件上傳完成，或移除失敗的附件' : sendLabel + (coarsePointer ? '' : '（Enter）')}
                   className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-[8px] ${inputMode === 'shell' ? 'bg-amber-700 hover:bg-amber-600' : 'bg-[oklch(0.62_0.19_275)] hover:brightness-110'} disabled:opacity-30 text-white transition-colors text-sm`}>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4" aria-hidden="true"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
                 </button>

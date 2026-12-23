@@ -31,6 +31,9 @@ def test_queue_run_now_dom(page, login):
         draft.fill("QUEUE_RUN_NOW_UI_A")
         page.get_by_role("button", name="送出", exact=True).click()
         expect(page.get_by_text("queue-run-now partial A", exact=False)).to_be_visible(timeout=15000)
+        prefer_queue = page.get_by_role("button", name="改為排隊", exact=True)
+        if prefer_queue.count():
+            prefer_queue.click()
         for text in ["排隊 B", "QUEUE_RUN_NOW_UI_C"]:
             draft.fill(text)
             page.get_by_role("button", name="排入佇列", exact=True).click()

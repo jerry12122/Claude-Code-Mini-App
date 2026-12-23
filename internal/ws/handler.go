@@ -169,11 +169,13 @@ type serverMsg struct {
 	// sync 與 queue_update 才帶這兩欄。指標讓 none 也能送出空的時間，清掉畫面舊狀態。
 	QuotaResumeState *string            `json:"quota_resume_state,omitempty"`
 	QuotaResumeAt    *string            `json:"quota_resume_at,omitempty"`
-	Started          *bool              `json:"started,omitempty"`   // type=quota_resumed：內部喚醒後是否已有任務在跑
-	Lingering        bool               `json:"lingering,omitempty"` // type=sync：status 已 IDLE 但任務程序仍活著（等喚醒中）
-	Author           string             `json:"author,omitempty"`    // 說話者暱稱；空字串＝擁有者。presence 事件中為事件主角
-	Online           []string           `json:"online,omitempty"`    // presence：目前在線名單
-	Handoff          *manualHandoffInfo `json:"handoff,omitempty"`   // type=handoff_available：自動交接未成功時的手動接手資訊
+	Started          *bool              `json:"started,omitempty"`         // type=quota_resumed：內部喚醒後是否已有任務在跑
+	Lingering        bool               `json:"lingering,omitempty"`       // type=sync：status 已 IDLE 但任務程序仍活著（等喚醒中）
+	Author           string             `json:"author,omitempty"`          // 說話者暱稱；空字串＝擁有者。presence 事件中為事件主角
+	Kind             string             `json:"kind,omitempty"`            // user_message／sync：steer＝回合中插話
+	SteerSupported   *bool              `json:"steer_supported,omitempty"` // sync：這個會話的 runner 能不能插話
+	Online           []string           `json:"online,omitempty"`          // presence：目前在線名單
+	Handoff          *manualHandoffInfo `json:"handoff,omitempty"`         // type=handoff_available：自動交接未成功時的手動接手資訊
 
 	HistoryHasMore  bool `json:"history_has_more,omitempty"`
 	MaxMessageBytes int  `json:"max_message_bytes,omitempty"`

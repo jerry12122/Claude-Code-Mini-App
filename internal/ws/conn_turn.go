@@ -60,6 +60,9 @@ type runTurn struct {
 	// 但 status 已是 IDLE（MCP 的 ask_session 靠它判斷回合結束，不能改）。另發 lingering 讓前端顯示中斷鈕。
 	lingerMu sync.Mutex
 	runEnded bool
+
+	steerMu  sync.Mutex
+	steerBox *steerInbox
 }
 
 // failToStart：建不出 runner 時，本輪直接以失敗收尾並暫停佇列。
@@ -94,11 +97,19 @@ func (t *runTurn) execute(goRelease func()) {
 	h := t.h
 	defer goRelease()
 	defer t.permCleanup()
+	defer t.closeSteer()
 	// run 結束一定要取消 ctx：卡在授權／提問的請求靠它解除，否則 claude 子進程先結束時項目會永遠殘留。
 	defer t.cancel()
 
 	t.content = &messageBuffer{write: func(text string) error { return h.database.AppendMessageContent(t.msgID, text) }, send: h.broadcast}
-	defer t.content.Flush()
+	defer func() {
+		t.steerMu.Lock()
+		buf := t.content
+		t.steerMu.Unlock()
+		if buf != nil {
+			_ = buf.Flush()
+		}
+	}()
 	// 晚於授權通道註冊才綁定；尚未綁定時稽核只寫 log，允許行為不丟。
 	if t.askAudit != nil {
 		t.askAudit.bindNotice(t.appendNotice)
@@ -121,13 +132,22 @@ func (t *runTurn) execute(goRelease func()) {
 }
 
 // appendNotice：把說明寫進本則回覆（落 DB＋即時廣播）。尚未開始串流時先補 streaming 狀態，
-// 前端的 delta 只會接在最後一則訊息上。自動允許的稽核可能從 MCP goroutine 呼叫，所以用 atomic。
+// 前端的 delta 只會接在最後一則訊息上。自動允許的稽核可能從 MCP goroutine 呼叫，所以拿 steerMu。
 func (t *runTurn) appendNotice(text string) {
+	t.steerMu.Lock()
+	defer t.steerMu.Unlock()
+	t.appendNoticeLocked(text)
+}
+
+func (t *runTurn) appendNoticeLocked(text string) {
 	if text == "" {
 		return
 	}
 	if t.streamed.CompareAndSwap(false, true) {
 		t.h.broadcast(serverMsg{Type: "status", Value: StateStreaming})
+	}
+	if t.content == nil {
+		return
 	}
 	if err := errors.Join(t.content.Append(text, serverMsg{Type: "delta", Content: text}), t.content.Flush()); err != nil {
 		slog.Info(fmt.Sprintf("[ws] AppendMessageContent (notice): %v", err))
@@ -211,8 +231,36 @@ func (t *runTurn) runRunner() error {
 	return err
 }
 
+// markSteerClosed：runner 已關 stdin，之後的插話改排隊。通道留到 closeSteer 再關。
+func (t *runTurn) markSteerClosed() {
+	t.steerMu.Lock()
+	box := t.steerBox
+	t.steerMu.Unlock()
+	if box == nil {
+		return
+	}
+	box.markClosed()
+	unregisterSteerInbox(t.h.sessionID, box)
+}
+
+// closeSteer 結束本輪插話通道。stdin 若還開著，一併標成已關。
+func (t *runTurn) closeSteer() {
+	t.steerMu.Lock()
+	box := t.steerBox
+	t.steerBox = nil
+	t.steerMu.Unlock()
+	if box == nil {
+		return
+	}
+	box.markClosed()
+	unregisterSteerInbox(t.h.sessionID, box)
+	close(box.ch)
+}
+
 // applyRunEvent 套用 runner 送來的一則事件：改狀態、寫庫、廣播。新的回合行為優先放在這條路徑。
 func (t *runTurn) applyRunEvent(e agent.Event) {
+	t.steerMu.Lock()
+	defer t.steerMu.Unlock()
 	h := t.h
 	if t.firstInstruction && !t.runFailed {
 		// A model response confirms receipt. Starting the CLI alone does not.
@@ -323,7 +371,7 @@ func (t *runTurn) onPermDenied(e agent.Event) {
 	filtered := denials[:0:0]
 	for _, d := range denials {
 		if d.ToolName == "AskUserQuestion" {
-			t.appendNotice("\n\nClaude 的問題未能透過互動通道送達，請在聊天中補充答案或請它重新提問。\n" + string(d.ToolInput))
+			t.appendNoticeLocked("\n\nClaude 的問題未能透過互動通道送達，請在聊天中補充答案或請它重新提問。\n" + string(d.ToolInput))
 		} else {
 			filtered = append(filtered, d)
 		}
@@ -332,8 +380,8 @@ func (t *runTurn) onPermDenied(e agent.Event) {
 	// 被 deny 規則擋下、或「允許」後重跑仍被拒的，按允許也不會過：改成說明原因，不進等授權。
 	pending, blocked := splitDenials(denials)
 	pending, still := splitStillDenied(t.allowedOnce, pending)
-	t.appendNotice(blockedNotice(blocked))
-	t.appendNotice(stillDeniedNotice(still))
+	t.appendNoticeLocked(blockedNotice(blocked))
+	t.appendNoticeLocked(stillDeniedNotice(still))
 	if len(pending) == 0 {
 		return
 	}
@@ -416,8 +464,13 @@ func (t *runTurn) onDone(e agent.Event) {
 // finish：runner 結束後收尾，判定成功／失敗／中斷／交接，寫回狀態並通知。
 func (t *runTurn) finish(err error) {
 	h := t.h
-	if flushErr := t.content.Flush(); flushErr != nil {
-		err = errors.Join(err, flushErr)
+	t.steerMu.Lock()
+	buf := t.content
+	t.steerMu.Unlock()
+	if buf != nil {
+		if flushErr := buf.Flush(); flushErr != nil {
+			err = errors.Join(err, flushErr)
+		}
 	}
 	t.cleanupUnconfirmed = t.questions && errors.Is(err, agent.ErrProcessCleanupUnconfirmed)
 	if t.cleanupUnconfirmed {

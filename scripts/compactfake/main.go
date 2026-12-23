@@ -2,13 +2,40 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"io"
 	"os"
+	"strings"
 )
 
+// readPrompt 讀第一則輸入。stream-json 只取第一行 user 訊息，不必等 stdin 關閉。
+func readPrompt(r io.Reader) []byte {
+	br := bufio.NewReader(r)
+	line, err := br.ReadBytes('\n')
+	if err != nil && len(line) == 0 {
+		rest, _ := io.ReadAll(br)
+		return rest
+	}
+	trim := strings.TrimSpace(string(line))
+	if strings.HasPrefix(trim, "{") {
+		var msg struct {
+			Type    string `json:"type"`
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal([]byte(trim), &msg) == nil && msg.Type == "user" {
+			go io.Copy(io.Discard, br)
+			return []byte(msg.Message.Content)
+		}
+	}
+	rest, _ := io.ReadAll(br)
+	return append(line, rest...)
+}
+
 func main() {
-	prompt, _ := io.ReadAll(os.Stdin)
+	prompt := readPrompt(os.Stdin)
 	if path := os.Getenv("COMPACT_FAKE_LOG"); path != "" {
 		_ = os.WriteFile(path, append(append([]byte{}, prompt...), '\n'), 0o644)
 	}

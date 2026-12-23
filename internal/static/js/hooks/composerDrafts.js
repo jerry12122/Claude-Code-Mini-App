@@ -72,7 +72,7 @@ function notifyPendingInput(sessionId) {
   window.dispatchEvent(new CustomEvent('miniapp:pending-input', { detail: { sessionId } }));
 }
 
-function beginPendingInput(sessionId, { data, text = data, attachments = [], mentions = [] }) {
+function beginPendingInput(sessionId, { data, text = data, attachments = [], mentions = [], route = 'input' }) {
   recoverPendingInput(sessionId);
   const previous = composerDrafts.get(sessionId)?.pending;
   const attachmentIds = attachments.map(a => a.attachmentId);
@@ -80,7 +80,7 @@ function beginPendingInput(sessionId, { data, text = data, attachments = [], men
     if (previous.data === data && JSON.stringify(previous.attachmentIds) === JSON.stringify(attachmentIds)) return previous;
     throw new Error('此會話尚有訊息未確認，請先在會話中重試確認');
   }
-  const record = { requestId: newInputRequestID(), data, text, attachmentIds, attachments, mentions };
+  const record = { requestId: newInputRequestID(), data, text, attachmentIds, attachments, mentions, route: route === 'steer' ? 'steer' : 'input' };
   // File/Blob previews stay in memory. Uploaded IDs and the exact payload survive reload.
   const stored = { ...record, attachments: attachments.map(({ file, previewUrl, ...a }) => a) };
   composerDrafts.set(sessionId, { ...composerDrafts.get(sessionId), pending: record });
@@ -114,7 +114,7 @@ async function sendPendingInput(sessionId, record, submit) {
     } catch (_) {}
   };
   try {
-    await submit(record.data, record.attachmentIds, record.requestId);
+    await submit(record.data, record.attachmentIds, record.requestId, record.route || 'input');
     clear();
     record.attachments?.forEach(a => a.previewUrl && URL.revokeObjectURL(a.previewUrl));
   } catch (err) {

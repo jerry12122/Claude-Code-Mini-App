@@ -136,6 +136,13 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		return
 	}
 	t.runner = runner
+	if agent.SupportsSteer(runner) {
+		ch := make(chan agent.SteerRequest, 8)
+		t.opts.Steer = ch
+		t.steerBox = &steerInbox{ch: ch, turn: t, done: make(chan struct{})}
+		t.opts.OnSteerClosed = t.markSteerClosed
+		registerSteerInbox(h.sessionID, t.steerBox)
+	}
 	slog.Info(fmt.Sprintf("[ws] start %s.Run agentSessionID=%q mode=%s msgID=%d", runner.Name(), opts.SessionID, pm, msgID))
 	h.resumeLaunched = true
 

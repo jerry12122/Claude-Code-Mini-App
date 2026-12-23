@@ -211,6 +211,7 @@ type syncMsgRow struct {
 	CreatedAt   string          `json:"created_at,omitempty"`
 	Author      string          `json:"author,omitempty"`
 	Attachments []db.Attachment `json:"attachments,omitempty"`
+	Kind        string          `json:"kind,omitempty"`
 	// Telegram 時間線欄位。
 	Telegram        *db.TelegramRef `json:"telegram,omitempty"`
 	Delivery        string          `json:"delivery,omitempty"`
@@ -226,7 +227,7 @@ func marshalSyncRows(msgs []*db.Message) (json.RawMessage, error) {
 		}
 		out = append(out, syncMsgRow{
 			ID: m.ID, Role: m.Role, Content: m.Content, ResultText: m.ResultText,
-			Status: st, CreatedAt: m.CreatedAt, Author: m.Author, Attachments: m.Attachments,
+			Status: st, CreatedAt: m.CreatedAt, Author: m.Author, Kind: m.Kind, Attachments: m.Attachments,
 			Telegram: m.Telegram, Delivery: m.Delivery, ClientMessageID: m.ClientMessageID,
 		})
 	}

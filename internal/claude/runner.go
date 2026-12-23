@@ -1,7 +1,6 @@
 package claude
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -30,15 +29,20 @@ type Runner struct{}
 // Name 實作 agent.Runner。
 func (r *Runner) Name() string { return agent.TypeClaude }
 
+// SupportsSteer 表示 Claude 可用 --input-format stream-json 在回合中再收使用者訊息。
+func (r *Runner) SupportsSteer() bool { return true }
+
 // buildClaudeArgs 組出傳給 `claude` 可執行檔的 argv（不含程式名本身）。供 Run 與單元測試共用。
 func buildClaudeArgs(opts agent.RunOptions) []string {
 	args := make([]string, 0, len(opts.CliExtraArgs)+16)
 	args = append(args, opts.CliExtraArgs...)
 	args = append(args,
 		"-p",
+		"--input-format", "stream-json",
 		"--output-format", "stream-json",
 		"--verbose",
 		"--include-partial-messages",
+		"--replay-user-messages",
 	)
 
 	if opts.SessionID != "" {
@@ -123,7 +127,11 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 	}
 
 	cmd := exec.CommandContext(ctx, "claude", args...)
-	cmd.Stdin = strings.NewReader(opts.Prompt)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		slog.Error(fmt.Sprintf("[claude] 取得 stdin pipe 失敗: %v", err))
+		return err
+	}
 	if opts.WorkDir != "" {
 		cmd.Dir = opts.WorkDir
 	}
@@ -140,6 +148,7 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		_ = stdin.Close()
 		slog.Error(fmt.Sprintf("[claude] 取得 stdout pipe 失敗: %v", err))
 		return err
 	}
@@ -148,6 +157,7 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 	cmd.Stderr = &stderrBuf
 
 	if err := cmd.Start(); err != nil {
+		_ = stdin.Close()
 		slog.Error(fmt.Sprintf("[claude] 子進程啟動失敗: %v", err))
 		return err
 	}
@@ -156,49 +166,24 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 		opts.OnStart(cmd.Process.Pid)
 	}
 
-	scanner := bufio.NewScanner(stdout)
-	// MCP 截圖 base64 單行可達數 MB；1MB 會讓 Scan 失敗並整行丟棄。
-	scanner.Buffer(make([]byte, 1024*1024), 16*1024*1024)
-
-	var st streamState
-	st.compact = strings.TrimSpace(opts.Prompt) == "/compact"
-	st.expectSession = strings.TrimSpace(opts.SessionID)
-	lineCount := 0
-	sessionID := opts.SessionID
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		if len(line) == 0 {
-			continue
-		}
-		lineCount++
-		slog.Debug(fmt.Sprintf("[claude] 收到第 %d 行 (len=%d): %s", lineCount, len(line), truncate(string(line), 200)))
-
-		e, err := ParseEvent(line)
-		if err != nil {
-			slog.Warn(fmt.Sprintf("[claude] 解析失敗: %v | 原始內容: %s", err, truncate(string(line), 200)))
-			continue
-		}
-		slog.Debug(fmt.Sprintf("[claude] 事件 type=%s subtype=%s", e.Type, e.Subtype))
-		if e.Event != nil {
-			slog.Debug(fmt.Sprintf("[claude]   └─ API event type=%s", e.Event.Type))
-		}
-		if e.SessionID != "" {
-			sessionID = e.SessionID
-			slog.Debug(fmt.Sprintf("[claude]   └─ session_id=%s", e.SessionID))
-		}
-		if e.IsError {
-			slog.Error(fmt.Sprintf("[claude]   └─ IS_ERROR result=%s", e.Result))
-		}
-		if len(e.PermissionDenials) > 0 {
-			slog.Info(fmt.Sprintf("[claude]   └─ permission_denials=%d 項", len(e.PermissionDenials)))
-		}
-
-		r.dispatch(e, cb, &st)
+	in := newStdinSession(stdin)
+	in.onClose = opts.OnSteerClosed
+	_, writeErr := in.writeUser(opts.Prompt, "")
+	if writeErr != nil {
+		slog.Error(fmt.Sprintf("[claude] 寫入第一則 prompt 失敗: %v", writeErr))
+		_ = in.close()
+	} else if opts.Steer == nil {
+		// 本輪不接受插話：第一則寫完就關 stdin，行為接近舊的一次寫完。
+		_ = in.close()
+	} else {
+		go in.pumpSteer(ctx, opts.Steer)
 	}
 
-	if err := scanner.Err(); err != nil {
-		slog.Error(fmt.Sprintf("[claude] scanner 錯誤: %v", err))
+	sessionID, lineCount, scanErr := r.readStream(stdout, cb, opts, in)
+	if scanErr != nil {
+		slog.Error(fmt.Sprintf("[claude] scanner 錯誤: %v", scanErr))
 	}
+	_ = in.close()
 
 	waitErr := cmd.Wait()
 	stderr := stderrBuf.String()
@@ -211,10 +196,13 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 		if ctx.Err() == nil {
 			return agent.NewExitError("claude", stderr, waitErr)
 		}
-	} else {
-		slog.Info("[claude] run 結束", "session_id", sessionID, "duration", duration, "lines", lineCount, "ok", true)
+		return waitErr
 	}
-	return waitErr
+	slog.Info("[claude] run 結束", "session_id", sessionID, "duration", duration, "lines", lineCount, "ok", true)
+	if writeErr != nil {
+		return writeErr
+	}
+	return nil
 }
 
 // streamState 追蹤單次 Run 的串流進度（同一則 assistant 可能先 delta 再送完整 assistant，後者需略過）。
@@ -233,6 +221,9 @@ type streamState struct {
 	compact         bool
 	expectSession   string
 	boundarySession string
+	// holdDone：插話模式下先扣住 EventDone，等確認這是最後一次 result 再送，避免後續 delta 寫不進已定稿的訊息。
+	holdDone   bool
+	heldResult *StreamEvent
 }
 
 func (st *streamState) emitDelta(cb agent.EventCallback, text string) {
@@ -368,11 +359,58 @@ func (r *Runner) dispatch(e *StreamEvent, cb agent.EventCallback, st *streamStat
 		}
 
 	case "result":
+		if st.holdDone {
+			if st.heldResult != nil {
+				st.flushHeldDone(r, cb)
+			}
+			copied := *e
+			st.heldResult = &copied
+			r.dispatchResultMeta(e, cb, st)
+			return
+		}
 		r.dispatchResult(e, cb, st)
 	}
 }
 
+func (st *streamState) flushHeldDone(r *Runner, cb agent.EventCallback) {
+	if st.heldResult == nil {
+		return
+	}
+	e := st.heldResult
+	st.heldResult = nil
+	r.dispatchResultDone(e, cb, st)
+}
+
+func (r *Runner) dispatchResultMeta(e *StreamEvent, cb agent.EventCallback, st *streamState) {
+	r.dispatchDenialsAndError(e, cb, st)
+}
+
 func (r *Runner) dispatchResult(e *StreamEvent, cb agent.EventCallback, st *streamState) {
+	r.dispatchDenialsAndError(e, cb, st)
+	r.dispatchResultDone(e, cb, st)
+}
+
+func (r *Runner) dispatchResultDone(e *StreamEvent, cb agent.EventCallback, st *streamState) {
+	resultText := strings.TrimSpace(e.Result)
+	// /compact 的 result 文字是內部摘要，不送進對話。
+	if resultText != "" && !st.emittedAnyText && !st.compact {
+		st.emitDelta(cb, resultText)
+	}
+	native := st.compact && st.expectSession != "" && st.boundarySession == st.expectSession &&
+		(strings.TrimSpace(e.SessionID) == "" || e.SessionID == st.expectSession) &&
+		e.Subtype == "success" && !e.IsError
+	if st.compact {
+		resultText = ""
+	}
+	cb(agent.Event{
+		Type:          agent.EventDone,
+		SessionID:     e.SessionID,
+		ResultText:    resultText,
+		CompactNative: native,
+	})
+}
+
+func (r *Runner) dispatchDenialsAndError(e *StreamEvent, cb agent.EventCallback, st *streamState) {
 	if len(e.PermissionDenials) > 0 {
 		denials := make([]agent.PermissionDenial, 0, len(e.PermissionDenials))
 		for _, d := range e.PermissionDenials {
@@ -393,22 +431,6 @@ func (r *Runner) dispatchResult(e *StreamEvent, cb agent.EventCallback, st *stre
 		}
 		cb(agent.Event{Type: agent.EventError, Err: fmt.Errorf("claude: %s", msg), SessionID: e.SessionID})
 	}
-	// /compact 的 result 文字是內部摘要，不送進對話。
-	if resultText != "" && !st.emittedAnyText && !st.compact {
-		st.emitDelta(cb, resultText)
-	}
-	native := st.compact && st.expectSession != "" && st.boundarySession == st.expectSession &&
-		(strings.TrimSpace(e.SessionID) == "" || e.SessionID == st.expectSession) &&
-		e.Subtype == "success" && !e.IsError
-	if st.compact {
-		resultText = ""
-	}
-	cb(agent.Event{
-		Type:          agent.EventDone,
-		SessionID:     e.SessionID,
-		ResultText:    resultText,
-		CompactNative: native,
-	})
 }
 
 // truncate 截斷過長字串，避免 log 爆炸

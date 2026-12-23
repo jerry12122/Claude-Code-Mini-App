@@ -60,18 +60,22 @@ Telegram Mini App，讓使用者透過手機遠端操控伺服器上的 `claude 
 ## 架構決策（不得更動）
 
 ### CLI 執行模式
-- 每條訊息 **spawn 一個子進程**，用後即棄
-- 全程使用 `-p`（非互動）+ `--output-format stream-json`
+- 每個回合 **spawn 一個子進程**，用後即棄（使用者 2026-12-23 決定：為了插話，這一輪的 stdin 保持開著，回合結束才關；不是跨回合常駐）
+- 全程使用 `-p`（非互動）+ `--input-format stream-json` + `--output-format stream-json`
+- 第一則 prompt 與回合中的插話都以 stream-json 的 user 訊息寫進 stdin
 - 以 `--resume <session_id>` 保持對話連續性
 - **不使用 PTY**
 
 ```bash
 # 標準執行範本
-claude -p "<prompt>" \
+claude -p \
+  --input-format stream-json \
   --output-format stream-json \
+  --replay-user-messages \
   --resume <session_id> \
   --permission-mode <mode> \
   --allowedTools "<tools>"
+# prompt 以 {"type":"user","message":{"role":"user","content":"..."}} 寫入 stdin
 ```
 
 ### 通訊協議

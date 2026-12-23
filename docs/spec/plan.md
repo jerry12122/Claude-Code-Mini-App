@@ -10,7 +10,7 @@
 * **後端 (Backend)**: Go (Fiber 框架)，單一二進位同時提供 API、WebSocket 與靜態 HTML。
 * **持久層 (Database)**: SQLite (WAL 模式)，儲存 Session 與對話。
 * **通訊協議**: WebSocket（雙向即時，單一連線處理串流與輸入）。
-* **CLI 執行模式**: 每條訊息 spawn 一個 `claude -p --resume <id>` 子進程，用後即棄。
+* **CLI 執行模式**: 每個回合 spawn 一個 `claude -p --input-format stream-json --resume <id>` 子進程，用後即棄。回合中 stdin 保持開著，以便插話；回合結束才關。
 
 ### 2.2 部署架構圖
 
@@ -170,15 +170,19 @@ CREATE TABLE work_dirs (
 ### 5.3 CLI 執行範本
 
 ```bash
-# 一般執行
-claude -p "<prompt>" \
+# 一般執行（prompt 以 stream-json user 訊息寫入 stdin）
+claude -p \
+  --input-format stream-json \
   --output-format stream-json \
+  --replay-user-messages \
   --resume <session_id> \
   --permission-mode <mode>
 
 # 允許特定工具後重新執行
-claude -p "please retry" \
+claude -p \
+  --input-format stream-json \
   --output-format stream-json \
+  --replay-user-messages \
   --resume <session_id> \
   --permission-mode <mode> \
   --allowedTools "Write,Edit"

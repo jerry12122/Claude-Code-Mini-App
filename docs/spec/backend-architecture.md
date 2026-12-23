@@ -14,7 +14,7 @@
 改動需要先改那兩份文件：
 
 * **單一 Go 二進位**：API、WebSocket、背景任務與靜態資源同一個執行檔，不分離部署。
-* **每條訊息 spawn 一個子進程**，用後即棄，不使用 PTY。
+* **每個回合 spawn 一個子進程**，用後即棄，不使用 PTY。Claude 回合期間 stdin 保持開著以支援插話，回合結束才關（使用者 2026-12-23 決定）。
 * **WebSocket 單一雙向連線**，不用 SSE。
 * **多 Agent 平等**：功能不得綁定單一 CLI。新增能力若只有某個 agent 支援，
   必須在 `agent` 層留下共用語意（例如 `RunOptions.ExtraArgs` 的 key），不得在上層寫 `if agentType == "claude"` 的分支堆。
