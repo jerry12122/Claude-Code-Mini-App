@@ -39,10 +39,12 @@ func newHTTPHandler(d *deps) http.Handler {
 
 	server := gomcp.NewServer(&gomcp.Implementation{Name: "claude-miniapp", Version: "1.0.0"}, nil)
 	registerTools(server, d)
-	registerRoomTools(server, database, "room_", func(_ *gomcp.CallToolRequest, roomID string) (string, string, error) {
+	roomScope := func(_ *gomcp.CallToolRequest, roomID string) (string, string, error) {
 		pm, err := database.RoomPM(roomID)
 		return roomID, pm, err
-	})
+	}
+	registerRoomTools(server, database, "room_", workroomOnlyScope(database, roomScope))
+	registerTaskTools(server, database, "room_", roomScope)
 	gomcp.AddTool(server, &gomcp.Tool{Name: "list_rooms", Description: "列出工作室名稱和 room_id，供手動接手或呼叫 room_ 工具"}, func(_ context.Context, _ *gomcp.CallToolRequest, _ struct{}) (*gomcp.CallToolResult, listRoomsOut, error) {
 		rooms, err := database.ListRooms()
 		return nil, listRoomsOut{Rooms: rooms}, err

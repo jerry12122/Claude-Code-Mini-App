@@ -402,10 +402,14 @@ function roomIsNearBottom(el) {
 
 // ── 新增／編輯表單 ──
 function roomFormInit(room) {
+  const defaults = room && room.task_defaults && typeof room.task_defaults === 'object' ? room.task_defaults : {};
   return {
     name: room ? room.name : '',
     mode: room && room.mode === 'tasks' ? 'tasks' : 'workroom',
     members: room ? room.members.map((m) => ({ session_id: m.session_id, role: m.role })) : [],
+    task_work_dir: String(defaults.work_dir || ''),
+    task_agent_type: String(defaults.agent_type || 'claude'),
+    task_model: String(defaults.model || ''),
   };
 }
 
@@ -429,16 +433,27 @@ function roomFormError(form) {
   if (!name) return '請輸入工作室名稱';
   if (name.length > ROOM_NAME_MAX) return `工作室名稱最多 ${ROOM_NAME_MAX} 個字`;
   if (form.members.length > ROOM_MEMBERS_MAX) return `成員最多 ${ROOM_MEMBERS_MAX} 位`;
+  if (form.mode === 'tasks' && !String(form.task_work_dir || '').trim()) return '請選擇資料夾';
   return '';
 }
 
 function roomFormBody(form) {
   const mode = form.mode === 'tasks' ? 'tasks' : 'workroom';
-  return {
+  const body = {
     name: form.name.trim(),
     mode,
-    members: mode === 'tasks' ? [] : form.members.map((m) => ({ session_id: m.session_id, role: m.role })),
+    members: mode === 'tasks'
+      ? form.members.filter((m) => m.role === 'pm').slice(0, 1).map((m) => ({ session_id: m.session_id, role: 'pm' }))
+      : form.members.map((m) => ({ session_id: m.session_id, role: m.role })),
   };
+  if (mode === 'tasks') {
+    body.task_defaults = {
+      work_dir: String(form.task_work_dir || '').trim(),
+      agent_type: String(form.task_agent_type || 'claude').trim() || 'claude',
+      model: String(form.task_model || '').trim(),
+    };
+  }
+  return body;
 }
 
 /** 工作室草稿鍵。跟一般 session 的 cc_draft_input 分開，房間之間也不共用。 */

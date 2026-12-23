@@ -37,6 +37,9 @@ func withPMCore(database *db.DB, sessionID string, userMsgID int64, prompt strin
 	if err != nil {
 		return prompt
 	}
+	if mode, _, modeErr := database.RoomMode(roomID); modeErr == nil && mode == db.RoomModeTasks {
+		return withTaskManagerCore(database, sessionID, userMsgID, prompt)
+	}
 	pending, err := database.FirstTurnAfterHandoff(sessionID, roomID, userMsgID)
 	if err != nil {
 		pending = false

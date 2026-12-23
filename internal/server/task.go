@@ -49,6 +49,13 @@ func (r roomRuntime) kickTasks() {
 		return
 	}
 	r.wakeTaskSessions(context.Background(), more)
+	r.wakeTaskSessions(context.Background(), ws.FlushDueTaskReports(r.db, time.Now()))
+	managers, err := r.db.TaskManagersToWake()
+	if err != nil {
+		slog.Error("[task] manager wake list", "err", err)
+		return
+	}
+	r.wakeTaskSessions(context.Background(), managers)
 }
 
 func (r roomRuntime) wakeTaskSessions(ctx context.Context, ids []string) {
@@ -68,6 +75,9 @@ func (r roomRuntime) wakeTaskSessions(ctx context.Context, ids []string) {
 }
 
 func (r roomRuntime) recoverTasks(ctx context.Context) {
+	if err := ws.EnsureAllTaskRoomManagers(r.db); err != nil {
+		slog.Error("[task] manager", "err", err)
+	}
 	wake, err := ws.RecoverInterruptedTasks(r.db)
 	if err != nil {
 		slog.Error("[task] recover", "err", err)

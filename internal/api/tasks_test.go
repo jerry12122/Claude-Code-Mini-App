@@ -42,7 +42,7 @@ func TestTasksAPICreateListAndRevision(t *testing.T) {
 		t.Fatalf("預設 mode = %v", workroom["mode"])
 	}
 
-	status, body = taskDo(t, app, "POST", "/rooms", map[string]any{"name": "任務空間", "mode": "tasks", "task_defaults": map[string]any{"agent_type": "codex"}})
+	status, body = taskDo(t, app, "POST", "/rooms", map[string]any{"name": "任務空間", "mode": "tasks", "task_defaults": map[string]any{"agent_type": "codex", "work_dir": t.TempDir()}})
 	if status != 201 {
 		t.Fatalf("建立任務空間 %d %s", status, body)
 	}
@@ -84,8 +84,11 @@ func TestTasksAPICreateListAndRevision(t *testing.T) {
 	if err := json.Unmarshal(body, &sessions); err != nil {
 		t.Fatal(err)
 	}
-	if len(sessions) != 0 {
-		t.Fatalf("任務會話不該出現在一般列表：%v", sessions)
+	if len(sessions) != 1 {
+		t.Fatalf("一般列表應只有總管，任務會話不該出現：%v", sessions)
+	}
+	if sessions[0]["name"] != "總管" {
+		t.Fatalf("自動建立的總管名稱 = %v", sessions[0]["name"])
 	}
 
 	status, body = taskDo(t, app, "GET", "/rooms/"+roomID+"/tasks", nil)
@@ -136,7 +139,7 @@ func TestTasksAPICancelAfterIdleKeepsStopped(t *testing.T) {
 	app.Post("/tasks/:id/cancel", tasks.Cancel)
 	app.Get("/tasks/:id", tasks.Get)
 
-	status, body := taskDo(t, app, "POST", "/rooms", map[string]any{"name": "任務空間", "mode": "tasks"})
+	status, body := taskDo(t, app, "POST", "/rooms", map[string]any{"name": "任務空間", "mode": "tasks", "task_defaults": map[string]any{"work_dir": t.TempDir()}})
 	if status != 201 {
 		t.Fatalf("建立任務空間 %d %s", status, body)
 	}
@@ -188,7 +191,7 @@ func TestTasksAPIReopenClearsResultAndUnpauses(t *testing.T) {
 	app.Post("/tasks/:id/cancel", tasks.Cancel)
 	app.Post("/tasks/:id/reopen", tasks.Reopen)
 
-	status, body := taskDo(t, app, "POST", "/rooms", map[string]any{"name": "任務空間", "mode": "tasks"})
+	status, body := taskDo(t, app, "POST", "/rooms", map[string]any{"name": "任務空間", "mode": "tasks", "task_defaults": map[string]any{"work_dir": t.TempDir()}})
 	if status != 201 {
 		t.Fatalf("建立任務空間 %d %s", status, body)
 	}
@@ -259,7 +262,7 @@ func TestTasksAPIInheritParentSettings(t *testing.T) {
 	app.Get("/tasks/:id", tasks.Get)
 	app.Get("/sessions", NewSessionHandler(database).List)
 
-	status, body := taskDo(t, app, "POST", "/rooms", map[string]any{"name": "任務空間", "mode": "tasks"})
+	status, body := taskDo(t, app, "POST", "/rooms", map[string]any{"name": "任務空間", "mode": "tasks", "task_defaults": map[string]any{"work_dir": t.TempDir()}})
 	if status != 201 {
 		t.Fatalf("建立任務空間 %d %s", status, body)
 	}
@@ -397,8 +400,8 @@ func TestTasksAPIInheritParentSettings(t *testing.T) {
 	if err := json.Unmarshal(body, &sessions); err != nil {
 		t.Fatal(err)
 	}
-	if len(sessions) != 0 {
-		t.Fatalf("繼承後的任務會話仍不該出現在一般列表：%v", sessions)
+	if len(sessions) != 1 || sessions[0]["name"] != "總管" {
+		t.Fatalf("繼承後一般列表應只有總管：%v", sessions)
 	}
 
 	status, _ = taskDo(t, app, "POST", "/rooms/"+roomID+"/tasks", map[string]any{
@@ -408,7 +411,7 @@ func TestTasksAPIInheritParentSettings(t *testing.T) {
 		t.Fatalf("不存在的父任務應 400，got %d", status)
 	}
 
-	status, body = taskDo(t, app, "POST", "/rooms", map[string]any{"name": "另一個空間", "mode": "tasks"})
+	status, body = taskDo(t, app, "POST", "/rooms", map[string]any{"name": "另一個空間", "mode": "tasks", "task_defaults": map[string]any{"work_dir": t.TempDir()}})
 	if status != 201 {
 		t.Fatalf("建立另一空間 %d %s", status, body)
 	}
@@ -492,6 +495,81 @@ func mustTaskWithSession(t *testing.T, database *db.DB, roomID, title, dir strin
 		t.Fatal(err)
 	}
 	return task
+}
+
+func TestTasksAPIDefaultsAndSpecifiedEmptyModel(t *testing.T) {
+	database := testDB(t)
+	rooms := NewRoomsHandler(database, nil)
+	tasks := NewTasksHandler(database)
+	app := fiber.New(fiber.Config{DisableStartupMessage: true})
+	app.Post("/rooms", rooms.Create)
+	app.Put("/rooms/:id", rooms.Update)
+	app.Get("/rooms/:id", rooms.Get)
+	app.Post("/rooms/:id/tasks", tasks.Create)
+
+	status, body := taskDo(t, app, "POST", "/rooms", map[string]any{"name": "任務空間", "mode": "tasks"})
+	if status != 400 {
+		t.Fatalf("沒有預設資料夾應 400，got %d %s", status, body)
+	}
+	dir := t.TempDir()
+	status, body = taskDo(t, app, "POST", "/rooms", map[string]any{
+		"name": "任務空間", "mode": "tasks",
+		"task_defaults": map[string]any{"work_dir": dir, "agent_type": "claude", "model": "opus"},
+	})
+	if status != 201 {
+		t.Fatalf("建立任務空間 %d %s", status, body)
+	}
+	var room map[string]any
+	if err := json.Unmarshal(body, &room); err != nil {
+		t.Fatal(err)
+	}
+	roomID := room["id"].(string)
+	next := t.TempDir()
+	status, body = taskDo(t, app, "PUT", "/rooms/"+roomID, map[string]any{
+		"task_defaults": map[string]any{"work_dir": next, "agent_type": "claude", "model": "sonnet"},
+	})
+	if status != 200 {
+		t.Fatalf("更新預設 %d %s", status, body)
+	}
+	status, body = taskDo(t, app, "GET", "/rooms/"+roomID, nil)
+	if status != 200 {
+		t.Fatalf("讀取空間 %d %s", status, body)
+	}
+	var saved map[string]any
+	if err := json.Unmarshal(body, &saved); err != nil {
+		t.Fatal(err)
+	}
+	defaults, _ := saved["task_defaults"].(map[string]any)
+	if defaults["work_dir"] != next || defaults["model"] != "sonnet" {
+		t.Fatalf("預設值沒寫入：%v", saved["task_defaults"])
+	}
+
+	status, body = taskDo(t, app, "POST", "/rooms/"+roomID+"/tasks", map[string]any{
+		"title": "明確預設模型", "agent_type": "claude", "model": "", "work_dir": next,
+	})
+	if status != 201 {
+		t.Fatalf("建立任務 %d %s", status, body)
+	}
+	var created map[string]any
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatal(err)
+	}
+	if created["model"] != "" {
+		t.Fatalf("明確空模型不該套空間預設：%v", created)
+	}
+
+	status, body = taskDo(t, app, "POST", "/rooms/"+roomID+"/tasks", map[string]any{
+		"title": "換 Codex", "agent_type": "codex", "work_dir": next,
+	})
+	if status != 201 {
+		t.Fatalf("建立 Codex 任務 %d %s", status, body)
+	}
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatal(err)
+	}
+	if created["model"] != "" {
+		t.Fatalf("agent 不同不該帶空間預設模型：%v", created)
+	}
 }
 
 func taskDo(t *testing.T, app *fiber.App, method, path string, body any) (int, []byte) {

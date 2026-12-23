@@ -40,6 +40,11 @@ func kickTasks() {
 	}
 }
 
+// RequestTaskKick 讓 MCP 等呼叫端在建立任務後觸發排程。
+func RequestTaskKick() {
+	kickTasks()
+}
+
 // NotifyTasksChanged 廣播任務列表變更。
 func NotifyTasksChanged(roomID, taskID string) {
 	hub.Broadcast(eventsKey, serverMsg{Type: "tasks_changed", RoomID: roomID, TaskID: taskID})
@@ -84,7 +89,8 @@ func noteTaskSessionIdle(database *db.DB, sessionID, fallback string) {
 		if strings.TrimSpace(text) == "" {
 			text = strings.TrimSpace(fallback)
 		}
-		if strings.TrimSpace(text) != "" {
+		text = strings.TrimSpace(text)
+		if text != "" && text != strings.TrimSpace(task.ResultText) {
 			if err := database.SaveTaskResult(task.ID, text); err != nil {
 				slog.Info("[task] 寫入任務結果失敗", "task", task.ID, "err", err)
 			}

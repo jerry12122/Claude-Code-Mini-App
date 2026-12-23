@@ -259,9 +259,9 @@ assert.equal(g.roomIsNearBottom({ scrollHeight: 300, scrollTop: 0, clientHeight:
 
 // ── 表單 ──────────────────────────────────────────────────────────────
 {
-  assert.deepEqual(plain(g.roomFormInit(null)), { name: '', mode: 'workroom', members: [] });
+  assert.deepEqual(plain(g.roomFormInit(null)), { name: '', mode: 'workroom', members: [], task_work_dir: '', task_agent_type: 'claude', task_model: '' });
   const edit = g.roomFormInit({ name: 'R', members: [{ session_id: 'a', role: 'pm', session_name: 'A' }, { session_id: 'b', role: 'worker' }] });
-  assert.deepEqual(plain(edit), { name: 'R', mode: 'workroom', members: [{ session_id: 'a', role: 'pm' }, { session_id: 'b', role: 'worker' }] });
+  assert.deepEqual(plain(edit), { name: 'R', mode: 'workroom', members: [{ session_id: 'a', role: 'pm' }, { session_id: 'b', role: 'worker' }], task_work_dir: '', task_agent_type: 'claude', task_model: '' });
 
   let m = g.roomFormToggle([], 'a');
   assert.deepEqual(plain(m), [{ session_id: 'a', role: 'worker' }], '新勾選的成員預設是 worker');
@@ -277,9 +277,11 @@ assert.equal(g.roomIsNearBottom({ scrollHeight: 300, scrollTop: 0, clientHeight:
   assert.match(g.roomFormError({ name: 'x'.repeat(101), members: [] }), /名稱/);
   assert.match(g.roomFormError({ name: 'ok', members: Array.from({ length: 51 }, (_, i) => ({ session_id: 's' + i, role: 'worker' })) }), /50/);
   assert.equal(g.roomFormError({ name: ' ok ', members: [] }), '');
+  assert.match(g.roomFormError({ name: '任務', mode: 'tasks', members: [], task_work_dir: '' }), /資料夾/);
+  assert.equal(g.roomFormError({ name: '任務', mode: 'tasks', members: [], task_work_dir: '/tmp/work' }), '');
 
   assert.deepEqual(plain(g.roomFormBody({ name: '  新  ', members: [{ session_id: 'a', role: 'pm', extra: 1 }] })), { name: '新', mode: 'workroom', members: [{ session_id: 'a', role: 'pm' }] });
-  assert.deepEqual(plain(g.roomFormBody({ name: '任務', mode: 'tasks', members: [{ session_id: 'a', role: 'pm' }] })), { name: '任務', mode: 'tasks', members: [] });
+  assert.deepEqual(plain(g.roomFormBody({ name: '任務', mode: 'tasks', members: [{ session_id: 'a', role: 'pm' }], task_work_dir: ' /tmp/work ', task_agent_type: 'codex', task_model: 'gpt' })), { name: '任務', mode: 'tasks', members: [{ session_id: 'a', role: 'pm' }], task_defaults: { work_dir: '/tmp/work', agent_type: 'codex', model: 'gpt' } });
 }
 
 // ── 輪詢：可見時每 3 秒一次；不可見就停；回到可見立刻補一次 ──────────────

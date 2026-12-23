@@ -282,13 +282,12 @@ func (h *RoomsHandler) Create(c *fiber.Ctx) error {
 			return jsonErr(c, 400, db.ErrInvalidRoomMode.Error())
 		}
 	}
-	defaults := "{}"
-	if len(body.TaskDefaults) > 0 && string(body.TaskDefaults) != "null" {
-		norm, err := db.NormalizeTaskDefaults(string(body.TaskDefaults))
-		if err != nil {
-			return jsonErr(c, 400, err.Error())
-		}
-		defaults = norm
+	defaults, err := parseRoomTaskDefaults(body.TaskDefaults)
+	if err != nil {
+		return jsonErr(c, 400, err.Error())
+	}
+	if msg := requireTasksWorkDir(mode, defaults); msg != "" {
+		return jsonErr(c, 400, msg)
 	}
 	room, err := h.db.CreateRoom(name, members)
 	if err != nil {
@@ -296,6 +295,15 @@ func (h *RoomsHandler) Create(c *fiber.Ctx) error {
 	}
 	if mode != db.RoomModeWorkroom || defaults != "{}" {
 		if err := h.db.SetRoomMode(room.ID, mode, defaults); err != nil {
+			return h.writeErr(c, "create", err)
+		}
+		room, err = h.db.GetRoom(room.ID)
+		if err != nil {
+			return h.writeErr(c, "create", err)
+		}
+	}
+	if mode == db.RoomModeTasks {
+		if _, err := ws.EnsureTaskRoomManager(h.db, room.ID); err != nil {
 			return h.writeErr(c, "create", err)
 		}
 		room, err = h.db.GetRoom(room.ID)
@@ -316,14 +324,14 @@ func (h *RoomsHandler) Get(c *fiber.Ctx) error {
 	return c.JSON(h.detail(room))
 }
 
-// Update PUT /rooms/:id：name 與 members 都是選填，給了才改；members 是整批取代（增減成員與角色都走這裡）。
+// Update PUT /rooms/:id：name、members、task_defaults 都是選填，給了才改；members 是整批取代。
 func (h *RoomsHandler) Update(c *fiber.Ctx) error {
 	var body roomBody
 	if err := c.BodyParser(&body); err != nil {
 		return jsonErr(c, 400, "無效的工作室資料")
 	}
-	if body.Name == nil && body.Members == nil {
-		return jsonErr(c, 400, "請提供要更新的 name 或 members")
+	if body.Name == nil && body.Members == nil && !hasTaskDefaults(body.TaskDefaults) {
+		return jsonErr(c, 400, "請提供要更新的 name、members 或 task_defaults")
 	}
 	var namePtr *string
 	var membersPtr *[]db.RoomMember
@@ -354,6 +362,11 @@ func (h *RoomsHandler) Update(c *fiber.Ctx) error {
 	}
 	if updateErr != nil {
 		return h.writeErr(c, "update", updateErr)
+	}
+	if hasTaskDefaults(body.TaskDefaults) {
+		if err := h.applyTaskDefaults(c, id, body.TaskDefaults); err != nil {
+			return err
+		}
 	}
 	room, err := h.db.GetRoom(id)
 	if err != nil {

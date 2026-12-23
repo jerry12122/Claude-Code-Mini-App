@@ -61,8 +61,9 @@ func NewRoomHTTPHandler(database *db.DB, quotaSvc *quota.Service, reset func(con
 		}
 		return room, pm, err
 	}
-	registerRoomTools(s, database, "", scope)
-	registerCloseoutTools(s, database, "", scope, reset)
+	registerRoomTools(s, database, "", workroomOnlyScope(database, scope))
+	registerTaskTools(s, database, "", scope)
+	registerCloseoutTools(s, database, "", workroomOnlyScope(database, scope), reset)
 	d := deps{quota: quotaSvc}
 	gomcp.AddTool(s, &gomcp.Tool{Name: "get_quota", Description: "讀取 provider 用量快取，可在派工前查閱"}, func(ctx context.Context, req *gomcp.CallToolRequest, in getQuotaIn) (*gomcp.CallToolResult, getQuotaOut, error) {
 		if _, _, err := scope(req, ""); err != nil {

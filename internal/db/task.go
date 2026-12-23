@@ -14,7 +14,9 @@ const (
 	RoomModeWorkroom = "workroom"
 	RoomModeTasks    = "tasks"
 
-	TaskCreatedByUser = "user"
+	TaskCreatedByUser    = "user"
+	TaskCreatedByManager = "manager"
+	TaskReportAuthorPref = "task-report:"
 )
 
 var (
@@ -48,6 +50,7 @@ type Task struct {
 	CreatedBy      string
 	CreatedAt      string
 	UpdatedAt      string
+	Reported       bool
 }
 
 // TaskMember 是任務成員進出紀錄。left_at 空白表示仍在任務中。
@@ -319,9 +322,57 @@ func (db *DB) RequeueActiveTask(id string) error {
 }
 
 func (db *DB) SaveTaskResult(id, text string) error {
-	_, err := db.Exec(`UPDATE tasks SET result_text = ?, result_at = datetime('now'), revision = revision + 1, updated_at = datetime('now')
+	_, err := db.Exec(`UPDATE tasks SET result_text = ?, result_at = datetime('now'), reported = 0, revision = revision + 1, updated_at = datetime('now')
 		WHERE id = ? AND phase = ?`, text, id, "active")
 	return err
+}
+
+// ListUnreportedTaskResults 找出已有結論、尚未送回總管的任務。
+func (db *DB) ListUnreportedTaskResults() ([]*Task, error) {
+	rows, err := db.Query(taskSelect + ` WHERE reported = 0 AND trim(result_text) != '' ORDER BY result_at ASC, created_at ASC, rowid ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanTasks(rows)
+}
+
+// ListTaskRoomIDs 列出任務空間，啟動時用來補上總管。
+func (db *DB) ListTaskRoomIDs() ([]string, error) {
+	rows, err := db.Query(`SELECT id FROM rooms WHERE COALESCE(mode, 'workroom') = ? ORDER BY created_at ASC, id ASC`, RoomModeTasks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// TaskManagersToWake 找出已排入任務回報、會話閒置、可以喚醒的總管。
+func (db *DB) TaskManagersToWake() ([]string, error) {
+	rows, err := db.Query(`SELECT DISTINCT s.id FROM sessions s JOIN queued_messages q ON q.session_id = s.id
+ WHERE s.status = 'idle' AND s.queue_paused = 0 AND s.shell_pending = '' AND s.pending_denials = ''
+ AND q.author LIKE ? AND EXISTS(SELECT 1 FROM rooms WHERE ? || rooms.id = q.author)`, TaskReportAuthorPref+"%", TaskReportAuthorPref)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // ClearTaskResult 清掉舊結論，重新排隊後畫面才不會直接顯示「有結果」。
@@ -426,18 +477,20 @@ func (db *DB) DeleteRoomTasks(roomID string) error {
 }
 
 const taskSelect = `SELECT id, room_id, parent_id, session_id, title, goal, user_text, agent_type, model, effort,
-	permission_mode, work_dir, branch, parallel_ok, phase, result_text, result_at, revision, created_by, created_at, updated_at
+	permission_mode, work_dir, branch, parallel_ok, phase, result_text, result_at, revision, created_by, created_at, updated_at,
+	COALESCE(reported, 0)
 	FROM tasks`
 
 func scanTask(s scanner) (*Task, error) {
 	var t Task
-	var parallel int
+	var parallel, reported int
 	err := s.Scan(&t.ID, &t.RoomID, &t.ParentID, &t.SessionID, &t.Title, &t.Goal, &t.UserText, &t.AgentType, &t.Model, &t.Effort,
-		&t.PermissionMode, &t.WorkDir, &t.Branch, &parallel, &t.Phase, &t.ResultText, &t.ResultAt, &t.Revision, &t.CreatedBy, &t.CreatedAt, &t.UpdatedAt)
+		&t.PermissionMode, &t.WorkDir, &t.Branch, &parallel, &t.Phase, &t.ResultText, &t.ResultAt, &t.Revision, &t.CreatedBy, &t.CreatedAt, &t.UpdatedAt, &reported)
 	if err != nil {
 		return nil, err
 	}
 	t.ParallelOK = parallel != 0
+	t.Reported = reported != 0
 	return &t, nil
 }
 

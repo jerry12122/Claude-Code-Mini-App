@@ -10,6 +10,7 @@ function TasksSection({ room, activeTaskId, onOpenTask, touch }) {
     rememberOpenTask(room.id, taskId);
     onOpenTask(room.id, taskId);
   };
+  const managerActive = activeTaskId === TASK_MANAGER_VIEW;
 
   const renderTask = (task) => {
     const active = task.id === activeTaskId;
@@ -37,6 +38,12 @@ function TasksSection({ room, activeTaskId, onOpenTask, touch }) {
         <button type="button" onClick={() => setFormOpen(true)} aria-label={`新增任務：${room.name}`} title="新增任務"
           className="task-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[16px] font-semibold text-violet-400 hover:bg-violet-500/10">＋</button>
       </div>
+      <button type="button" onClick={() => openTask(TASK_MANAGER_VIEW)} aria-current={managerActive ? 'true' : undefined}
+        className={'task-list-item mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400 ' +
+          (managerActive ? 'bg-ra-active text-ra-t1' : 'text-ra-t3 hover:bg-ra-raised')}>
+        <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium leading-snug">總管</span>
+        <span className="shrink-0 text-[11px] text-ra-t4">派工</span>
+      </button>
       {error ? <div role="alert" className="px-2 pb-1 text-[11px] text-red-300">{error}</div> : null}
       {loaded && tasks.length === 0 && !error ? <div className="px-2 pb-2 text-[11px] text-ra-t5">尚無任務，點 ＋ 建立</div> : null}
       <ul className="space-y-0.5">{open.map(renderTask)}</ul>

@@ -4,6 +4,7 @@
 
 const TASKS_CHANGED_EVENT = 'miniapp:tasks-changed';
 const TASK_OPEN_EVENT = 'miniapp:task-open';
+const TASK_MANAGER_VIEW = '__manager__';
 const TASK_TITLE_MAX = 100;
 const TASK_GOAL_MAX = 4000;
 const TASK_STATE_LABEL = {
@@ -69,9 +70,25 @@ function splitTasksForList(tasks) {
 
 function pickDefaultTaskId(tasks, preferredId) {
   const list = Array.isArray(tasks) ? tasks : [];
+  if (preferredId === TASK_MANAGER_VIEW) return TASK_MANAGER_VIEW;
   if (preferredId && list.some((task) => task.id === preferredId)) return preferredId;
   const { open, done } = splitTasksForList(list);
-  return (open[0] || done[0] || {}).id || '';
+  return (open[0] || done[0] || {}).id || TASK_MANAGER_VIEW;
+}
+
+function taskManagerSession(room, sessions) {
+  const pmId = room && (room.pm_id || ((room.members || []).find((m) => m.role === 'pm') || {}).session_id);
+  if (!pmId) return null;
+  const found = (Array.isArray(sessions) ? sessions : []).find((item) => item && item.id === pmId);
+  if (found) return found;
+  const member = (room.members || []).find((item) => item.session_id === pmId) || {};
+  return {
+    id: pmId,
+    name: member.session_name || '總管',
+    agent_type: member.agent_type || 'claude',
+    work_dir: '',
+    status: member.status || 'idle',
+  };
 }
 
 function taskAgentLabel(agentType) {
@@ -245,7 +262,7 @@ function useTaskDetail(taskId) {
   const generation = useRef(0);
 
   const load = useCallback(async () => {
-    if (!taskId) { setTask(null); setError(''); return; }
+    if (!taskId || taskId === TASK_MANAGER_VIEW) { setTask(null); setError(''); return; }
     const mine = ++generation.current;
     try {
       const res = await apiFetch(taskUrl(taskId));
