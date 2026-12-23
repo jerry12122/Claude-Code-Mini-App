@@ -5,7 +5,7 @@
 ---
 
 ## 🚀 待執行項目
-- [ ] 任務模式（總管派工＋一個任務一個 agent，取代工作室的卡住問題，舊工作室並存）：main 上有 #75 前端畫面（假資料，後端未送 `mode: "tasks"`）與 #76 `internal/taskrules` 純邏輯（未接上）；後端資料表、API、排程、繼承、總管派工與 agy 全面 ACP 都還沒做；另有新需求「開機自啟」（桌面版目前沒有）。建議做法與 PR 順序見 [需求、做法與 PR 順序](todo/task-mode.md)；使用者的 `miniapp-spec.md`、`agy-acp-spec.md` 尚未放進 repo，有的話以規格為準
+- [ ] 任務模式（總管派工＋一個任務一個 agent，取代工作室的卡住問題，舊工作室並存）：main 上有 #75 前端畫面（假資料，後端未送 `mode: "tasks"`）與 #76 `internal/taskrules` 純邏輯（未接上）；後端資料表、API、排程、繼承、總管派工與 agy 全面 ACP 都還沒做。建議做法與 PR 順序見 [需求、做法與 PR 順序](todo/task-mode.md)；使用者的 `miniapp-spec.md`、`agy-acp-spec.md` 尚未放進 repo，有的話以規格為準
 - [ ] Agent 帳號（多帳號）：Claude／Codex 每個會話可選帳號與工作目錄、可切換，額度用完提醒切帳號；五支 PR 已實作（2026-12-19，#52–#56）；待驗：瀏覽器實際畫面、真的 codex 對話紀錄搬移（見 [規劃](todo/agent-accounts.md)）
 - [ ] App 鎖定（用原本的 web 密碼解鎖，閒置或切背景自動鎖，伺服器端擋 API）：第一版已實作（設定 → 鎖定），第二期未做；2026-12-18 決定用 web 密碼不設 PIN（見 [規劃](todo/app-lock.md)）
 - [x] 工作室結案流程與 PM 規則保留：確認式結案、房間範圍工具及每輪／交接提示已驗收整合，skill 已安裝；正式服務未重啟。準備結案仍須先盤點並取得明確確認，本次未執行真實清理（見 [驗收與計畫](done/workroom-closeout.md)）。
