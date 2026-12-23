@@ -231,7 +231,7 @@ func (db *DB) GetTaskBySession(sessionID string) (*Task, error) {
 }
 
 func (db *DB) ListRoomTasks(roomID string) ([]*Task, error) {
-	rows, err := db.Query(taskSelect+` WHERE room_id = ? ORDER BY created_at ASC, id ASC`, roomID)
+	rows, err := db.Query(taskSelect+` WHERE room_id = ? ORDER BY created_at ASC, rowid ASC`, roomID)
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +240,7 @@ func (db *DB) ListRoomTasks(roomID string) ([]*Task, error) {
 }
 
 func (db *DB) ListTasksByPhase(phase string) ([]*Task, error) {
-	rows, err := db.Query(taskSelect+` WHERE phase = ? ORDER BY created_at ASC, id ASC`, phase)
+	rows, err := db.Query(taskSelect+` WHERE phase = ? ORDER BY created_at ASC, rowid ASC`, phase)
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +249,7 @@ func (db *DB) ListTasksByPhase(phase string) ([]*Task, error) {
 }
 
 func (db *DB) ListAllTasks() ([]*Task, error) {
-	rows, err := db.Query(taskSelect + ` ORDER BY created_at ASC, id ASC`)
+	rows, err := db.Query(taskSelect + ` ORDER BY created_at ASC, rowid ASC`)
 	if err != nil {
 		return nil, err
 	}

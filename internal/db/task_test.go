@@ -56,6 +56,37 @@ func TestTaskRevisionCAS(t *testing.T) {
 	}
 }
 
+func TestTaskListFIFOUsesInsertOrderWhenCreatedAtTies(t *testing.T) {
+	d, err := Open(t.TempDir() + "/fifo.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	room, err := d.CreateRoom("任務空間", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// UUID 字典序與建立順序相反時，同一秒內仍須依插入順序排隊。
+	first, err := d.CreateTask(Task{ID: "ffffffff-ffff-ffff-ffff-ffffffffffff", RoomID: room.ID, Title: "先", SessionID: "s1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := d.CreateTask(Task{ID: "00000000-0000-0000-0000-000000000000", RoomID: room.ID, Title: "後", SessionID: "s2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`UPDATE tasks SET created_at = '2026-12-23 03:44:41' WHERE id IN (?, ?)`, first.ID, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := d.ListAllTasks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 2 || listed[0].ID != first.ID || listed[1].ID != second.ID {
+		t.Fatalf("FIFO 應依建立順序，got %#v", listed)
+	}
+}
+
 func TestTaskSessionHiddenFromVisibleSet(t *testing.T) {
 	d, err := Open(t.TempDir() + "/hide.db")
 	if err != nil {

@@ -136,6 +136,10 @@ func TestScheduleTasksStartsQueuedAndHonorsFolder(t *testing.T) {
 	dir := t.TempDir()
 	first := mustTaskWithSession(t, database, room.ID, "先", dir)
 	second := mustTaskWithSession(t, database, room.ID, "後", dir)
+	// 同一秒建立時，不能改依 UUID 排序，否則 Windows CI 會先啟動後建立的任務。
+	if _, err := database.Exec(`UPDATE tasks SET created_at = '2026-12-23 03:44:41' WHERE id IN (?, ?)`, first.ID, second.ID); err != nil {
+		t.Fatal(err)
+	}
 
 	wake, err := ws.ScheduleTasks(database)
 	if err != nil {
