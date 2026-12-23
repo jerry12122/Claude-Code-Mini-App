@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os/exec"
 	"strings"
 	"sync"
@@ -70,6 +71,7 @@ type acpClient struct {
 	workerDone   chan struct{}
 	workerCtx    context.Context
 	workerCancel context.CancelFunc
+	permWaiting  atomic.Bool
 }
 
 func startACP(ctx context.Context, opts agent.RunOptions, handlers ...acpHandlers) (*acpClient, error) {
@@ -81,6 +83,7 @@ func startACP(ctx context.Context, opts agent.RunOptions, handlers ...acpHandler
 	if mode := strings.TrimSpace(opts.ExtraArgs[agent.ArgPermissionMode]); mode == "bypassPermissions" || mode == "yolo" {
 		args = append(args, "--dangerously-skip-permissions")
 	}
+	slog.Info("[antigravity] acp: agy " + strings.Join(args, " "))
 	cmd := exec.CommandContext(context.Background(), Binary(), args...)
 	configureCmd(cmd)
 	cmd.Dir = opts.WorkDir
@@ -244,7 +247,13 @@ func (c *acpClient) requestWorker() {
 		case <-c.workerCtx.Done():
 			return
 		case msg := <-c.requests:
-			ctx, cancel := context.WithTimeout(c.workerCtx, acpPromptTimeout)
+			// 授權等待由 permission() 自己計時；這裡不再套整輪 30 分鐘上限，
+			// 否則等批准的時間會把這一輪一起取消。
+			ctx := c.workerCtx
+			cancel := func() {}
+			if msg.Method != "session/request_permission" {
+				ctx, cancel = context.WithTimeout(c.workerCtx, acpRequestTimeout)
+			}
 			var result any
 			err := errors.New("antigravity ACP requested an unsupported client interaction")
 			if c.handlers.request != nil {

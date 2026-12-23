@@ -106,9 +106,12 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		extra[agent.ArgCodexMode] = db.CodexModeQuestions
 		opts.RequestQuestion = h.nativeQuestionRequester(ctx)
 	}
-	// ACP 互動式授權：有原生指令的 Antigravity 與 kiroacp 共用既有決策流程。
-	if h.agentType == agent.TypeKiroACP || (h.agentType == agent.TypeAntigravity && opts.SystemInstruction != "") {
+	// ACP 互動式授權：所有 Antigravity 會話與 kiroacp 共用既有決策流程。
+	if h.agentType == agent.TypeKiroACP || h.agentType == agent.TypeAntigravity {
 		opts.RequestPermission = h.requestACPPermission
+	}
+	if h.agentType == agent.TypeAntigravity && strings.TrimSpace(agSid) != "" {
+		extra["agy_resume_excerpt"] = acpResumeExcerpt(h.database, h.sessionID, userMsgID)
 	}
 
 	t := &runTurn{

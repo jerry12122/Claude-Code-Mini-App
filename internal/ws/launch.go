@@ -58,3 +58,12 @@ func launchExcerpt(database *db.DB, sessionID string, beforeID int64) string {
 	return "這個會話剛切換了帳號或工作目錄，之前的 CLI 對話沒有帶過來。以下是最近的對話摘錄，請先據此接續：\n\n" +
 		b.String() + "---\n以下是使用者的新訊息：\n"
 }
+
+// acpResumeExcerpt 在 ACP 載入舊會話失敗、改開新對話時附上最近摘錄。
+func acpResumeExcerpt(database *db.DB, sessionID string, beforeID int64) string {
+	excerpt := launchExcerpt(database, sessionID, beforeID)
+	if excerpt == "" {
+		return ""
+	}
+	return strings.Replace(excerpt, "這個會話剛切換了帳號或工作目錄，之前的 CLI 對話沒有帶過來。", "先前的 agy 對話無法用 ACP 載入。", 1)
+}

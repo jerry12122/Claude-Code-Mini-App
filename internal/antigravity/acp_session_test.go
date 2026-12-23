@@ -56,6 +56,10 @@ func fakeACPSession(mode string) {
 				"loadSession": mode != "session-noload", "_meta": map[string]any{"antigravity": map[string]any{"systemPrompt": map[string]any{"append": appendCap}}},
 			}}
 		case "session/new", "session/load":
+			if req.Method == "session/load" && mode == "session-loadfail" {
+				_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32001, "message": "unknown session"}})
+				continue
+			}
 			if req.Method == "session/load" && mode == "session-events" {
 				fakeACPUpdate("agent_message_chunk", map[string]any{"content": map[string]any{"type": "text", "text": "HISTORY"}})
 			}
