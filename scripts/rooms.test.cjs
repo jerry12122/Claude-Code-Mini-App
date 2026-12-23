@@ -282,6 +282,7 @@ assert.equal(g.roomIsNearBottom({ scrollHeight: 300, scrollTop: 0, clientHeight:
 
   assert.deepEqual(plain(g.roomFormBody({ name: '  新  ', members: [{ session_id: 'a', role: 'pm', extra: 1 }] })), { name: '新', mode: 'workroom', members: [{ session_id: 'a', role: 'pm' }] });
   assert.deepEqual(plain(g.roomFormBody({ name: '任務', mode: 'tasks', members: [{ session_id: 'a', role: 'pm' }], task_work_dir: ' /tmp/work ', task_agent_type: 'codex', task_model: 'gpt' })), { name: '任務', mode: 'tasks', members: [{ session_id: 'a', role: 'pm' }], task_defaults: { work_dir: '/tmp/work', agent_type: 'codex', model: 'gpt' } });
+  assert.deepEqual(plain(g.roomFormBody({ name: '任務', mode: 'tasks', members: [], task_work_dir: '/tmp/work', task_agent_type: 'claude', task_model: '' }, { omitMembers: true })), { name: '任務', mode: 'tasks', task_defaults: { work_dir: '/tmp/work', agent_type: 'claude', model: '' } });
 }
 
 // ── 輪詢：可見時每 3 秒一次；不可見就停；回到可見立刻補一次 ──────────────

@@ -437,15 +437,18 @@ function roomFormError(form) {
   return '';
 }
 
-function roomFormBody(form) {
+function roomFormBody(form, options) {
   const mode = form.mode === 'tasks' ? 'tasks' : 'workroom';
   const body = {
     name: form.name.trim(),
     mode,
-    members: mode === 'tasks'
-      ? form.members.filter((m) => m.role === 'pm').slice(0, 1).map((m) => ({ session_id: m.session_id, role: 'pm' }))
-      : form.members.map((m) => ({ session_id: m.session_id, role: m.role })),
   };
+  // 編輯任務空間時總管不在一般會話列表，不能把 members 濾成空陣列再整批送出。
+  if (!(options && options.omitMembers)) {
+    body.members = mode === 'tasks'
+      ? form.members.filter((m) => m.role === 'pm').slice(0, 1).map((m) => ({ session_id: m.session_id, role: 'pm' }))
+      : form.members.map((m) => ({ session_id: m.session_id, role: m.role }));
+  }
   if (mode === 'tasks') {
     body.task_defaults = {
       work_dir: String(form.task_work_dir || '').trim(),

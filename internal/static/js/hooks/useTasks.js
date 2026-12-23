@@ -72,11 +72,11 @@ function pickDefaultTaskId(tasks, preferredId) {
   const list = Array.isArray(tasks) ? tasks : [];
   if (preferredId === TASK_MANAGER_VIEW) return TASK_MANAGER_VIEW;
   if (preferredId && list.some((task) => task.id === preferredId)) return preferredId;
-  const { open, done } = splitTasksForList(list);
-  return (open[0] || done[0] || {}).id || TASK_MANAGER_VIEW;
+  return TASK_MANAGER_VIEW;
 }
 
 function taskManagerSession(room, sessions) {
+  if (room && room.manager_session && room.manager_session.id) return room.manager_session;
   const pmId = room && (room.pm_id || ((room.members || []).find((m) => m.role === 'pm') || {}).session_id);
   if (!pmId) return null;
   const found = (Array.isArray(sessions) ? sessions : []).find((item) => item && item.id === pmId);
@@ -86,9 +86,54 @@ function taskManagerSession(room, sessions) {
     id: pmId,
     name: member.session_name || '總管',
     agent_type: member.agent_type || 'claude',
-    work_dir: '',
+    work_dir: member.work_dir || '',
+    model: member.model || '',
+    permission_mode: member.permission_mode || 'default',
     status: member.status || 'idle',
   };
+}
+
+function taskIsActiveMember(task) {
+  const state = task && task.state;
+  return state === 'queued' || state === 'running' || state === 'needs_you' || state === 'result';
+}
+
+/** 整個主題的成員：總管在前，進行中／排隊中任務其次，完成或停止的進已離開。 */
+function collectRoomMembers(managerSession, tasks) {
+  const current = [];
+  const left = [];
+  if (managerSession && managerSession.id) {
+    current.push({
+      kind: 'manager',
+      session_id: managerSession.id,
+      agent_type: managerSession.agent_type || 'claude',
+      model: managerSession.model || '',
+      status: managerSession.status || 'idle',
+      task_id: '',
+      task_title: '總管',
+    });
+  }
+  for (const task of Array.isArray(tasks) ? tasks : []) {
+    const agents = Array.isArray(task.agents) ? task.agents : [];
+    const active = taskIsActiveMember(task);
+    for (const agent of agents) {
+      const row = {
+        kind: 'task',
+        session_id: agent.session_id || '',
+        agent_type: agent.agent_type || task.agent_type || 'claude',
+        model: agent.model || '',
+        status: agent.status || task.state || '',
+        task_id: task.id,
+        task_title: task.title || '任務',
+        task_state: task.state || '',
+        joined_at: agent.joined_at || '',
+        left_at: agent.left_at || '',
+      };
+      if (!active || agent.left_at) left.push(row);
+      else current.push(row);
+    }
+  }
+  return { current, left };
 }
 
 function taskAgentLabel(agentType) {

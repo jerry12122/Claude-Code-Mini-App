@@ -21,6 +21,7 @@ const g = vm.runInContext(`({
   roomTasksUrl, taskUrl, taskActionUrl, roomIsTasksMode, rememberRoomModes, roomIsTasksModeId,
   splitTasksForList, pickDefaultTaskId, taskStateLabel, taskFormInit, taskFormInitFromParent, taskFormError, taskFormBody,
   taskChatSession, taskCanCancel, taskCanDone, taskCanReopen, TASKS_CHANGED_EVENT, TASK_MANAGER_VIEW, taskManagerSession,
+  collectRoomMembers,
 })`, ctx);
 
 test('任務網址會編碼識別碼', () => {
@@ -48,12 +49,31 @@ test('需要你排最上面，完成的另外收合', () => {
   const { open, done } = g.splitTasksForList(tasks);
   assert.deepEqual(JSON.parse(JSON.stringify(open.map((t) => t.id))), ['c', 'b', 'd']);
   assert.deepEqual(JSON.parse(JSON.stringify(done.map((t) => t.id))), ['a']);
-  assert.equal(g.pickDefaultTaskId(tasks, ''), 'c');
+  assert.equal(g.pickDefaultTaskId(tasks, ''), g.TASK_MANAGER_VIEW);
   assert.equal(g.pickDefaultTaskId(tasks, 'b'), 'b');
   assert.equal(g.pickDefaultTaskId([], ''), g.TASK_MANAGER_VIEW);
   assert.equal(g.pickDefaultTaskId(tasks, g.TASK_MANAGER_VIEW), g.TASK_MANAGER_VIEW);
+  assert.equal(g.taskManagerSession({
+    pm_id: 'pm1',
+    manager_session: { id: 'pm1', name: '總管', work_dir: '/tmp/app', model: 'opus', permission_mode: 'default' },
+  }, []).work_dir, '/tmp/app');
   assert.equal(g.taskManagerSession({ pm_id: 'pm1', members: [{ session_id: 'pm1', session_name: '總管', role: 'pm' }] }, []).id, 'pm1');
   assert.equal(g.taskStateLabel('needs_you'), '等你');
+});
+
+test('成員彙整整個主題，完成的進已離開', () => {
+  const members = g.collectRoomMembers(
+    { id: 'pm1', agent_type: 'claude', model: 'opus', status: 'idle' },
+    [
+      { id: 't1', title: '跑著', state: 'running', agents: [{ session_id: 's1', agent_type: 'claude', model: 'sonnet', joined_at: '1' }] },
+      { id: 't2', title: '做完', state: 'done', agents: [{ session_id: 's2', agent_type: 'codex', model: '', joined_at: '2', left_at: '3' }] },
+    ]
+  );
+  assert.equal(members.current.length, 2);
+  assert.equal(members.current[0].kind, 'manager');
+  assert.equal(members.current[1].task_id, 't1');
+  assert.equal(members.left.length, 1);
+  assert.equal(members.left[0].task_id, 't2');
 });
 
 test('新增任務表單檢查必填欄位', () => {
@@ -121,7 +141,9 @@ test('新檔已依依賴順序登記，對話框使用原生 dialog', () => {
   const idx = (name) => order.indexOf(name);
   assert.ok(idx('hooks/useTasks.js') > idx('hooks/rooms.js'));
   assert.ok(idx('session/TasksSection.js') > idx('session/TaskFormModal.js'));
-  assert.ok(idx('session/RoomsSection.js') > idx('session/TasksSection.js'));
+  assert.ok(idx('session/TaskSidePane.js') > idx('session/TasksSection.js'));
+  assert.ok(idx('session/TaskSidePane.js') > idx('session/TaskMembers.js'));
+  assert.ok(idx('session/RoomsSection.js') > idx('session/TaskSidePane.js'));
   assert.ok(idx('session/TaskView.js') > idx('chat/ChatView.js'));
   assert.ok(idx('app.js') > idx('session/TaskView.js'));
   const modal = read('session/TaskFormModal.js');
@@ -147,30 +169,42 @@ test('SessionView 只轉發 tasks_changed，app 依模式切換畫面', () => {
   assert.doesNotMatch(app, /new WebSocket/);
   const rooms = read('session/RoomsSection.js');
   assert.match(rooms, /roomIsTasksMode\(r\)/);
-  assert.match(rooms, /<TasksSection /);
-  assert.match(rooms, /TASK_OPEN_EVENT/);
-  assert.match(rooms, /activeTaskId=\{openTask\.roomId === r\.id \? openTask\.taskId : ''\}/);
-  assert.doesNotMatch(rooms, /activeTaskId=\{readOpenTask/);
+  assert.doesNotMatch(rooms, /<TasksSection /);
+  assert.match(rooms, /TASKS_CHANGED_EVENT/);
+  assert.match(rooms, /miniapp:sessions-changed/);
+  assert.match(rooms, /needs_you/);
+  assert.match(rooms, /任務和任務對話/);
   const view = read('session/TaskView.js');
   assert.match(view, /ResizeObserver/);
   assert.match(view, /clientWidth >= 960/);
   assert.match(view, /sidebarVisible/);
-  assert.match(view, /showOwnList = !sidebarVisible/);
+  assert.doesNotMatch(view, /task-drawer/);
+  assert.match(view, /開啟任務與成員/);
   assert.match(view, /ra-btn-danger/);
   assert.match(view, /接續這個任務/);
   assert.match(view, /TASK_MANAGER_VIEW/);
-  assert.match(view, /總管/);
-  assert.match(read('session/TasksSection.js'), /總管/);
+  assert.match(view, /ROOMS_CHANGED_EVENT/);
+  assert.match(view, /›/);
   assert.match(view, /!tasks\.some\(\(item\) => item\.id === preferred\)/);
   assert.match(read('session/TaskFormModal.js'), /taskFormInitFromParent/);
+  assert.match(read('session/TaskSidePane.js'), /<TasksSection /);
+  assert.match(read('session/TaskSidePane.js'), /<TaskMembers /);
+  assert.doesNotMatch(read('session/TasksSection.js'), /TASK_MANAGER_VIEW/);
   assert.doesNotMatch(view, /new WebSocket/);
   assert.doesNotMatch(view, /matchMedia/);
   const members = read('session/TaskMembers.js');
-  assert.doesNotMatch(members, /<button\b/);
-  assert.doesNotMatch(members, /hover:/);
+  assert.match(members, /collectRoomMembers/);
+  assert.match(members, /已離開/);
+  assert.match(members, /aria-expanded=\{leftOpen\}/);
+  const form = read('session/RoomFormModal.js');
+  assert.match(form, /omitMembers/);
+  assert.match(app, /rememberOpenTask\(id, TASK_MANAGER_VIEW\)/);
+  assert.match(app, /readOpenTask\(roomId\)/);
+  assert.match(app, /!history\.state\?\.miniappNav/);
   const html = readRoot('internal/static/index.html');
   assert.match(html, /@container \(min-width: 960px\)/);
   assert.match(html, /@container \(max-width: 959px\)/);
+  assert.doesNotMatch(html, /task-drawer/);
   assert.doesNotMatch(html, /ra-dialog-task/);
   assert.doesNotMatch(html, /\.task-screen \.ra-btn/);
   assert.match(html, /@media \(pointer: coarse\) \{ \.ra-btn \{ min-height: 44px; \} \}/);

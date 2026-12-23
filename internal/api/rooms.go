@@ -88,15 +88,16 @@ type roomMemberJSON struct {
 }
 
 type roomJSON struct {
-	ID           string           `json:"id"`
-	Name         string           `json:"name"`
-	CreatedAt    string           `json:"created_at"`
-	Mode         string           `json:"mode"`
-	TaskDefaults json.RawMessage  `json:"task_defaults"`
-	Members      []roomMemberJSON `json:"members"`
-	PMID         string           `json:"pm_id,omitempty"`
-	ObservedAt   string           `json:"observed_at,omitempty"`
-	Handoff      *roomHandoffJSON `json:"handoff,omitempty"`
+	ID             string           `json:"id"`
+	Name           string           `json:"name"`
+	CreatedAt      string           `json:"created_at"`
+	Mode           string           `json:"mode"`
+	TaskDefaults   json.RawMessage  `json:"task_defaults"`
+	Members        []roomMemberJSON `json:"members"`
+	PMID           string           `json:"pm_id,omitempty"`
+	ObservedAt     string           `json:"observed_at,omitempty"`
+	Handoff        *roomHandoffJSON `json:"handoff,omitempty"`
+	ManagerSession *db.Session      `json:"manager_session,omitempty"`
 }
 
 type roomHandoffJSON struct {
@@ -233,24 +234,7 @@ func (h *RoomsHandler) List(c *fiber.Ctx) error {
 	}
 	out := make([]fiber.Map, 0, len(rooms))
 	for _, r := range rooms {
-		ids := r.MemberIDs
-		if ids == nil {
-			ids = []string{}
-		}
-		mode := r.Mode
-		if mode == "" {
-			mode = db.RoomModeWorkroom
-		}
-		out = append(out, fiber.Map{
-			"id":            r.ID,
-			"name":          r.Name,
-			"created_at":    r.CreatedAt,
-			"mode":          mode,
-			"task_defaults": roomTaskDefaultsJSON(r.TaskDefaults),
-			"member_count":  r.MemberCount,
-			"status":        r.Status,
-			"member_ids":    ids,
-		})
+		out = append(out, h.roomListItem(r))
 	}
 	c.Set("Cache-Control", "no-store")
 	return c.JSON(out)
@@ -350,6 +334,8 @@ func (h *RoomsHandler) Update(c *fiber.Ctx) error {
 		membersPtr = &members
 	}
 	id := c.Params("id")
+	oldPM, _ := h.db.RoomPM(id)
+	oldRoom, _ := h.db.GetRoom(id)
 	var expected []string
 	if body.PreviousPMID != nil {
 		expected = append(expected, *body.PreviousPMID)
@@ -363,6 +349,11 @@ func (h *RoomsHandler) Update(c *fiber.Ctx) error {
 	if updateErr != nil {
 		return h.writeErr(c, "update", updateErr)
 	}
+	if membersPtr != nil && oldRoom != nil && oldRoom.Mode == db.RoomModeTasks {
+		if newPM, _ := h.db.RoomPM(id); oldPM != "" && oldPM != newPM {
+			releaseAutoTaskManager(h.db, oldPM, oldRoom.Name)
+		}
+	}
 	if hasTaskDefaults(body.TaskDefaults) {
 		if err := h.applyTaskDefaults(c, id, body.TaskDefaults); err != nil {
 			return err
@@ -375,12 +366,17 @@ func (h *RoomsHandler) Update(c *fiber.Ctx) error {
 	return c.JSON(h.detail(room))
 }
 
-// Delete DELETE /rooms/:id：只刪工作室，不刪任何 session。
+// Delete DELETE /rooms/:id：刪工作室。任務空間會刪任務與任務會話，總管會話保留。
 func (h *RoomsHandler) Delete(c *fiber.Ctx) error {
 	if agent, _ := c.Locals("mcp_agent").(bool); agent {
 		return c.Status(403).JSON(fiber.Map{"error": "agent 不可借一般刪除 API 放行；請用 room_delete 並取得使用者確認"})
 	}
 	id := c.Params("id")
+	room, err := h.db.GetRoom(id)
+	if err != nil {
+		return h.writeErr(c, "delete", err)
+	}
+	pmID, _ := h.db.RoomPM(id)
 	if tasks, err := h.db.ListRoomTasks(id); err == nil {
 		for _, task := range tasks {
 			ws.InterruptTaskSession(h.db, task.SessionID)
@@ -392,6 +388,10 @@ func (h *RoomsHandler) Delete(c *fiber.Ctx) error {
 	if err := h.db.DeleteRoom(id); err != nil {
 		return h.writeErr(c, "delete", err)
 	}
+	if room.Mode == db.RoomModeTasks {
+		releaseAutoTaskManager(h.db, pmID, room.Name)
+	}
+	ws.NotifySessionsChanged()
 	return c.SendStatus(204)
 }
 
@@ -507,6 +507,9 @@ func (h *RoomsHandler) detail(r *db.Room) roomJSON {
 				Name: preview.Name, Inputs: preview.Inputs, Reports: preview.Reports,
 				Queue: preview.Queue, Busy: preview.Busy, Paused: preview.Paused,
 			}
+		}
+		if mode == db.RoomModeTasks {
+			out.ManagerSession = h.managerSessionJSON(out.PMID)
 		}
 	}
 	return out

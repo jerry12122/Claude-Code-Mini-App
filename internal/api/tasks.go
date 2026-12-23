@@ -233,7 +233,22 @@ func (h *TasksHandler) taskJSON(task *db.Task, detail bool) (fiber.Map, error) {
 	}
 	agents := make([]fiber.Map, 0, len(members))
 	for _, m := range members {
-		item := fiber.Map{"session_id": m.SessionID, "agent_type": m.AgentType, "model": m.Model, "joined_at": m.JoinedAt}
+		modelName := m.Model
+		agentType := m.AgentType
+		status := ""
+		if m.LeftAt == "" && m.SessionID != "" {
+			if live, err := h.db.GetSession(m.SessionID); err == nil {
+				modelName = live.Model
+				if live.AgentType != "" {
+					agentType = live.AgentType
+				}
+				status = live.Status
+			}
+		}
+		item := fiber.Map{"session_id": m.SessionID, "agent_type": agentType, "model": modelName, "joined_at": m.JoinedAt}
+		if status != "" {
+			item["status"] = status
+		}
 		if m.LeftAt != "" {
 			item["left_at"] = m.LeftAt
 		}

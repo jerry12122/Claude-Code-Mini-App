@@ -84,11 +84,39 @@ func TestTasksAPICreateListAndRevision(t *testing.T) {
 	if err := json.Unmarshal(body, &sessions); err != nil {
 		t.Fatal(err)
 	}
-	if len(sessions) != 1 {
-		t.Fatalf("一般列表應只有總管，任務會話不該出現：%v", sessions)
+	if len(sessions) != 0 {
+		t.Fatalf("一般列表不該出現總管或任務會話：%v", sessions)
 	}
-	if sessions[0]["name"] != "總管" {
-		t.Fatalf("自動建立的總管名稱 = %v", sessions[0]["name"])
+
+	status, body = taskDo(t, app, "GET", "/rooms/"+roomID, nil)
+	if status != 200 {
+		t.Fatalf("讀取任務空間 %d %s", status, body)
+	}
+	var detail map[string]any
+	if err := json.Unmarshal(body, &detail); err != nil {
+		t.Fatal(err)
+	}
+	manager, _ := detail["manager_session"].(map[string]any)
+	if manager["id"] == "" || manager["work_dir"] == "" || manager["permission_mode"] == "" {
+		t.Fatalf("任務空間應回完整總管會話：%v", detail["manager_session"])
+	}
+
+	status, body = taskDo(t, app, "GET", "/rooms", nil)
+	if status != 200 {
+		t.Fatalf("列表空間 %d %s", status, body)
+	}
+	var roomList []map[string]any
+	if err := json.Unmarshal(body, &roomList); err != nil {
+		t.Fatal(err)
+	}
+	var listedRoom map[string]any
+	for _, item := range roomList {
+		if item["id"] == roomID {
+			listedRoom = item
+		}
+	}
+	if listedRoom["needs_you"] == nil || listedRoom["unread"] == nil {
+		t.Fatalf("任務空間列表應含 needs_you 與 unread：%v", listedRoom)
 	}
 
 	status, body = taskDo(t, app, "GET", "/rooms/"+roomID+"/tasks", nil)
@@ -400,8 +428,8 @@ func TestTasksAPIInheritParentSettings(t *testing.T) {
 	if err := json.Unmarshal(body, &sessions); err != nil {
 		t.Fatal(err)
 	}
-	if len(sessions) != 1 || sessions[0]["name"] != "總管" {
-		t.Fatalf("繼承後一般列表應只有總管：%v", sessions)
+	if len(sessions) != 0 {
+		t.Fatalf("繼承後一般列表不該出現總管或任務會話：%v", sessions)
 	}
 
 	status, _ = taskDo(t, app, "POST", "/rooms/"+roomID+"/tasks", map[string]any{
