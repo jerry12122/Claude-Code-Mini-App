@@ -29,7 +29,7 @@ assert.equal(on.hint, '登入 Windows 後在背景啟動，縮在系統匣。');
 
 const stale = desktopAutostartView({ state: 'stale', enabled: true });
 assert.equal(stale.enabled, true);
-assert.equal(stale.hint, '開機項目指向的程式已移動或不是這一份');
+assert.equal(stale.hint, '開機項目指向的程式已移動或不是這一份。再按一次開關會改成目前這一份。');
 assert.equal(desktopAutostartNextEnabled(stale, false), true);
 
 const disabled = desktopAutostartView({ state: 'disabled_by_windows', enabled: false });

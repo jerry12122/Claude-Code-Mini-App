@@ -18,7 +18,7 @@ function desktopAutostartView(status) {
   const enabled = !!(status && status.enabled);
   let hint = DESKTOP_AUTOSTART_HINT;
   if (state === 'stale') {
-    hint = '開機項目指向的程式已移動或不是這一份';
+    hint = '開機項目指向的程式已移動或不是這一份。再按一次開關會改成目前這一份。';
   } else if (state === 'disabled_by_windows') {
     hint = '已在 Windows 啟動應用程式中停用';
   }
