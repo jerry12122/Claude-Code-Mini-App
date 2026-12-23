@@ -124,7 +124,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     sessionModel,
     liveActivity,
     runStartedAt,
-    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback, steerSupported,
+    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback, steerSupported, taskReportWaiting,
     send,
     submitInput,
     editQueuedMessage, changeQueueBatch, queueBatching, queueOperationPending,
@@ -1478,9 +1478,10 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             <QueuedMessages
               sessionId={session.id}
               items={queue}
-              paused={queuePaused}
+              paused={queuePaused || taskReportWaiting}
+              taskReportWaiting={taskReportWaiting}
               delivery={(!isGuest && inputMode !== 'shell' && agentType !== 'telegram' && !agentReadOnly) ? queueDelivery : 'each'}
-              canResume={queueCanResume({ count: queue.length, paused: queuePaused, state })}
+              canResume={queueCanResume({ count: queue.length + (taskReportWaiting ? 1 : 0), paused: queuePaused || taskReportWaiting, state })}
               canRunNow={queueCanRunNow({ canAct, shareOver, inputMode, agentType, state, lingering, nativeQuestion: planAwaitingInput })}
               pendingId={queueRunNowId}
               connected={connected}
@@ -1832,19 +1833,19 @@ function QueuedMessageEditor({ edit, isDequeued, api }) {
 }
 
 /** 排隊中的訊息：每則可原地編輯或移除；暫停（前一輪失敗／中斷／拒絕授權）時需手動繼續。 */
-function QueuedMessages({ items, paused, delivery = 'each', canResume, canRunNow, pendingId, connected, onRunNow, onRemove, onResume, sessionId, edit, editApi, isGuest, onBatch, onCancelBatch, batching }) {
+function QueuedMessages({ items, paused, taskReportWaiting = false, delivery = 'each', canResume, canRunNow, pendingId, connected, onRunNow, onRemove, onResume, sessionId, edit, editApi, isGuest, onBatch, onCancelBatch, batching }) {
   const queueItems = Array.isArray(items) ? items : [];
   const isEditing = !!edit;
   const batchItems = queueItems.slice(0, Math.min(queueIdleBatchPrefixCount(queueItems), 100));
   const activeBatchId = queueItems.find(q => q.batch_id && !queueRoomOnly(queueItems.filter(x => x.batch_id === q.batch_id)))?.batch_id;
   const isDequeued = isEditing && !queueItems.some((q) => q.id === edit.id);
 
-  if (queueItems.length === 0 && !isDequeued) return null;
+  if (queueItems.length === 0 && !isDequeued && !taskReportWaiting) return null;
 
   return (
     <div className="mb-2 rounded-lg border border-ra-line bg-ra-card px-2 py-1.5 text-xs" aria-label="排隊中的訊息">
       <div className="flex items-center justify-between mb-1 text-ra-t4">
-        <span>{queueStatusLabel(queueItems, paused, delivery)}</span>
+        <span>{queueItems.length > 0 ? queueStatusLabel(queueItems, paused, delivery) : (paused ? '⏸ 佇列已暫停' : '任務結果')}</span>
         <div className="flex items-center gap-1.5">
           {/* 一起送模式下回到閒置會自動合併，不需手動綁定；只有逐筆模式才提供手動「一起送」。 */}
           {!isGuest && delivery !== 'batch' && batchItems.length >= 2 && !queueRoomOnly(batchItems) && !queueItems.some(q => q.batch_id) && (
@@ -1874,6 +1875,9 @@ function QueuedMessages({ items, paused, delivery = 'each', canResume, canRunNow
         </div>
       )}
       {pendingId != null && <p role="status" className="mb-1 text-ra-t4">立刻執行請求處理中…</p>}
+      {taskReportWaiting && (
+        <p role="status" className="mb-1 text-ra-t3">有任務結果等著交給總管</p>
+      )}
       {queueItems.length > 0 && (
         <ol className="space-y-0.5">
           {queueItems.map((q, i) => {

@@ -489,7 +489,7 @@ func (h *SessionHandler) Messages(c *fiber.Ctx) error {
 		return h.telegramMessages(c, s, paginated)
 	}
 
-	q := db.MessageQuery{SessionID: id, IncludeResult: true}
+	q := db.MessageQuery{SessionID: id, IncludeResult: true, HideTaskReports: true}
 	if raw := c.Query("limit"); raw != "" {
 		limit, err := strconv.Atoi(raw)
 		if err != nil || limit < 1 || limit > 200 {

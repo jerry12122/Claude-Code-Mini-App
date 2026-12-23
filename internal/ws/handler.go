@@ -168,6 +168,8 @@ type serverMsg struct {
 	Queue          []db.QueuedMessage `json:"queue,omitempty"`
 	QueuePaused    bool               `json:"queue_paused,omitempty"`
 	QueueDelivery  string             `json:"queue_delivery,omitempty"`
+	// TaskReportWaiting：佇列裡有隱藏的任務回報，或停止後回報被擋住且仍有未送結果。暫停時畫面顯示「有任務結果等著交給總管」。
+	TaskReportWaiting bool `json:"task_report_waiting,omitempty"`
 	// sync：這個會話能不能有回覆選項。nil＝不適用；false＝設定關掉。前端據此決定要不要補「好／先不要」保底按鈕。
 	ReplyOptions *bool `json:"reply_options,omitempty"`
 	// sync 與 queue_update 才帶這兩欄。指標讓 none 也能送出空的時間，清掉畫面舊狀態。

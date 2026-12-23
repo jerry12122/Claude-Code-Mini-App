@@ -63,8 +63,8 @@ func (db *DB) EnqueueAgentMessageCancelQuota(sessionID, content, author, source 
 			return nil, fmt.Errorf("來源 session 不存在")
 		}
 	}
-	var n int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM queued_messages WHERE session_id = ?`, sessionID).Scan(&n); err != nil {
+	n, err := queuedVisibleCountTx(tx, sessionID)
+	if err != nil {
 		return nil, err
 	}
 	if n == 0 {
@@ -101,8 +101,8 @@ func (db *DB) enqueueMessage(sessionID, content, author, source string, ids []st
 	if err != nil {
 		return nil, err
 	}
-	var n int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM queued_messages WHERE session_id = ?`, sessionID).Scan(&n); err != nil {
+	n, err := db.queuedVisibleCount(sessionID)
+	if err != nil {
 		return nil, err
 	}
 	if n == 0 {
@@ -288,5 +288,42 @@ func (db *DB) QueuePaused(sessionID string) (bool, error) {
 func (db *DB) CountQueuedMessages(sessionID string) (int, error) {
 	var n int
 	err := db.QueryRow(`SELECT COUNT(*) FROM queued_messages WHERE session_id = ?`, sessionID).Scan(&n)
+	return n, err
+}
+
+// VisibleQueuedMessages 去掉任務回報，給使用者畫面用。Count 仍看完整佇列，排程才不會漏送。
+func VisibleQueuedMessages(items []QueuedMessage) []QueuedMessage {
+	if len(items) == 0 {
+		return items
+	}
+	out := make([]QueuedMessage, 0, len(items))
+	for _, item := range items {
+		if IsTaskReportAuthor(item.Author) {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+// QueueHasTaskReports 表示佇列裡還有隱藏的任務回報。
+func QueueHasTaskReports(items []QueuedMessage) bool {
+	for _, item := range items {
+		if IsTaskReportAuthor(item.Author) {
+			return true
+		}
+	}
+	return false
+}
+
+func queuedVisibleCountTx(tx *sql.Tx, sessionID string) (int, error) {
+	var n int
+	err := tx.QueryRow(`SELECT COUNT(*) FROM queued_messages WHERE session_id = ? AND author NOT LIKE ?`, sessionID, TaskReportAuthorPref+"%").Scan(&n)
+	return n, err
+}
+
+func (db *DB) queuedVisibleCount(sessionID string) (int, error) {
+	var n int
+	err := db.QueryRow(`SELECT COUNT(*) FROM queued_messages WHERE session_id = ? AND author NOT LIKE ?`, sessionID, TaskReportAuthorPref+"%").Scan(&n)
 	return n, err
 }

@@ -108,7 +108,7 @@ func (db *DB) acceptInput(sessionID, actor, requestID, content, author string, i
 		return true, nil
 	}
 	if !keepPaused {
-		if _, err := tx.Exec(`UPDATE sessions SET queue_paused = 0 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM queued_messages WHERE session_id = ?)`, sessionID, sessionID); err != nil {
+		if _, err := tx.Exec(`UPDATE sessions SET queue_paused = 0 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM queued_messages WHERE session_id = ? AND author NOT LIKE ?)`, sessionID, sessionID, TaskReportAuthorPref+"%"); err != nil {
 			return false, err
 		}
 	}

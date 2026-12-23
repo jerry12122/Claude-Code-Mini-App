@@ -257,7 +257,7 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 
 	started := &atomic.Bool{}
 	phase := &atomic.Int32{}
-	if err := deliverSteer(box, prompt, started, phase); err != nil {
+	if err := deliverSteer(box, prompt, started, phase, nil); err != nil {
 		if steerResultUnknown(err, phase) {
 			// 逾時而且已經開始寫，不知道 CLI 有沒有收到，不能再排一次。
 			box.turn.broadcastSteer(steerMsg, replyID)
@@ -287,12 +287,12 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 	d.reply(serverMsg{Type: "steer_result", RequestID: input.RequestID, Value: "steer"})
 }
 
-func deliverSteer(box *steerInbox, prompt string, started *atomic.Bool, phase *atomic.Int32) error {
+func deliverSteer(box *steerInbox, prompt string, started *atomic.Bool, phase *atomic.Int32, writtenUUID *string) error {
 	if box == nil || box.closed.Load() {
 		return fmt.Errorf("stdin 已關閉")
 	}
 	ack := make(chan error, 1)
-	req := agent.SteerRequest{Text: prompt, Ack: ack, Started: started, Phase: phase}
+	req := agent.SteerRequest{Text: prompt, Ack: ack, Started: started, Phase: phase, WrittenUUID: writtenUUID}
 	if !sendSteerReq(box, req) {
 		return fmt.Errorf("stdin 已關閉")
 	}
@@ -469,6 +469,13 @@ func (t *runTurn) beginSteer(content string, attachmentIDs []string, author stri
 	return m, nil
 }
 
+// beginTaskReportSteer 把任務回報插進目前這一輪。不標 steer、不切開回覆，避免畫面出現空白泡泡。
+func (t *runTurn) beginTaskReportSteer(content, author, stamps string) (*db.Message, error) {
+	t.steerMu.Lock()
+	defer t.steerMu.Unlock()
+	return t.h.database.AddTaskReportMessage(t.h.sessionID, content, author, stamps)
+}
+
 func (t *runTurn) steerSplitOpenLocked() bool {
 	if t.steerBox == nil || t.steerBox.closed.Load() || t.succeeded || t.runFailed {
 		return false
@@ -481,6 +488,9 @@ func (t *runTurn) steerSplitOpenLocked() bool {
 
 func (t *runTurn) broadcastSteer(m *db.Message, replyID int64) {
 	if m == nil {
+		return
+	}
+	if db.IsTaskReportAuthor(m.Author) {
 		return
 	}
 	t.h.broadcast(serverMsg{

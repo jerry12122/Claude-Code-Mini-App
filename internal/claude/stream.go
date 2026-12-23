@@ -43,7 +43,10 @@ func (s *stdinSession) pumpSteer(ctx context.Context, steer <-chan agent.SteerRe
 				ackSteer(req, fmt.Errorf("插話已撤回，改排隊"))
 				continue
 			}
-			_, err := s.writeUser(req.Text, "next")
+			id, err := s.writeUser(req.Text, "next")
+			if err == nil && req.WrittenUUID != nil {
+				*req.WrittenUUID = id
+			}
 			ackSteer(req, err)
 			if err != nil {
 				slog.Info(fmt.Sprintf("[claude] 寫入插話失敗: %v", err))
@@ -182,7 +185,7 @@ func (r *Runner) handleStreamLine(line []byte, lineCount int, cb agent.EventCall
 	}
 	if isUserPromptReplay(e) {
 		in.noteReplay(e.UUID)
-		cb(agent.Event{Type: agent.EventPromptReplay, SessionID: sessionID})
+		cb(agent.Event{Type: agent.EventPromptReplay, SessionID: sessionID, UUID: e.UUID})
 		return sessionID
 	}
 	if e.Type == "result" {

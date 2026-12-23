@@ -357,6 +357,8 @@ type MessageQuery struct {
 	IncludeResult bool
 	// MaxID 非 nil 時只回 id <= *MaxID 的訊息（快照分享用；0 代表一則都不給）。
 	MaxID *int64
+	// HideTaskReports 在 SQL 排除作者前綴 task-report: 的列，讓 limit／has_more 不算進隱藏回報。
+	HideTaskReports bool
 }
 
 func (db *DB) ListMessagesQuery(q MessageQuery) ([]*Message, error) {
@@ -381,6 +383,10 @@ func (db *DB) ListMessagesQuery(q MessageQuery) ([]*Message, error) {
 	if q.AfterID > 0 {
 		inner += ` AND id > ?`
 		args = append(args, q.AfterID)
+	}
+	if q.HideTaskReports {
+		inner += ` AND author NOT LIKE ?`
+		args = append(args, TaskReportAuthorPref+"%")
 	}
 
 	// 只給 limit、沒有時間／after_id：取最新 N 則，再依時間正序回。

@@ -19,6 +19,11 @@ const (
 	TaskReportAuthorPref = "task-report:"
 )
 
+// IsTaskReportAuthor 判斷作者是不是任務回報（含升級前已寫入的舊列）。
+func IsTaskReportAuthor(author string) bool {
+	return strings.HasPrefix(author, TaskReportAuthorPref)
+}
+
 var (
 	ErrTaskNotFound     = errors.New("任務不存在")
 	ErrTaskRevision     = errors.New("任務已被更新，請重新整理後再試")

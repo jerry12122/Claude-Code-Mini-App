@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 )
 
 var ErrInvalidAttachment = errors.New("附件不存在、重複或不屬於此會話")
@@ -130,6 +131,21 @@ func (db *DB) AddUserMessageWithAttachments(sessionID, content, author string, i
 // AddSteerMessage 寫入一則插話 user 訊息，kind 為 steer。
 func (db *DB) AddSteerMessage(sessionID, content, author string, ids []string) (*Message, error) {
 	return db.saveUserMessage(sessionID, content, author, "", ids, 0, MessageKindSteer)
+}
+
+// AddTaskReportMessage 寫入任務回報。不標 steer，畫面也不該看到這則。
+func (db *DB) AddTaskReportMessage(sessionID, content, author, stamps string) (*Message, error) {
+	m, err := db.saveUserMessage(sessionID, content, author, "", nil, 0, "")
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(stamps) != "" {
+		if _, err := db.Exec(`UPDATE messages SET report_stamps = ? WHERE session_id = ? AND id = ?`, stamps, sessionID, m.ID); err != nil {
+			_ = db.DeleteImageMessage(sessionID, m.ID, nil)
+			return nil, err
+		}
+	}
+	return m, nil
 }
 
 // AddUserMessageFromSession 寫入使用者訊息，並只在 source 是既存 session 時留下可信來源。

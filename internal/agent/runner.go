@@ -67,6 +67,8 @@ type SteerRequest struct {
 	Started *atomic.Bool
 	// Phase 讓逾時撤回與開始寫入互斥：0 未開始、1 已開始、2 已撤回。nil 表示呼叫端不需要撤回。
 	Phase *atomic.Int32
+	// WrittenUUID 由 Claude runner 在寫入成功後填入，讓 replay 能對上這則插話。通道傳遞的是複本，所以用指標。
+	WrittenUUID *string
 }
 
 // MarkStarted 在真正寫入 CLI 前呼叫。已撤回則回 false，呼叫端不可再寫。
@@ -182,6 +184,7 @@ type Event struct {
 	Type          EventType
 	Text          string             // delta 文字
 	SessionID     string             // session_init / done 時帶入
+	UUID          string             // prompt_replay 時帶入這則使用者訊息的 uuid
 	ResultText    string             // 僅 done：CLI 最終 result 行若帶純文字摘要／輸出（stream-json 之 result 欄位）
 	CompactNative bool               // 僅 done：這次是 /compact，且已看到同一 provider session 的頂層 compact_boundary 與成功結果
 	Model         *ModelSnapshot     // session_init 時若 stream 帶 model

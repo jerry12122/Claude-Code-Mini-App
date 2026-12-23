@@ -20,7 +20,36 @@ import (
 	_ "github.com/jerry12122/Claude-Code-Mini-App/internal/kiro"
 	_ "github.com/jerry12122/Claude-Code-Mini-App/internal/kiroacp"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/model"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/tg"
 )
+
+// failToStart：建不出 runner 時，本輪直接以失敗收尾並暫停佇列。
+func (t *runTurn) failToStart(err error) {
+	h := t.h
+	slog.Info(fmt.Sprintf("[ws] NewRunner %s: %v", h.agentType, err))
+	_ = h.database.FinalizeMessage(t.msgID)
+	_ = h.database.FinishRoomJob(h.sessionID, t.msgID, "failed")
+	_ = h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusIdle)
+	taskEnd(h.sessionID, t.msgID)
+	h.broadcast(serverMsg{Type: "error", Content: err.Error()})
+	h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
+	recordSessionFailure(h.database, h.sessionID, err.Error())
+	if relErr := releaseQuotaResumeRun(h.database, h.sessionID, t.owned, t.generation); relErr != nil {
+		slog.Info(fmt.Sprintf("[ws] quota resume release: %v", relErr))
+	}
+	taskFinish(h.sessionID, t.msgID)
+	close(t.done)
+	t.requeueUnconfirmedTaskReport()
+	h.pauseQueue()
+	noteTaskSessionIdle(h.database, h.sessionID, err.Error())
+	notifyTaskAsync(h.botToken, h.tgUserID, h.notifyConfig(), tg.TaskAlert{
+		SessionName: h.sess.Name,
+		AgentType:   h.agentType,
+		Outcome:     tg.OutcomeError,
+		Prompt:      notifyTaskPrompt(h.database, h.sessionID, t.userMsgID, t.userPrompt),
+		Error:       err.Error(),
+	})
+}
 
 // runAgent：與 WS 解耦，任務在背景執行。
 // allowedOnce：僅「允許此操作」該次 retry 帶入 --allowedTools，不可寫入 DB（否則變成永久 allowlist）。
@@ -30,7 +59,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 	release, err := admitWork()
 	if err != nil {
 		h.send(updateInProgressMsg(""))
-		unmarkUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
+		unmarkUnconfirmedTaskReport(h.database, h.sessionID, userMsgID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
 		return
 	}
 	defer release()
@@ -38,18 +67,18 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 	if err != nil {
 		slog.Info(fmt.Sprintf("[ws] GetSession: %v", err))
 		h.broadcast(serverMsg{Type: "error", Content: err.Error()})
-		requeueUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
+		requeueUnconfirmedTaskReport(h.database, h.sessionID, userMsgID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
 		return
 	}
 	questions := isCodexQuestionsMode(s)
 	if codexCleanupBlocked(s) {
 		h.send(serverMsg{Type: "error", Code: codexCleanupCode, Content: codexCleanupMessage})
-		requeueUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
+		requeueUnconfirmedTaskReport(h.database, h.sessionID, userMsgID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
 		return
 	}
 	if questions && !h.canUseCodexQuestions() {
 		h.send(serverMsg{Type: "error", Code: "unsupported", Content: errCodexQuestionsUnsupported.Error()})
-		requeueUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
+		requeueUnconfirmedTaskReport(h.database, h.sessionID, userMsgID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
 		return
 	}
 	shellTaskCancel(h.sessionID)
@@ -61,7 +90,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 	}
 	runnerPrompt, firstInstruction, ok := h.composeRunnerPrompt(s, prompt, userMsgID, len(interrupted) > 0 && interrupted[0])
 	if !ok {
-		requeueUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
+		requeueUnconfirmedTaskReport(h.database, h.sessionID, userMsgID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
 		return
 	}
 	h.mu.Lock()
@@ -78,7 +107,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 	if err != nil {
 		slog.Info(fmt.Sprintf("[ws] CreatePendingMessage: %v", err))
 		h.broadcast(serverMsg{Type: "error", Content: err.Error()})
-		requeueUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
+		requeueUnconfirmedTaskReport(h.database, h.sessionID, userMsgID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
 		return
 	}
 	if err := h.database.BindRoomJob(h.sessionID, userMsgID, msgID); err != nil {
@@ -291,7 +320,9 @@ func (h *wsConn) startInput(input clientMsg, queued *db.QueuedMessage) error {
 	if err != nil {
 		return err
 	}
-	h.broadcast(serverMsg{Type: "user_message", ID: m.ID, Content: m.Content, CreatedAt: m.CreatedAt, Attachments: m.Attachments, Author: m.Author})
+	if !db.IsTaskReportAuthor(m.Author) {
+		h.broadcast(serverMsg{Type: "user_message", ID: m.ID, Content: m.Content, CreatedAt: m.CreatedAt, Attachments: m.Attachments, Author: m.Author})
+	}
 	if input.RequestID != "" {
 		h.send(serverMsg{Type: "input_accepted", RequestID: input.RequestID})
 	}
