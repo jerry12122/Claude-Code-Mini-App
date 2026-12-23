@@ -101,7 +101,12 @@ func (h *TasksHandler) Create(c *fiber.Ctx) error {
 	if utf8.RuneCountInString(goal) > taskGoalMaxRunes {
 		return jsonErr(c, 400, "目標最多 4000 個字")
 	}
-	agentType := strings.TrimSpace(body.AgentType)
+	parent, err := h.parentTaskForCreate(roomID, body.ParentID)
+	if err != nil {
+		return taskParentErr(c, err)
+	}
+	keys := jsonObjectKeys(c.Body())
+	agentType := inheritCreateField(parent, keys, "agent_type", body.AgentType, parentAgentType(parent))
 	if agentType == "" {
 		agentType = agent.TypeClaude
 	}
@@ -112,23 +117,24 @@ func (h *TasksHandler) Create(c *fiber.Ctx) error {
 		}
 		return jsonErr(c, 400, reason)
 	}
-	workDir := strings.TrimSpace(body.WorkDir)
+	workDir := inheritCreateField(parent, keys, "work_dir", body.WorkDir, parentWorkDir(parent))
 	if workDir == "" {
 		return jsonErr(c, 400, "請選擇資料夾")
 	}
-	perm := strings.TrimSpace(body.PermissionMode)
+	perm := inheritCreateField(parent, keys, "permission_mode", body.PermissionMode, parentPermission(parent))
 	if perm == "" {
 		perm = "default"
 	}
-	effort := body.Effort
+	effort := inheritCreateField(parent, keys, "effort", body.Effort, parentEffort(parent))
 	if agentType == agent.TypeCursor {
 		effort = ""
 	}
+	model := inheritCreateField(parent, keys, "model", body.Model, parentModel(parent))
 	userText := strings.TrimSpace(body.UserText)
 	if userText == "" {
 		userText = goal
 	}
-	branch := strings.TrimSpace(body.Branch)
+	branch := inheritCreateField(parent, keys, "branch", body.Branch, parentBranch(parent))
 	if branch == "" {
 		if b, ok := gitinfo.Branch(workDir); ok {
 			branch = b
@@ -144,7 +150,7 @@ func (h *TasksHandler) Create(c *fiber.Ctx) error {
 	if err != nil {
 		return jsonErr(c, 400, err.Error())
 	}
-	if model := strings.TrimSpace(body.Model); model != "" {
+	if model != "" {
 		if err := h.db.UpdateModel(session.ID, model); err != nil {
 			_ = h.db.DeleteSession(session.ID)
 			return tasksInternal(c, "create", err)
@@ -156,10 +162,14 @@ func (h *TasksHandler) Create(c *fiber.Ctx) error {
 			return tasksInternal(c, "create", err)
 		}
 	}
+	parentID := ""
+	if parent != nil {
+		parentID = parent.ID
+	}
 	task, err := h.db.CreateTask(db.Task{
-		RoomID: roomID, ParentID: strings.TrimSpace(body.ParentID), SessionID: session.ID,
+		RoomID: roomID, ParentID: parentID, SessionID: session.ID,
 		Title: title, Goal: goal, UserText: userText, AgentType: agentType,
-		Model: strings.TrimSpace(body.Model), Effort: strings.TrimSpace(effort),
+		Model: model, Effort: strings.TrimSpace(effort),
 		PermissionMode: perm, WorkDir: workDir, Branch: branch, ParallelOK: body.ParallelOK,
 		Phase: taskrules.PhaseQueued, CreatedBy: db.TaskCreatedByUser,
 	})
@@ -336,6 +346,104 @@ func (h *TasksHandler) kick() {
 	if h.Kick != nil {
 		h.Kick()
 	}
+}
+
+var errTaskParentMissing = errors.New("父任務不存在")
+var errTaskParentRoom = errors.New("父任務不在這個空間")
+
+func (h *TasksHandler) parentTaskForCreate(roomID, parentID string) (*db.Task, error) {
+	parentID = strings.TrimSpace(parentID)
+	if parentID == "" {
+		return nil, nil
+	}
+	parent, err := h.db.GetTask(parentID)
+	if errors.Is(err, db.ErrTaskNotFound) {
+		return nil, errTaskParentMissing
+	}
+	if err != nil {
+		return nil, err
+	}
+	if parent.RoomID != roomID {
+		return nil, errTaskParentRoom
+	}
+	return parent, nil
+}
+
+func jsonObjectKeys(body []byte) map[string]struct{} {
+	out := map[string]struct{}{}
+	if len(body) == 0 {
+		return out
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return out
+	}
+	for key := range raw {
+		out[key] = struct{}{}
+	}
+	return out
+}
+
+// inheritCreateField：有 parent 且請求沒帶這個欄位時，沿用父任務；有帶就用請求值（含空字串）。
+func inheritCreateField(parent *db.Task, keys map[string]struct{}, key, value, parentValue string) string {
+	value = strings.TrimSpace(value)
+	if parent == nil {
+		return value
+	}
+	if _, ok := keys[key]; ok {
+		return value
+	}
+	return strings.TrimSpace(parentValue)
+}
+
+func parentAgentType(parent *db.Task) string {
+	if parent == nil {
+		return ""
+	}
+	return parent.AgentType
+}
+
+func parentWorkDir(parent *db.Task) string {
+	if parent == nil {
+		return ""
+	}
+	return parent.WorkDir
+}
+
+func parentPermission(parent *db.Task) string {
+	if parent == nil {
+		return ""
+	}
+	return parent.PermissionMode
+}
+
+func parentEffort(parent *db.Task) string {
+	if parent == nil {
+		return ""
+	}
+	return parent.Effort
+}
+
+func parentModel(parent *db.Task) string {
+	if parent == nil {
+		return ""
+	}
+	return parent.Model
+}
+
+func parentBranch(parent *db.Task) string {
+	if parent == nil {
+		return ""
+	}
+	return parent.Branch
+}
+
+func taskParentErr(c *fiber.Ctx, err error) error {
+	switch {
+	case errors.Is(err, errTaskParentMissing), errors.Is(err, errTaskParentRoom):
+		return jsonErr(c, 400, err.Error())
+	}
+	return tasksInternal(c, "parent", err)
 }
 
 func taskRoomErr(c *fiber.Ctx, err error) error {

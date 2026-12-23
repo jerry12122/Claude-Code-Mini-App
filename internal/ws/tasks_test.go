@@ -52,6 +52,69 @@ func TestNoteTaskSessionIdleSavesResult(t *testing.T) {
 	}
 }
 
+func TestScheduleTasksIncludesParentConclusion(t *testing.T) {
+	database, err := db.Open(t.TempDir() + "/inherit.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	room, err := database.CreateRoom("任務", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parentSession, err := database.CreateSession("claude 1", "", t.TempDir(), "default", "claude", nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.AddMessage(parentSession.ID, "user", "父任務裡不該被複製的對話", ""); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := database.CreateTask(db.Task{
+		RoomID: room.ID, SessionID: parentSession.ID, Title: "先查", Goal: "先查", AgentType: "claude",
+		WorkDir: parentSession.WorkDir, Phase: taskrules.PhaseDone, ResultText: "結論是權杖過期",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	childSession, err := database.CreateSession("claude 2", "", t.TempDir(), "default", "claude", nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := database.CreateTask(db.Task{
+		RoomID: room.ID, ParentID: parent.ID, SessionID: childSession.ID, Title: "接著修", Goal: "修好登入",
+		UserText: "修好登入", AgentType: "claude", WorkDir: childSession.WorkDir, Phase: taskrules.PhaseQueued,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SetSessionTaskID(childSession.ID, child.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ScheduleTasks(database); err != nil {
+		t.Fatal(err)
+	}
+	queued, err := database.ListQueuedMessages(childSession.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(queued) != 1 {
+		t.Fatalf("子任務應有第一則訊息，got %#v", queued)
+	}
+	if !strings.Contains(queued[0].Content, "父任務結論") || !strings.Contains(queued[0].Content, "結論是權杖過期") {
+		t.Fatalf("第一則訊息應帶入父任務結論，got %q", queued[0].Content)
+	}
+	if strings.Contains(queued[0].Content, "父任務裡不該被複製的對話") {
+		t.Fatal("繼承不可複製父任務對話")
+	}
+	hasUser, err := database.SessionHasUserMessage(childSession.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasUser {
+		t.Fatal("新會話在送出前不該已有使用者訊息")
+	}
+}
+
 func TestScheduleTasksTitleOnlyIncludesTitle(t *testing.T) {
 	database, err := db.Open(t.TempDir() + "/title.db")
 	if err != nil {

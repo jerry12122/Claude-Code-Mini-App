@@ -281,12 +281,25 @@ func buildTaskContext(database *db.DB, task *db.Task) string {
 		userWords = goal
 	}
 	return taskrules.BuildContext(taskrules.ContextPack{
-		Goal:       goal,
-		UserWords:  userWords,
-		Agreements: agreements,
-		WorkDir:    task.WorkDir,
-		Branch:     branch,
+		Goal:             goal,
+		UserWords:        userWords,
+		ParentConclusion: parentTaskConclusion(database, task),
+		Agreements:       agreements,
+		WorkDir:          task.WorkDir,
+		Branch:           branch,
 	})
+}
+
+// parentTaskConclusion 在任務開始時讀父任務目前的結論，不複製對話紀錄。
+func parentTaskConclusion(database *db.DB, task *db.Task) string {
+	if database == nil || task == nil || strings.TrimSpace(task.ParentID) == "" {
+		return ""
+	}
+	parent, err := database.GetTask(task.ParentID)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(parent.ResultText)
 }
 
 func taskSessionQueued(database *db.DB, sessionID string) bool {

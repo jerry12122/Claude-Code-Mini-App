@@ -120,6 +120,24 @@ function taskFormInit(defaults) {
     effort: d.effort || '',
     permission_mode: d.permission_mode || 'default',
     work_dir: d.work_dir || '',
+    parent_id: '',
+    branch: '',
+  };
+}
+
+/** 接續任務：標題與目標留空，設定沿用父任務。 */
+function taskFormInitFromParent(parent, defaults) {
+  const form = taskFormInit(defaults);
+  if (!parent) return form;
+  return {
+    ...form,
+    agent_type: parent.agent_type || form.agent_type,
+    model: parent.model || '',
+    effort: parent.agent_type === 'cursor' ? '' : (parent.effort || ''),
+    permission_mode: parent.permission_mode || 'default',
+    work_dir: parent.work_dir || form.work_dir,
+    parent_id: parent.id || '',
+    branch: parent.branch || '',
   };
 }
 
@@ -134,7 +152,7 @@ function taskFormError(form) {
 }
 
 function taskFormBody(form) {
-  return {
+  const body = {
     title: String(form.title || '').trim(),
     goal: String(form.goal || '').trim(),
     agent_type: form.agent_type || 'claude',
@@ -143,6 +161,13 @@ function taskFormBody(form) {
     permission_mode: form.permission_mode || 'default',
     work_dir: String(form.work_dir || '').trim(),
   };
+  const parentId = String(form && form.parent_id || '').trim();
+  if (parentId) {
+    body.parent_id = parentId;
+    const branch = String(form.branch || '').trim();
+    if (branch) body.branch = branch;
+  }
+  return body;
 }
 
 async function taskReadError(res, fallback) {

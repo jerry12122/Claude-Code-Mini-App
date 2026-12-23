@@ -19,7 +19,7 @@ vm.runInContext('const AGENT_LABEL = { claude: "Claude", codex: "Codex", cursor:
 vm.runInContext(read('hooks/useTasks.js'), ctx, { filename: 'hooks/useTasks.js' });
 const g = vm.runInContext(`({
   roomTasksUrl, taskUrl, taskActionUrl, roomIsTasksMode, rememberRoomModes, roomIsTasksModeId,
-  splitTasksForList, pickDefaultTaskId, taskStateLabel, taskFormInit, taskFormError, taskFormBody,
+  splitTasksForList, pickDefaultTaskId, taskStateLabel, taskFormInit, taskFormInitFromParent, taskFormError, taskFormBody,
   taskChatSession, taskCanCancel, taskCanDone, taskCanReopen, TASKS_CHANGED_EVENT,
 })`, ctx);
 
@@ -61,6 +61,27 @@ test('新增任務表單檢查必填欄位', () => {
   const body = g.taskFormBody({ ...form, goal: '顯示原因', agent_type: 'cursor', effort: 'high' });
   assert.equal(body.effort, '');
   assert.equal(body.work_dir, 'C:\\\\work\\\\app');
+  assert.equal(body.parent_id, undefined);
+});
+
+test('接續任務會預填父任務設定並帶 parent_id', () => {
+  const form = g.taskFormInitFromParent({
+    id: 't-parent', title: '先查原因', agent_type: 'codex', model: 'gpt',
+    effort: 'high', permission_mode: 'acceptEdits', work_dir: '/tmp/app', branch: 'feat',
+  }, { work_dir: '/other' });
+  assert.equal(form.title, '');
+  assert.equal(form.goal, '');
+  assert.equal(form.agent_type, 'codex');
+  assert.equal(form.model, 'gpt');
+  assert.equal(form.effort, 'high');
+  assert.equal(form.permission_mode, 'acceptEdits');
+  assert.equal(form.work_dir, '/tmp/app');
+  assert.equal(form.parent_id, 't-parent');
+  form.title = '接著修';
+  const body = g.taskFormBody(form);
+  assert.equal(body.parent_id, 't-parent');
+  assert.equal(body.branch, 'feat');
+  assert.equal(body.agent_type, 'codex');
 });
 
 test('聊天畫面優先使用任務附上的 session', () => {
@@ -118,6 +139,9 @@ test('SessionView 只轉發 tasks_changed，app 依模式切換畫面', () => {
   assert.match(view, /sidebarVisible/);
   assert.match(view, /showOwnList = !sidebarVisible/);
   assert.match(view, /ra-btn-danger/);
+  assert.match(view, /接續這個任務/);
+  assert.match(view, /!tasks\.some\(\(item\) => item\.id === preferred\)/);
+  assert.match(read('session/TaskFormModal.js'), /taskFormInitFromParent/);
   assert.doesNotMatch(view, /new WebSocket/);
   assert.doesNotMatch(view, /matchMedia/);
   const members = read('session/TaskMembers.js');
