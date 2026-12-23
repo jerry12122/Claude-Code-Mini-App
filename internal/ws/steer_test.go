@@ -43,6 +43,23 @@ func TestSteerDeliversDuringClaudeTurn(t *testing.T) {
 	if !sawSteer {
 		t.Fatal("插話沒寫進歷史")
 	}
+	assertSteerHistoryOrder(t, msgs, "working", "改做 B", "steer:改做 B")
+}
+
+func assertSteerHistoryOrder(t *testing.T, msgs []*db.Message, before, steer, after string) {
+	t.Helper()
+	var seq []string
+	for _, m := range msgs {
+		switch {
+		case m.Role == "claude" && (m.Content == before || m.Content == after):
+			seq = append(seq, m.Content)
+		case m.Role == "user" && m.Kind == db.MessageKindSteer && m.Content == steer:
+			seq = append(seq, m.Content)
+		}
+	}
+	if len(seq) != 3 || seq[0] != before || seq[1] != steer || seq[2] != after {
+		t.Fatalf("歷史順序應為前段回覆、插話、後段回覆，got %v", seq)
+	}
 }
 
 func TestSteerFallsBackToQueueWhenUnsupported(t *testing.T) {
@@ -111,4 +128,53 @@ func TestSteerQueuesAfterStdinClosed(t *testing.T) {
 		}
 	}
 	waitFor(t, "linger ended", func() bool { return !taskIsActive(s.ID) })
+}
+
+func TestSteerWriteFailureLeavesNoHistory(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	s, err := database.CreateSession("steer", "", t.TempDir(), "bypassPermissions", agent.TypeClaude, nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := dialClient(t, wsURL(s.ID))
+	client.await(t, "sync", isType("sync"))
+	client.send(t, map[string]any{"type": "input", "data": "failsteer 先做 A"})
+	waitFor(t, "turn running", func() bool { return taskIsActive(s.ID) })
+	client.send(t, map[string]any{"type": "steer", "data": "沒寫進去", "request_id": "steer-fail"})
+	client.await(t, "queued after write failure", func(m map[string]any) bool {
+		return m["type"] == "steer_result" && m["value"] == "queue"
+	})
+	msgs, err := database.ListMessages(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range msgs {
+		if m.Role == "user" && m.Kind == db.MessageKindSteer {
+			t.Fatalf("寫入失敗仍留下插話列: %+v", m)
+		}
+	}
+	client.send(t, map[string]any{"type": "interrupt"})
+	waitFor(t, "failsteer ended", func() bool { return !taskIsActive(s.ID) })
+}
+
+func TestSteerCancelDoesNotHoldDispatch(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	s, err := database.CreateSession("steer", "", t.TempDir(), "bypassPermissions", agent.TypeClaude, nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := dialClient(t, wsURL(s.ID))
+	client.await(t, "sync", isType("sync"))
+	client.send(t, map[string]any{"type": "input", "data": "holdsteer 先做 A"})
+	waitFor(t, "turn running", func() bool { return taskIsActive(s.ID) })
+	client.send(t, map[string]any{"type": "steer", "data": "取消中", "request_id": "steer-cancel"})
+	// 同一條連線的讀取迴圈會被卡住的 steer 擋住，中斷要從另一條連線送。
+	other := dialClient(t, wsURL(s.ID))
+	other.await(t, "sync", isType("sync"))
+	other.send(t, map[string]any{"type": "interrupt"})
+	client.await(t, "steer released after cancel", func(m map[string]any) bool {
+		return (m["type"] == "steer_result" && m["request_id"] == "steer-cancel") ||
+			(m["type"] == "input_accepted" && m["request_id"] == "steer-cancel")
+	})
+	waitFor(t, "holdsteer ended", func() bool { return !taskIsActive(s.ID) })
 }

@@ -84,6 +84,31 @@ func (fakeClaude) Run(ctx context.Context, opts agent.RunOptions, cb agent.Event
 			return ctx.Err()
 		}
 	}
+	if strings.Contains(opts.Prompt, "failsteer") {
+		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
+		if opts.Steer == nil {
+			return errors.New("failsteer 需要 Steer 通道")
+		}
+		select {
+		case req := <-opts.Steer:
+			if req.Ack != nil {
+				req.Ack <- errors.New("write failed")
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+			return nil
+		}
+	}
+	if strings.Contains(opts.Prompt, "holdsteer") {
+		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	if strings.Contains(opts.Prompt, "lingersteer") {
 		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
 		cb(agent.Event{Type: agent.EventDone})

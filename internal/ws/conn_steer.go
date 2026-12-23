@@ -116,15 +116,22 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 	if d.author != "" {
 		prompt = "[" + db.RoomMessageAuthor(d.author) + "] " + prompt
 	}
-	// 先切回覆列，後續 delta 才不會寫進插話前的那一列。寫入失敗就不留插話紀錄。
-	box.turn.prepareSteerSplit()
+	// 同一把鎖內：結束舊回覆列 → 寫入插話列 → 建新的回覆列。寫入失敗就刪掉插話列。
+	steerMsg, err := box.turn.beginSteer(input.Data, input.AttachmentIDs, d.author)
+	if err != nil {
+		reject(err)
+		return
+	}
 	if err := deliverSteer(box, prompt); err != nil {
+		if delErr := d.database.DeleteImageMessage(d.sessionID, steerMsg.ID, input.AttachmentIDs); delErr != nil {
+			slog.Info(fmt.Sprintf("[ws] 撤回未送出的插話: %v", delErr))
+		}
 		locked = false
 		dl.Unlock()
 		d.fallbackSteerToQueue(input)
 		return
 	}
-	box.turn.acceptSteer(input.Data, input.AttachmentIDs, d.author)
+	box.turn.broadcastSteer(steerMsg)
 	if input.RequestID != "" {
 		if _, err := d.database.RecordInputReceipt(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs); err != nil {
 			slog.Info(fmt.Sprintf("[ws] steer receipt: %v", err))
@@ -147,13 +154,26 @@ func deliverSteer(box *steerInbox, prompt string) error {
 	case err := <-ack:
 		return err
 	case <-box.done:
-		select {
-		case err := <-ack:
-			return err
-		default:
-			return fmt.Errorf("stdin 已關閉")
-		}
+		return ackOrClosed(ack)
+	case <-steerCanceled(box):
+		return ackOrClosed(ack)
 	}
+}
+
+func ackOrClosed(ack <-chan error) error {
+	select {
+	case err := <-ack:
+		return err
+	default:
+		return fmt.Errorf("stdin 已關閉")
+	}
+}
+
+func steerCanceled(box *steerInbox) <-chan struct{} {
+	if box == nil || box.turn == nil || box.turn.ctx == nil {
+		return nil
+	}
+	return box.turn.ctx.Done()
 }
 
 func sendSteerReq(box *steerInbox, req agent.SteerRequest) (ok bool) {
@@ -166,6 +186,8 @@ func sendSteerReq(box *steerInbox, req agent.SteerRequest) (ok bool) {
 	case box.ch <- req:
 		return true
 	case <-box.done:
+		return false
+	case <-steerCanceled(box):
 		return false
 	default:
 		return false
@@ -202,22 +224,31 @@ func (d *sessionDispatcher) canSteerNow() bool {
 	return box != nil && !box.closed.Load()
 }
 
-func (t *runTurn) prepareSteerSplit() {
+// beginSteer 在同一把鎖內依序結束舊回覆列、寫入插話列、建立新的回覆列。
+// 廣播留到 stdin 寫入成功之後，失敗時由呼叫端刪掉這則插話。
+func (t *runTurn) beginSteer(content string, attachmentIDs []string, author string) (*db.Message, error) {
 	t.steerMu.Lock()
 	defer t.steerMu.Unlock()
-	if !t.steerSplitOpenLocked() || t.content == nil {
-		return
+	split := t.steerSplitOpenLocked() && t.content != nil
+	if split {
+		_ = t.content.Flush()
+		t.rotateAssistantLocked()
 	}
-	_ = t.content.Flush()
-	t.rotateAssistantLocked()
-	msgID, err := t.h.database.CreatePendingMessage(t.h.sessionID)
+	m, err := t.h.database.AddSteerMessage(t.h.sessionID, content, author, attachmentIDs)
 	if err != nil {
-		slog.Info(fmt.Sprintf("[ws] CreatePendingMessage (steer): %v", err))
-		return
+		return nil, err
 	}
-	taskSetMsgID(t.h.sessionID, t.msgID, msgID)
-	t.msgID = msgID
-	t.content = &messageBuffer{write: func(text string) error { return t.h.database.AppendMessageContent(t.msgID, text) }, send: t.h.broadcast}
+	if split {
+		msgID, err := t.h.database.CreatePendingMessage(t.h.sessionID)
+		if err != nil {
+			slog.Info(fmt.Sprintf("[ws] CreatePendingMessage (steer): %v", err))
+			return m, nil
+		}
+		taskSetMsgID(t.h.sessionID, t.msgID, msgID)
+		t.msgID = msgID
+		t.content = &messageBuffer{write: func(text string) error { return t.h.database.AppendMessageContent(t.msgID, text) }, send: t.h.broadcast}
+	}
+	return m, nil
 }
 
 func (t *runTurn) steerSplitOpenLocked() bool {
@@ -230,17 +261,11 @@ func (t *runTurn) steerSplitOpenLocked() bool {
 	return !ended
 }
 
-func (t *runTurn) acceptSteer(content string, attachmentIDs []string, author string) {
-	h := t.h
-	t.steerMu.Lock()
-	defer t.steerMu.Unlock()
-	m, err := h.database.AddSteerMessage(h.sessionID, content, author, attachmentIDs)
-	if err != nil {
-		slog.Info(fmt.Sprintf("[ws] AddSteerMessage: %v", err))
-		h.broadcast(serverMsg{Type: "error", Content: err.Error()})
+func (t *runTurn) broadcastSteer(m *db.Message) {
+	if m == nil {
 		return
 	}
-	h.broadcast(serverMsg{
+	t.h.broadcast(serverMsg{
 		Type: "user_message", ID: m.ID, Content: m.Content, CreatedAt: m.CreatedAt,
 		Attachments: m.Attachments, Author: m.Author, Kind: m.Kind,
 	})
