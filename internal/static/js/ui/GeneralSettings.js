@@ -163,6 +163,7 @@ function GeneralSection({ part = 'general' } = {}) {
   const [percentDraft, setPercentDraft] = useState('');
   const [taskGlobalDraft, setTaskGlobalDraft] = useState('');
   const [taskPerAgentDraft, setTaskPerAgentDraft] = useState('');
+  const [taskLimitInvalid, setTaskLimitInvalid] = useState('');
   const [askConfirm, setAskConfirm] = useState(false);
   const busy = loading || saving;
 
@@ -186,14 +187,16 @@ function GeneralSection({ part = 'general' } = {}) {
     setTaskPerAgentDraft(String(general.taskPerAgentLimit ?? 2));
   }, [general.taskGlobalLimit, general.taskPerAgentLimit]);
 
-  const saveGeneral = async (next) => {
+  const saveGeneral = async (next, taskField = '') => {
     const previous = general;
     setError('');
+    setTaskLimitInvalid('');
     setSaving(true);
     setGeneral(next);
     const settled = await settleGeneralSave(previous, next, putGeneralSettings);
     setGeneral(settled.general);
     setError(settled.error);
+    if (settled.error && taskField) setTaskLimitInvalid(taskField);
     // 已開著的聊天頁跟著更新回覆選項保底按鈕。
     if (!settled.error) window.dispatchEvent(new CustomEvent('miniapp:general-settings', { detail: settled.general }));
     setSaving(false);
@@ -214,13 +217,19 @@ function GeneralSection({ part = 'general' } = {}) {
     else setTaskPerAgentDraft(decision.draft);
     if (decision.invalid) {
       setError(decision.error);
+      setTaskLimitInvalid(which);
       return;
     }
     if (!decision.put || loading || saving) return;
-    const next = { ...general, saveTaskLimits: true };
-    if (which === 'global') next.taskGlobalLimit = decision.value;
-    else next.taskPerAgentLimit = decision.value;
-    return saveGeneral(next);
+    const next = { ...general };
+    if (which === 'global') {
+      next.taskGlobalLimit = decision.value;
+      next.saveTaskGlobalLimit = true;
+    } else {
+      next.taskPerAgentLimit = decision.value;
+      next.saveTaskPerAgentLimit = true;
+    }
+    return saveGeneral(next, which);
   };
 
   const toggle = (checked) => {
@@ -359,8 +368,8 @@ function GeneralSection({ part = 'general' } = {}) {
             step="1"
             value={taskGlobalDraft}
             disabled={busy}
-            aria-describedby={error ? 'task-global-limit-hint quota-guard-error' : 'task-global-limit-hint'}
-            aria-invalid={error ? true : undefined}
+            aria-describedby={taskLimitInvalid === 'global' ? 'task-global-limit-hint quota-guard-error' : 'task-global-limit-hint'}
+            aria-invalid={taskLimitInvalid === 'global' ? true : undefined}
             onChange={(e) => setTaskGlobalDraft(taskLimitEvent('input', e.target.value, general.taskGlobalLimit).draft)}
             onBlur={() => commitTaskLimit('global')}
             onKeyDown={(e) => {
@@ -384,8 +393,8 @@ function GeneralSection({ part = 'general' } = {}) {
             step="1"
             value={taskPerAgentDraft}
             disabled={busy}
-            aria-describedby={error ? 'task-per-agent-limit-hint quota-guard-error' : 'task-per-agent-limit-hint'}
-            aria-invalid={error ? true : undefined}
+            aria-describedby={taskLimitInvalid === 'perAgent' ? 'task-per-agent-limit-hint quota-guard-error' : 'task-per-agent-limit-hint'}
+            aria-invalid={taskLimitInvalid === 'perAgent' ? true : undefined}
             onChange={(e) => setTaskPerAgentDraft(taskLimitEvent('input', e.target.value, general.taskPerAgentLimit).draft)}
             onBlur={() => commitTaskLimit('perAgent')}
             onKeyDown={(e) => {

@@ -295,8 +295,9 @@ async function putGeneralSettings(general) {
     queueDelivery: general.queueDelivery === 'each' ? 'each' : 'batch',
     replyOptionsDisabled: !!general.replyOptionsDisabled,
   };
-  // 只有改任務上限時才帶這兩個欄位，避免其他存檔把「尚未在畫面改過」寫成固定值。
-  if (general.saveTaskLimits) Object.assign(payload, { taskGlobalLimit: Number(general.taskGlobalLimit), taskPerAgentLimit: Number(general.taskPerAgentLimit) });
+  // 只送有改的那個上限；沒在畫面改過的繼續跟 config.yaml，也不會被另一格的超範圍值拖累。
+  if (general.saveTaskGlobalLimit) payload.taskGlobalLimit = Number(general.taskGlobalLimit);
+  if (general.saveTaskPerAgentLimit) payload.taskPerAgentLimit = Number(general.taskPerAgentLimit);
   const res = await apiFetch('/settings/general', {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
   });

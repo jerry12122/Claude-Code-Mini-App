@@ -411,6 +411,43 @@ func TestGetAndPutGeneralTaskLimits(t *testing.T) {
 	}
 }
 
+func TestPutGeneralTaskLimitKeepsUnsentFieldOnConfig(t *testing.T) {
+	_, database := newGeneralApp(t, 90)
+	h := NewSettingsHandler(database, 90)
+	h.SetTaskLimitConfig(4, 25)
+	app := fiber.New(fiber.Config{DisableStartupMessage: true})
+	app.Get("/settings/general", h.GetGeneral)
+	app.Put("/settings/general", h.PutGeneral)
+
+	code, raw := doGeneral(t, app, "PUT", `{"quotaGuardEnabled":true,"quotaGuardPercent":90,"taskGlobalLimit":5}`)
+	if code != 200 {
+		t.Fatalf("只存全域上限失敗 %d %s", code, raw)
+	}
+	var got db.GeneralSettings
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.TaskGlobalLimit != 5 || got.TaskPerAgentLimit != 25 {
+		t.Fatalf("沒送的每種 agent 應繼續用 config：%+v", got)
+	}
+	stored, err := database.GetGeneralSettings()
+	if err != nil || stored.TaskGlobalLimit != 5 || stored.TaskPerAgentLimit != 0 {
+		t.Fatalf("沒送的欄位不可寫進資料庫：%+v %v", stored, err)
+	}
+
+	h.SetTaskLimitConfig(4, 8)
+	code, raw = doGeneral(t, app, "GET", "")
+	if code != 200 {
+		t.Fatalf("GET %d %s", code, raw)
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.TaskGlobalLimit != 5 || got.TaskPerAgentLimit != 8 {
+		t.Fatalf("沒在畫面改過的上限應跟著新的 config：%+v", got)
+	}
+}
+
 func TestPutGeneralRejectsIllegalQueueDelivery(t *testing.T) {
 	app, database := newGeneralApp(t, 90)
 	if _, err := database.PutGeneralSettings([]byte(`{"quotaGuardEnabled":true,"quotaGuardPercent":80,"queueDelivery":"batch"}`)); err != nil {

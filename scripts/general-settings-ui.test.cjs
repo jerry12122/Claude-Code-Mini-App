@@ -200,10 +200,24 @@ assert.equal('taskGlobalLimit' in otherBody, false, '存其他設定不可帶任
 assert.equal('taskPerAgentLimit' in otherBody, false);
 
 calls.length = 0;
-await context.putGeneralSettings({ ...full, saveTaskLimits: true, taskGlobalLimit: 5, taskPerAgentLimit: 5 });
-const limitBody = JSON.parse(calls[0].body);
-assert.equal(limitBody.taskGlobalLimit, 5);
-assert.equal(limitBody.taskPerAgentLimit, 5);
+await context.putGeneralSettings({ ...full, saveTaskGlobalLimit: true, taskGlobalLimit: 5, taskPerAgentLimit: 25 });
+const globalOnly = JSON.parse(calls[0].body);
+assert.equal(globalOnly.taskGlobalLimit, 5);
+assert.equal('taskPerAgentLimit' in globalOnly, false, '只改全域上限時不可把每種 agent 寫死');
+
+calls.length = 0;
+await context.putGeneralSettings({ ...full, saveTaskPerAgentLimit: true, taskGlobalLimit: 25, taskPerAgentLimit: 4 });
+const perAgentOnly = JSON.parse(calls[0].body);
+assert.equal(perAgentOnly.taskPerAgentLimit, 4);
+assert.equal('taskGlobalLimit' in perAgentOnly, false, '只改每種 agent 時不可把全域上限寫死');
+
+assert.match(section, /next\.saveTaskGlobalLimit = true/);
+assert.match(section, /next\.saveTaskPerAgentLimit = true/);
+assert.doesNotMatch(section, /saveTaskLimits/);
+assert.match(section, /aria-invalid=\{taskLimitInvalid === 'global' \? true : undefined\}/);
+assert.match(section, /aria-invalid=\{taskLimitInvalid === 'perAgent' \? true : undefined\}/);
+assert.doesNotMatch(section, /id="task-global-limit"[\s\S]*aria-invalid=\{error \? true : undefined\}/);
+assert.doesNotMatch(section, /id="task-per-agent-limit"[\s\S]*aria-invalid=\{error \? true : undefined\}/);
 
 console.log('general-settings-ui: ok');
 })().catch((err) => {
