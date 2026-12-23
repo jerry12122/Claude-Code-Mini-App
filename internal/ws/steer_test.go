@@ -184,6 +184,8 @@ func TestSteerWriteFailureKeepsAttachmentsForQueue(t *testing.T) {
 	client.await(t, "queued after write failure", func(m map[string]any) bool {
 		return m["type"] == "steer_result" && m["value"] == "queue"
 	})
+	// steer_result 比 Dispatch 先送出，慢的時候佇列還沒寫入。
+	waitFor(t, "queued with attachment", func() bool { return queueLen(database, s.ID) == 1 })
 	if _, err := database.GetAttachment(s.ID, "steer-file"); err != nil {
 		t.Fatalf("寫入失敗後附件被刪: %v", err)
 	}
