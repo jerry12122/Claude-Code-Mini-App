@@ -85,6 +85,7 @@ func (t *runTurn) failToStart(err error) {
 	taskFinish(h.sessionID, t.msgID)
 	close(t.done)
 	h.pauseQueue()
+	t.requeueUnconfirmedTaskReport()
 	noteTaskSessionIdle(h.database, h.sessionID, err.Error())
 	notifyTaskAsync(h.botToken, h.tgUserID, h.notifyConfig(), tg.TaskAlert{
 		SessionName: h.sess.Name,
@@ -173,6 +174,7 @@ func (t *runTurn) settleQueue() {
 		}
 		// 這一輪進行中使用者按了密文卡：現在才替他叫醒 agent（會排在已排隊的訊息後面）。
 		h.sendDeferredWakes()
+		releaseTaskReportHold(h.database, h.sessionID)
 		h.drainIfIdle()
 	default:
 		refreshQuota := h.ho.quotaResumeRefresh

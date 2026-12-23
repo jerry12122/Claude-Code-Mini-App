@@ -123,6 +123,25 @@ func (db *DB) enqueueMessage(sessionID, content, author, source string, ids []st
 	return q, err
 }
 
+// EnqueueMessageKeepPaused 把訊息排進佇列，但不清掉停止留下的暫停。
+func (db *DB) EnqueueMessageKeepPaused(sessionID, content, author string, ids ...string) (*QueuedMessage, error) {
+	attachments, err := db.ResolveAttachments(sessionID, ids)
+	if err != nil {
+		return nil, err
+	}
+	res, err := db.Exec(`INSERT INTO queued_messages (session_id, content, attachment_ids, author, source_session_id) VALUES (?, ?, ?, ?, '')`, sessionID, content, attachmentIDsJSON(ids), author)
+	if err != nil {
+		return nil, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, err
+	}
+	q := &QueuedMessage{ID: id, Content: content, Author: author, AttachmentIDs: ids, Attachments: attachments}
+	err = db.QueryRow(`SELECT created_at FROM queued_messages WHERE id = ?`, id).Scan(&q.CreatedAt)
+	return q, err
+}
+
 // ListQueuedMessages 依送出順序（FIFO）回傳佇列。
 func (db *DB) ListQueuedMessages(sessionID string) ([]QueuedMessage, error) {
 	rows, err := db.Query(`SELECT id, content, created_at, attachment_ids, author, source_session_id, batch_id FROM queued_messages WHERE session_id = ? ORDER BY id`, sessionID)
