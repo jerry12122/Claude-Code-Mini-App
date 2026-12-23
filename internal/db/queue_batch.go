@@ -329,8 +329,14 @@ func (db *DB) PromoteQueuedBatch(ctx context.Context, sessionID string, q Queued
 		return nil, err
 	}
 	var out []*Message
+	var stampParts []string
 	for _, r := range snapshot {
-		res, err := tx.ExecContext(ctx, `INSERT INTO messages(session_id,role,content,status,attachment_ids,author,source_session_id,input_request_id) VALUES(?,'user',?,?,?,?,?,?)`, sessionID, r.Content, MessageStatusDone, r.RawIDs, r.Author, r.Source, r.RequestID)
+		var stamps string
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(report_stamps, '') FROM queued_messages WHERE session_id=? AND id=?`, sessionID, r.ID).Scan(&stamps); err != nil {
+			return nil, err
+		}
+		stampParts = append(stampParts, stamps)
+		res, err := tx.ExecContext(ctx, `INSERT INTO messages(session_id,role,content,status,attachment_ids,author,source_session_id,input_request_id,report_stamps) VALUES(?,'user',?,?,?,?,?,?,?)`, sessionID, r.Content, MessageStatusDone, r.RawIDs, r.Author, r.Source, r.RequestID, stamps)
 		if err != nil {
 			return nil, err
 		}
@@ -344,6 +350,17 @@ func (db *DB) PromoteQueuedBatch(ctx context.Context, sessionID string, q Queued
 			return nil, err
 		}
 		out = append(out, m)
+	}
+	if len(out) > 0 {
+		merged, err := mergeTaskReportStamps(stampParts...)
+		if err != nil {
+			return nil, err
+		}
+		if merged != "" {
+			if _, err := tx.ExecContext(ctx, `UPDATE messages SET report_stamps=? WHERE id=?`, merged, out[len(out)-1].ID); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM queued_messages WHERE session_id=? AND batch_id=?`, sessionID, q.BatchID); err != nil {
 		return nil, err

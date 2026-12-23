@@ -30,6 +30,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 	release, err := admitWork()
 	if err != nil {
 		h.send(updateInProgressMsg(""))
+		unmarkUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
 		return
 	}
 	defer release()
@@ -37,15 +38,18 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 	if err != nil {
 		slog.Info(fmt.Sprintf("[ws] GetSession: %v", err))
 		h.broadcast(serverMsg{Type: "error", Content: err.Error()})
+		requeueUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
 		return
 	}
 	questions := isCodexQuestionsMode(s)
 	if codexCleanupBlocked(s) {
 		h.send(serverMsg{Type: "error", Code: codexCleanupCode, Content: codexCleanupMessage})
+		requeueUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
 		return
 	}
 	if questions && !h.canUseCodexQuestions() {
 		h.send(serverMsg{Type: "error", Code: "unsupported", Content: errCodexQuestionsUnsupported.Error()})
+		requeueUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
 		return
 	}
 	shellTaskCancel(h.sessionID)
@@ -57,6 +61,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 	}
 	runnerPrompt, firstInstruction, ok := h.composeRunnerPrompt(s, prompt, userMsgID, len(interrupted) > 0 && interrupted[0])
 	if !ok {
+		requeueUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
 		return
 	}
 	h.mu.Lock()
@@ -73,6 +78,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 	if err != nil {
 		slog.Info(fmt.Sprintf("[ws] CreatePendingMessage: %v", err))
 		h.broadcast(serverMsg{Type: "error", Content: err.Error()})
+		requeueUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
 		return
 	}
 	if err := h.database.BindRoomJob(h.sessionID, userMsgID, msgID); err != nil {
@@ -126,6 +132,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 	} else {
 		t.owned, t.generation, t.observed = o, held, seen
 	}
+	t.reportStamps = loadTaskReportStamps(h.database, h.sessionID, userMsgID)
 	if accountErr != nil {
 		t.failToStart(accountErr)
 		return

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestEncodeUserStdin(t *testing.T) {
@@ -81,6 +83,34 @@ func TestStdinSessionReadyToClose(t *testing.T) {
 	if !s.readyToClose() {
 		t.Fatal("插話已 replay，應可關")
 	}
+}
+
+func TestWriteUserDoesNotHoldReadLock(t *testing.T) {
+	pr, pw := io.Pipe()
+	s := newStdinSession(pw)
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.writeUser(strings.Repeat("x", 256*1024), "")
+		done <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+	unlocked := make(chan struct{})
+	go func() {
+		s.noteResult()
+		close(unlocked)
+	}()
+	select {
+	case <-unlocked:
+	case <-time.After(time.Second):
+		t.Fatal("寫入卡住時讀取端拿不到鎖")
+	}
+	go func() { _, _ = io.Copy(io.Discard, pr) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("讀端開始讀之後寫入仍未完成")
+	}
+	_ = pw.Close()
 }
 
 func TestIsUserPromptReplay(t *testing.T) {

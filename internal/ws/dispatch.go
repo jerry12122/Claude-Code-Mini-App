@@ -285,6 +285,7 @@ func (d *sessionDispatcher) Dispatch(input clientMsg) {
 		reject(fmt.Errorf("請輸入訊息或加入附件"))
 		return
 	}
+	releaseTaskReportHold(d.database, d.sessionID)
 	release, err := admitWork()
 	if err != nil {
 		d.reply(updateInProgressMsg(input.RequestID))
@@ -435,6 +436,7 @@ func (d *sessionDispatcher) resume(cancelSchedule bool) {
 		d.reply(serverMsg{Type: "error", Content: "無法恢復佇列，請稍後再試"})
 		return
 	}
+	releaseTaskReportHold(d.database, d.sessionID)
 	if !d.busy(s) {
 		d.drainLocked(false)
 	} // 使用者明確按「繼續」，不再被額度守門擋回

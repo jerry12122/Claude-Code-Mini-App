@@ -64,6 +64,31 @@ func (fakeClaude) Name() string { return "claude" }
 func (fakeClaude) SupportsSteer() bool { return true }
 
 func (fakeClaude) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
+	if !strings.Contains(opts.Prompt, "noreply") && !strings.Contains(opts.Prompt, "failnow") {
+		cb(agent.Event{Type: agent.EventPromptReplay})
+	}
+	if strings.Contains(opts.Prompt, "lateststeer") {
+		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
+		if opts.Steer == nil {
+			return errors.New("lateststeer 需要 Steer 通道")
+		}
+		time.Sleep(2 * time.Second)
+		select {
+		case req := <-opts.Steer:
+			if req.IsWithdrawn() || !req.MarkStarted() {
+				if req.Ack != nil {
+					req.Ack <- errors.New("插話已撤回，改排隊")
+				}
+			} else if req.Ack != nil {
+				req.Ack <- nil
+				cb(agent.Event{Type: agent.EventDelta, Text: "steer:" + req.Text})
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	if strings.Contains(opts.Prompt, "blocksteer") {
 		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
 		if opts.Steer == nil {
@@ -71,6 +96,12 @@ func (fakeClaude) Run(ctx context.Context, opts agent.RunOptions, cb agent.Event
 		}
 		select {
 		case req := <-opts.Steer:
+			if req.IsWithdrawn() || !req.MarkStarted() {
+				if req.Ack != nil {
+					req.Ack <- errors.New("插話已撤回，改排隊")
+				}
+				return nil
+			}
 			if req.Ack != nil {
 				req.Ack <- nil
 			}
@@ -108,6 +139,70 @@ func (fakeClaude) Run(ctx context.Context, opts agent.RunOptions, cb agent.Event
 		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
 		<-ctx.Done()
 		return ctx.Err()
+	}
+	if strings.Contains(opts.Prompt, "noreply") {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if strings.Contains(opts.Prompt, "failnow") {
+		return errors.New("No conversation found with session ID")
+	}
+	if strings.Contains(opts.Prompt, "closedsteer") {
+		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
+		if opts.Steer == nil {
+			return errors.New("closedsteer 需要 Steer 通道")
+		}
+		select {
+		case req := <-opts.Steer:
+			_ = req.MarkStarted()
+			if req.Ack != nil {
+				req.Ack <- errors.New("stdin 已關閉")
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if strings.Contains(opts.Prompt, "rejectsteer") {
+		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
+		if opts.Steer == nil {
+			return errors.New("rejectsteer 需要 Steer 通道")
+		}
+		select {
+		case req := <-opts.Steer:
+			_ = req.MarkStarted()
+			if req.Ack != nil {
+				req.Ack <- errors.New("turn/steer rejected")
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if strings.Contains(opts.Prompt, "ordersteer") {
+		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
+		if opts.Steer == nil {
+			return errors.New("ordersteer 需要 Steer 通道")
+		}
+		for {
+			select {
+			case req := <-opts.Steer:
+				if req.IsWithdrawn() || !req.MarkStarted() {
+					if req.Ack != nil {
+						req.Ack <- errors.New("插話已撤回，改排隊")
+					}
+					continue
+				}
+				if req.Ack != nil {
+					req.Ack <- nil
+				}
+				cb(agent.Event{Type: agent.EventDelta, Text: "steer:" + req.Text})
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
 	}
 	if strings.Contains(opts.Prompt, "lingersteer") {
 		cb(agent.Event{Type: agent.EventDelta, Text: "working"})

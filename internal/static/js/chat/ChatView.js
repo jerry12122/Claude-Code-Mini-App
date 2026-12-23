@@ -16,7 +16,7 @@ function LiveActivity({ activity, state, connected, runStartedAt }) {
     return () => clearInterval(timer);
   }, []);
   const elapsed = runStartedAt == null ? null : Math.max(0, Math.floor((now - runStartedAt) / 1000));
-  const label = !connected ? '連線中斷，等待重連' : activity?.kind === 'thinking' ? '思考中' : activity?.kind === 'tool' ? '執行中' : state === 'STREAMING' ? '正在撰寫回覆' : '處理中';
+  const label = !connected ? '連線中斷，等待重連' : activity?.content === 'Claude 還沒有開始回應' ? 'Claude 還沒有開始回應' : activity?.kind === 'thinking' ? '思考中' : activity?.kind === 'tool' ? '執行中' : state === 'STREAMING' ? '正在撰寫回覆' : '處理中';
   const text = connected ? (activity?.content || '').trim() : '';
   // ponytail: 只顯示目前快照；思考預覽取尾端，讓新進度持續可見。
   const preview = activity?.kind === 'thinking' ? text.slice(-180) : text;

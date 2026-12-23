@@ -63,6 +63,9 @@ type runTurn struct {
 
 	steerMu  sync.Mutex
 	steerBox *steerInbox
+
+	promptConfirmed bool
+	reportStamps    []db.TaskReportStamp
 }
 
 // failToStart：建不出 runner 時，本輪直接以失敗收尾並暫停佇列。
@@ -82,6 +85,7 @@ func (t *runTurn) failToStart(err error) {
 	taskFinish(h.sessionID, t.msgID)
 	close(t.done)
 	h.pauseQueue()
+	t.requeueUnconfirmedTaskReport()
 	noteTaskSessionIdle(h.database, h.sessionID, err.Error())
 	notifyTaskAsync(h.botToken, h.tgUserID, h.notifyConfig(), tg.TaskAlert{
 		SessionName: h.sess.Name,
@@ -170,6 +174,7 @@ func (t *runTurn) settleQueue() {
 		}
 		// 這一輪進行中使用者按了密文卡：現在才替他叫醒 agent（會排在已排隊的訊息後面）。
 		h.sendDeferredWakes()
+		releaseTaskReportHold(h.database, h.sessionID)
 		h.drainIfIdle()
 	default:
 		refreshQuota := h.ho.quotaResumeRefresh
@@ -292,11 +297,15 @@ func (t *runTurn) applyRunEvent(e agent.Event) {
 		}
 	}
 	switch e.Type {
+	case agent.EventPromptReplay:
+		t.notePromptConfirmed()
+
 	case agent.EventStreamStart:
 		t.streamed.Store(true)
 		h.broadcast(serverMsg{Type: "status", Value: StateStreaming})
 
 	case agent.EventThinking:
+		t.noteNonClaudePromptProgress()
 		// 思考鏈：不寫 DB、不改狀態，直接廣播給前端覆寫顯示。
 		if e.Text != "" {
 			h.broadcast(serverMsg{Type: "thinking", Content: e.Text})
@@ -308,6 +317,7 @@ func (t *runTurn) applyRunEvent(e agent.Event) {
 		}
 
 	case agent.EventDelta:
+		t.noteNonClaudePromptProgress()
 		if e.Text != "" {
 			if err := t.content.Append(e.Text, serverMsg{Type: "delta", Content: e.Text}); err != nil {
 				slog.Info(fmt.Sprintf("[ws] AppendMessageContent: %v", err))
@@ -322,6 +332,7 @@ func (t *runTurn) applyRunEvent(e agent.Event) {
 		t.onPermDenied(e)
 
 	case agent.EventDone:
+		t.noteNonClaudePromptProgress()
 		t.onDone(e)
 
 	case agent.EventError:
@@ -508,6 +519,7 @@ func (t *runTurn) finish(err error) {
 		return
 	}
 	t.finishRoomJob()
+	t.requeueUnconfirmedTaskReport()
 	noteTaskSessionIdle(h.database, h.sessionID, t.errText)
 }
 

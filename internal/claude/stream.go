@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"time"
 
 	"log/slog"
@@ -30,6 +31,18 @@ func (s *stdinSession) pumpSteer(ctx context.Context, steer <-chan agent.SteerRe
 				ackSteer(req, fmt.Errorf("插話是空的"))
 				continue
 			}
+			if req.IsWithdrawn() {
+				ackSteer(req, fmt.Errorf("插話已撤回，改排隊"))
+				continue
+			}
+			if !s.firstPromptReady() {
+				ackSteer(req, fmt.Errorf("第一則 prompt 尚未寫完，插話改排隊"))
+				continue
+			}
+			if !req.MarkStarted() {
+				ackSteer(req, fmt.Errorf("插話已撤回，改排隊"))
+				continue
+			}
 			_, err := s.writeUser(req.Text, "next")
 			ackSteer(req, err)
 			if err != nil {
@@ -38,6 +51,40 @@ func (s *stdinSession) pumpSteer(ctx context.Context, steer <-chan agent.SteerRe
 			}
 			slog.Info(fmt.Sprintf("[claude] 已寫入插話 (len=%d)", len(req.Text)))
 		}
+	}
+}
+
+// startClaudeSteerRejector 在第一則 prompt 還沒寫完時把插話 Ack 成失敗，避免 deliverSteer 卡住。
+func startClaudeSteerRejector(ctx context.Context, steer <-chan agent.SteerRequest) func() {
+	if steer == nil {
+		return func() {}
+	}
+	pumpCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-pumpCtx.Done():
+				return
+			case req, ok := <-steer:
+				if !ok {
+					return
+				}
+				if req.IsWithdrawn() {
+					ackSteer(req, fmt.Errorf("插話已撤回，改排隊"))
+					continue
+				}
+				ackSteer(req, fmt.Errorf("第一則 prompt 尚未寫完，插話改排隊"))
+			}
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			cancel()
+			<-done
+		})
 	}
 }
 
@@ -135,6 +182,7 @@ func (r *Runner) handleStreamLine(line []byte, lineCount int, cb agent.EventCall
 	}
 	if isUserPromptReplay(e) {
 		in.noteReplay(e.UUID)
+		cb(agent.Event{Type: agent.EventPromptReplay, SessionID: sessionID})
 		return sessionID
 	}
 	if e.Type == "result" {

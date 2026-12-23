@@ -55,17 +55,17 @@ func InterruptTaskSession(database *db.DB, sessionID string) {
 	if sessionID == "" {
 		return
 	}
+	if database != nil {
+		_ = database.SetQueuePaused(sessionID, true)
+		BroadcastQueue(database, sessionID)
+	}
 	if _, waiting := permPending(sessionID); waiting || questionPending(sessionID) != nil {
 		if !dropStalePrompts(sessionID) {
 			taskCancel(sessionID)
 		}
-	} else {
-		taskInterrupt(sessionID)
+		return
 	}
-	if database != nil {
-		_ = database.PauseQueueIfPending(sessionID)
-		BroadcastQueue(database, sessionID)
-	}
+	taskInterrupt(sessionID)
 }
 
 func noteTaskSessionAttention(database *db.DB, sessionID string) {

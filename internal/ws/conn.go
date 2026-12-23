@@ -52,6 +52,10 @@ type wsConn struct {
 	resumeLaunched  bool
 	dispatcher      *sessionDispatcher
 	resumeQueue     func()
+	steerStart      sync.Once
+	steerMu         sync.Mutex
+	steerQ          []clientMsg
+	steerWake       chan struct{}
 }
 
 func filterGuestQueue(items []db.QueuedMessage, readOnly bool) []db.QueuedMessage {

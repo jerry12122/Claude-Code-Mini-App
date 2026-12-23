@@ -144,6 +144,7 @@ type serverMsg struct {
 	Value         string             `json:"value,omitempty"`
 	Content       string             `json:"content,omitempty"`
 	ID            int64              `json:"id,omitempty"`
+	ReplyID       int64              `json:"reply_id,omitempty"`
 	Tools         interface{}        `json:"tools,omitempty"`
 	RetryTools    bool               `json:"retry_tools,omitempty"` // 舊 Claude 重跑：本輪放行整個工具，而非單次操作
 	Messages      json.RawMessage    `json:"messages,omitempty"`

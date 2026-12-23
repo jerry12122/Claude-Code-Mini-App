@@ -809,8 +809,21 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
 
         if (msg.type === 'user_message') {
           const row = mapMessageRow({ ...msg, role: 'user', created_at: msg.created_at || new Date().toISOString() });
+          if (msg.kind === 'steer' && msg.reply_id) streamBuf.current = '';
           if (isTG) setMessages((prev) => tgUpsert(prev, row));
-          else setMessages(prev => msg.id && prev.some(m => m.id === msg.id) ? prev : [...prev, row]);
+          else setMessages(prev => {
+            if (msg.id && prev.some(m => m.id === msg.id)) return prev;
+            if (msg.kind === 'steer' && msg.reply_id) {
+              const closed = prev.map((m, i) => i === prev.length - 1 && m.role === 'claude'
+                ? { ...m, streaming: false, status: m.status === 'pending' ? 'done' : m.status }
+                : m);
+              return [...closed, row, {
+                id: msg.reply_id, role: 'claude', content: '', html: null,
+                streaming: true, status: 'pending', createdAt: new Date().toISOString(),
+              }];
+            }
+            return [...prev, row];
+          });
         }
 
         if (msg.type === 'activity') {

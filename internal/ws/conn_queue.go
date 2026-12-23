@@ -45,6 +45,15 @@ func (h *wsConn) pauseQueue() {
 	h.broadcastQueue()
 }
 
+// pauseQueueNow 在使用者按停止時一定暫停，即使當下佇列是空的。
+// 否則稍後才改走排隊的插話會被 AcceptInput 清掉暫停並立刻開下一輪。
+func (h *wsConn) pauseQueueNow() {
+	if err := h.database.SetQueuePaused(h.sessionID, true); err != nil {
+		slog.Info(fmt.Sprintf("[ws] SetQueuePaused: %v", err))
+	}
+	h.broadcastQueue()
+}
+
 // onQueueSync 回傳完整佇列快照；只有擁有者連線可用。
 func (h *wsConn) onQueueSync() {
 	if h.isGuest || h.roomWake || h.mcpAgent {
