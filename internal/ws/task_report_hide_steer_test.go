@@ -414,14 +414,19 @@ func TestImmediateCLIFailureShowsContinueAndResends(t *testing.T) {
 		t.Fatalf("立即失敗後應讓繼續出現: paused=%v waiting=%v", sync["queue_paused"], sync["task_report_waiting"])
 	}
 
-	client.send(t, map[string]any{"type": "queue_resume"})
-	waitFor(t, "hold cleared", func() bool {
-		held, err := database.TaskReportHeld(pm)
-		paused, perr := database.QueuePaused(pm)
-		return err == nil && perr == nil && !held && !paused
+	SetTaskKick(func() {
+		_ = FlushDueTaskReports(database, time.Now())
 	})
-	if got := FlushDueTaskReports(database, time.Now()); len(got) != 1 || got[0] != pm {
-		t.Fatalf("按繼續後應重送: %v", got)
+	t.Cleanup(func() { SetTaskKick(nil) })
+	client.send(t, map[string]any{"type": "queue_resume"})
+	waitFor(t, "continue resent report", func() bool {
+		held, err := database.TaskReportHeld(pm)
+		got, gerr := database.GetTask(task.ID)
+		return err == nil && gerr == nil && !held && (got.Reported || queueLen(database, pm) > 0)
+	})
+	syncAfter := dialClient(t, wsURL(pm)).await(t, "sync after continue", isType("sync"))
+	if syncAfter["task_report_waiting"] == true && queueLen(database, pm) == 0 {
+		t.Fatalf("繼續後不該繼續顯示等待: %v", syncAfter["task_report_waiting"])
 	}
 }
 

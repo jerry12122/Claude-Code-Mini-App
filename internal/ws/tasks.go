@@ -53,9 +53,12 @@ func SetTaskKick(fn func()) {
 }
 
 func kickTasks() {
-	if taskKick != nil {
-		taskKick()
+	fn := taskKick
+	if fn == nil {
+		return
 	}
+	// 呼叫端可能正拿著 dispatchLock；排程送回報時會再拿同一把鎖，必須另開 goroutine。
+	go fn()
 }
 
 // RequestTaskKick 讓 MCP 等呼叫端在建立任務後觸發排程。
