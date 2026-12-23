@@ -63,8 +63,8 @@ func (db *DB) EnqueueAgentMessageCancelQuota(sessionID, content, author, source 
 			return nil, fmt.Errorf("來源 session 不存在")
 		}
 	}
-	var n int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM queued_messages WHERE session_id = ?`, sessionID).Scan(&n); err != nil {
+	n, err := queuedVisibleCountTx(tx, sessionID)
+	if err != nil {
 		return nil, err
 	}
 	if n == 0 {
@@ -101,8 +101,8 @@ func (db *DB) enqueueMessage(sessionID, content, author, source string, ids []st
 	if err != nil {
 		return nil, err
 	}
-	var n int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM queued_messages WHERE session_id = ?`, sessionID).Scan(&n); err != nil {
+	n, err := db.queuedVisibleCount(sessionID)
+	if err != nil {
 		return nil, err
 	}
 	if n == 0 {
@@ -314,4 +314,16 @@ func QueueHasTaskReports(items []QueuedMessage) bool {
 		}
 	}
 	return false
+}
+
+func queuedVisibleCountTx(tx *sql.Tx, sessionID string) (int, error) {
+	var n int
+	err := tx.QueryRow(`SELECT COUNT(*) FROM queued_messages WHERE session_id = ? AND author NOT LIKE ?`, sessionID, TaskReportAuthorPref+"%").Scan(&n)
+	return n, err
+}
+
+func (db *DB) queuedVisibleCount(sessionID string) (int, error) {
+	var n int
+	err := db.QueryRow(`SELECT COUNT(*) FROM queued_messages WHERE session_id = ? AND author NOT LIKE ?`, sessionID, TaskReportAuthorPref+"%").Scan(&n)
+	return n, err
 }

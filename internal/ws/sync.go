@@ -159,7 +159,7 @@ func queueUpdate(database *db.DB, sessionID string) (serverMsg, error) {
 	if err != nil {
 		return serverMsg{}, err
 	}
-	waiting := db.QueueHasTaskReports(q)
+	waiting := taskReportWaiting(database, sessionID, q)
 	return serverMsg{
 		Type:              "queue_update",
 		Queue:             db.VisibleQueuedMessages(q),
@@ -169,6 +169,22 @@ func queueUpdate(database *db.DB, sessionID string) (serverMsg, error) {
 		QuotaResumeAt:     stringPtr(at),
 		TaskReportWaiting: waiting,
 	}, nil
+}
+
+func taskReportWaiting(database *db.DB, sessionID string, queued []db.QueuedMessage) bool {
+	if db.QueueHasTaskReports(queued) {
+		return true
+	}
+	held, err := database.TaskReportHeld(sessionID)
+	if err != nil || !held {
+		return false
+	}
+	roomID, err := database.RoomForPM(sessionID)
+	if err != nil || roomID == "" {
+		return false
+	}
+	ok, err := database.RoomHasUnreportedResults(roomID)
+	return err == nil && ok
 }
 
 // loadQueueState 讀出佇列、暫停旗標與全域送出模式；讀取失敗只記 log，回安全預設讓 UI 照常運作。
@@ -188,7 +204,7 @@ func loadQueueStateFull(database *db.DB, sessionID string) ([]db.QueuedMessage, 
 	if settings, err := database.GetGeneralSettings(); err == nil {
 		delivery = settings.QueueDelivery
 	}
-	return db.VisibleQueuedMessages(q), paused, delivery, db.QueueHasTaskReports(q)
+	return db.VisibleQueuedMessages(q), paused, delivery, taskReportWaiting(database, sessionID, q)
 }
 
 // RemoveQueuedMessage 與佇列啟動共用鎖，刪除後推播最新佇列給所有訂閱者。

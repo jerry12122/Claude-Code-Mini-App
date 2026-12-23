@@ -257,7 +257,7 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 
 	started := &atomic.Bool{}
 	phase := &atomic.Int32{}
-	if err := deliverSteer(box, prompt, started, phase); err != nil {
+	if err := deliverSteer(box, prompt, started, phase, nil); err != nil {
 		if steerResultUnknown(err, phase) {
 			// 逾時而且已經開始寫，不知道 CLI 有沒有收到，不能再排一次。
 			box.turn.broadcastSteer(steerMsg, replyID)
@@ -287,12 +287,12 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 	d.reply(serverMsg{Type: "steer_result", RequestID: input.RequestID, Value: "steer"})
 }
 
-func deliverSteer(box *steerInbox, prompt string, started *atomic.Bool, phase *atomic.Int32) error {
+func deliverSteer(box *steerInbox, prompt string, started *atomic.Bool, phase *atomic.Int32, writtenUUID *string) error {
 	if box == nil || box.closed.Load() {
 		return fmt.Errorf("stdin 已關閉")
 	}
 	ack := make(chan error, 1)
-	req := agent.SteerRequest{Text: prompt, Ack: ack, Started: started, Phase: phase}
+	req := agent.SteerRequest{Text: prompt, Ack: ack, Started: started, Phase: phase, WrittenUUID: writtenUUID}
 	if !sendSteerReq(box, req) {
 		return fmt.Errorf("stdin 已關閉")
 	}

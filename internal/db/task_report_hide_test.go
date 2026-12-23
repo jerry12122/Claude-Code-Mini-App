@@ -60,3 +60,72 @@ func TestVisibleQueuedMessagesHidesTaskReports(t *testing.T) {
 		t.Fatal("應偵測到隱藏回報")
 	}
 }
+
+func TestMarkTaskReportsSkipsStaleRows(t *testing.T) {
+	database := roomTestDB(t)
+	room, err := database.CreateRoom("任務空間", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SetRoomMode(room.ID, RoomModeTasks, `{}`); err != nil {
+		t.Fatal(err)
+	}
+	keep, err := database.CreateTask(Task{RoomID: room.ID, Title: "甲", Phase: "active", CreatedBy: TaskCreatedByUser})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale, err := database.CreateTask(Task{RoomID: room.ID, Title: "乙", Phase: "active", CreatedBy: TaskCreatedByUser})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SaveTaskResult(keep.ID, "結論甲"); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SaveTaskResult(stale.ID, "結論乙"); err != nil {
+		t.Fatal(err)
+	}
+	keep, _ = database.GetTask(keep.ID)
+	stale, _ = database.GetTask(stale.ID)
+	if err := database.SaveTaskResult(stale.ID, "結論乙改過"); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.MarkTaskReports(room.ID, []TaskReportStamp{
+		{ID: keep.ID, Revision: keep.Revision, ResultAt: keep.ResultAt},
+		{ID: stale.ID, Revision: stale.Revision, ResultAt: stale.ResultAt},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	gotKeep, _ := database.GetTask(keep.ID)
+	gotStale, _ := database.GetTask(stale.ID)
+	if !gotKeep.Reported {
+		t.Fatal("沒改過的列應標成已回報")
+	}
+	if gotStale.Reported {
+		t.Fatal("對不上的列應略過，保持未回報")
+	}
+}
+
+func TestAcceptInputUnpausesWhenOnlyTaskReportsQueued(t *testing.T) {
+	database := roomTestDB(t)
+	s, err := database.CreateSession("pm", "", t.TempDir(), "default", "claude", nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SetQueuePaused(s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`INSERT INTO queued_messages (session_id, content, attachment_ids, author, source_session_id) VALUES (?, ?, '[]', ?, '')`,
+		s.ID, "任務結果：甲", TaskReportAuthorPref+"room-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.AcceptInput(s.ID, "owner", "u1", "請繼續", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	paused, err := database.QueuePaused(s.ID)
+	if err != nil || paused {
+		t.Fatalf("只剩任務回報時使用者送出應解除暫停: paused=%v err=%v", paused, err)
+	}
+	if _, err := database.EnqueueAgentMessageCancelQuota(s.ID, "代理補充", "", "", nil); err != nil {
+		t.Fatal(err)
+	}
+}

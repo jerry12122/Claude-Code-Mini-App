@@ -102,10 +102,50 @@ func (db *DB) MessageReportStamps(sessionID string, id int64) ([]TaskReportStamp
 	return decodeTaskReportStamps(raw)
 }
 
-// ClearMessageReportStamps 在 CLI 確認讀到 prompt 後丟掉這一輪的回報紀錄。
-func (db *DB) ClearMessageReportStamps(sessionID string) error {
-	_, err := db.Exec(`UPDATE messages SET report_stamps = '' WHERE session_id = ? AND report_stamps != ''`, sessionID)
+// ClearMessageReportStamps 在 CLI 確認讀到這一列 prompt 後丟掉該列的回報紀錄。
+func (db *DB) ClearMessageReportStamps(sessionID string, id int64) error {
+	if id <= 0 {
+		return nil
+	}
+	_, err := db.Exec(`UPDATE messages SET report_stamps = '' WHERE session_id = ? AND id = ?`, sessionID, id)
 	return err
+}
+
+// MessageReportStampRow 是還留著未確認回報紀錄的一列訊息。
+type MessageReportStampRow struct {
+	ID     int64
+	Stamps []TaskReportStamp
+}
+
+// ListMessageReportStamps 列出這個會話裡還沒清掉的回報紀錄。
+func (db *DB) ListMessageReportStamps(sessionID string) ([]MessageReportStampRow, error) {
+	rows, err := db.Query(`SELECT id, report_stamps FROM messages WHERE session_id = ? AND report_stamps != '' ORDER BY id ASC`, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MessageReportStampRow
+	for rows.Next() {
+		var row MessageReportStampRow
+		var raw string
+		if err := rows.Scan(&row.ID, &raw); err != nil {
+			return nil, err
+		}
+		stamps, err := decodeTaskReportStamps(raw)
+		if err != nil {
+			return nil, err
+		}
+		row.Stamps = stamps
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+// RoomHasUnreportedResults 表示這個空間還有尚未送回總管的結論。
+func (db *DB) RoomHasUnreportedResults(roomID string) (bool, error) {
+	var n int
+	err := db.QueryRow(`SELECT COUNT(*) FROM tasks WHERE room_id = ? AND reported = 0 AND trim(result_text) != ''`, roomID).Scan(&n)
+	return n > 0, err
 }
 
 // LoadTaskReportInflight 讀出舊版「一總管一列」的進行中回報，啟動復原時仍要處理。
@@ -168,7 +208,7 @@ func (db *DB) MarkTaskReports(roomID string, stamps []TaskReportStamp) error {
 			return err
 		}
 		if n != 1 {
-			return ErrTaskReportStale
+			continue
 		}
 	}
 	return tx.Commit()
@@ -225,26 +265,28 @@ func (db *DB) UnmarkTaskReports(stamps []TaskReportStamp) error {
 
 // RecoverUnconfirmedTaskReports 把已離開佇列、CLI 也還沒確認讀到的回報改回未回報。
 func (db *DB) RecoverUnconfirmedTaskReports() error {
-	rows, err := db.Query(`SELECT session_id, report_stamps FROM messages WHERE report_stamps != ''`)
+	rows, err := db.Query(`SELECT id, session_id, report_stamps FROM messages WHERE report_stamps != ''`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	type pending struct {
+		id        int64
 		sessionID string
 		stamps    []TaskReportStamp
 	}
 	var items []pending
 	for rows.Next() {
+		var id int64
 		var sessionID, raw string
-		if err := rows.Scan(&sessionID, &raw); err != nil {
+		if err := rows.Scan(&id, &sessionID, &raw); err != nil {
 			return err
 		}
 		stamps, err := decodeTaskReportStamps(raw)
 		if err != nil {
 			return err
 		}
-		items = append(items, pending{sessionID: sessionID, stamps: stamps})
+		items = append(items, pending{id: id, sessionID: sessionID, stamps: stamps})
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -276,13 +318,15 @@ func (db *DB) RecoverUnconfirmedTaskReports() error {
 		if err := db.UnmarkTaskReports(item.stamps); err != nil {
 			return err
 		}
+		if item.id > 0 {
+			if err := db.ClearMessageReportStamps(item.sessionID, item.id); err != nil {
+				return err
+			}
+		}
 		if _, ok := seen[item.sessionID]; ok {
 			continue
 		}
 		seen[item.sessionID] = struct{}{}
-		if err := db.ClearMessageReportStamps(item.sessionID); err != nil {
-			return err
-		}
 		if err := db.ClearTaskReportInflight(item.sessionID); err != nil {
 			return err
 		}
@@ -298,22 +342,7 @@ func enqueueTaskReportTx(tx *sql.Tx, sessionID, content, author, stamps string) 
 	if !exists {
 		return errors.New("總管會話不存在")
 	}
-	var n int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM queued_messages WHERE session_id = ?`, sessionID).Scan(&n); err != nil {
-		return err
-	}
-	if n == 0 {
-		var paused int
-		if err := tx.QueryRow(`SELECT queue_paused FROM sessions WHERE id = ?`, sessionID).Scan(&paused); err != nil {
-			return err
-		}
-		// 暫停中的空佇列保持暫停，畫面才能顯示「有任務結果等著交給總管」並讓使用者按繼續。
-		if paused == 0 {
-			if _, err := tx.Exec(`UPDATE sessions SET queue_paused = 0 WHERE id = ?`, sessionID); err != nil {
-				return err
-			}
-		}
-	}
+	// 暫停中的空佇列保持暫停，畫面才能顯示「有任務結果等著交給總管」並讓使用者按繼續。
 	_, err := tx.Exec(`INSERT INTO queued_messages (session_id, content, attachment_ids, author, source_session_id, report_stamps) VALUES (?, ?, '[]', ?, '', ?)`,
 		sessionID, content, author, stamps)
 	return err

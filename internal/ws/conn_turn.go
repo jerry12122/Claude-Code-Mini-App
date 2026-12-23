@@ -64,36 +64,11 @@ type runTurn struct {
 	steerMu  sync.Mutex
 	steerBox *steerInbox
 
-	promptConfirmed bool
-	reportStamps    []db.TaskReportStamp
-}
-
-// failToStart：建不出 runner 時，本輪直接以失敗收尾並暫停佇列。
-func (t *runTurn) failToStart(err error) {
-	h := t.h
-	slog.Info(fmt.Sprintf("[ws] NewRunner %s: %v", h.agentType, err))
-	_ = h.database.FinalizeMessage(t.msgID)
-	_ = h.database.FinishRoomJob(h.sessionID, t.msgID, "failed")
-	_ = h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusIdle)
-	taskEnd(h.sessionID, t.msgID)
-	h.broadcast(serverMsg{Type: "error", Content: err.Error()})
-	h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
-	recordSessionFailure(h.database, h.sessionID, err.Error())
-	if relErr := releaseQuotaResumeRun(h.database, h.sessionID, t.owned, t.generation); relErr != nil {
-		slog.Info(fmt.Sprintf("[ws] quota resume release: %v", relErr))
-	}
-	taskFinish(h.sessionID, t.msgID)
-	close(t.done)
-	h.pauseQueue()
-	t.requeueUnconfirmedTaskReport()
-	noteTaskSessionIdle(h.database, h.sessionID, err.Error())
-	notifyTaskAsync(h.botToken, h.tgUserID, h.notifyConfig(), tg.TaskAlert{
-		SessionName: h.sess.Name,
-		AgentType:   h.agentType,
-		Outcome:     tg.OutcomeError,
-		Prompt:      notifyTaskPrompt(h.database, h.sessionID, t.userMsgID, t.userPrompt),
-		Error:       err.Error(),
-	})
+	promptConfirmed   bool
+	reportStamps      []db.TaskReportStamp
+	replaySeen        map[string]struct{}
+	pendingSteers     []pendingSteerReport
+	emptySteerReplays int
 }
 
 // execute 在背景 goroutine 跑完整輪。defer 的登記順序就是收尾順序的反向，不可調換。
@@ -195,7 +170,7 @@ func (t *runTurn) settleQueue() {
 			dropDeferredWakes(h.sessionID)
 		}
 		if (t.runFailed || !t.succeeded) && !t.cancelled && t.userMsgID > 0 {
-			go h.offerAccountSwitch(100, notifyTaskPrompt(h.database, h.sessionID, t.userMsgID, t.userPrompt), true)
+			go h.offerAccountSwitch(100, accountSwitchResend(h.database, h.sessionID, t.userMsgID, t.userPrompt), true)
 		}
 	}
 }
@@ -298,7 +273,7 @@ func (t *runTurn) applyRunEvent(e agent.Event) {
 	}
 	switch e.Type {
 	case agent.EventPromptReplay:
-		t.notePromptConfirmed()
+		t.notePromptReplay(e.UUID)
 
 	case agent.EventStreamStart:
 		t.streamed.Store(true)

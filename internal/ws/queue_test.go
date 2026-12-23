@@ -63,6 +63,22 @@ func (fakeClaude) Name() string { return "claude" }
 
 func (fakeClaude) SupportsSteer() bool { return true }
 
+func ackFakeSteer(req agent.SteerRequest, cb agent.EventCallback, replay bool) {
+	id := "steer-" + req.Text
+	if len(id) > 80 {
+		id = id[:80]
+	}
+	if req.WrittenUUID != nil {
+		*req.WrittenUUID = id
+	}
+	if req.Ack != nil {
+		req.Ack <- nil
+	}
+	if replay {
+		cb(agent.Event{Type: agent.EventPromptReplay, UUID: id})
+	}
+}
+
 func (fakeClaude) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
 	if !strings.Contains(opts.Prompt, "noreply") && !strings.Contains(opts.Prompt, "failnow") {
 		cb(agent.Event{Type: agent.EventPromptReplay})
@@ -79,8 +95,8 @@ func (fakeClaude) Run(ctx context.Context, opts agent.RunOptions, cb agent.Event
 				if req.Ack != nil {
 					req.Ack <- errors.New("插話已撤回，改排隊")
 				}
-			} else if req.Ack != nil {
-				req.Ack <- nil
+			} else {
+				ackFakeSteer(req, cb, true)
 				cb(agent.Event{Type: agent.EventDelta, Text: "steer:" + req.Text})
 			}
 		case <-ctx.Done():
@@ -102,9 +118,7 @@ func (fakeClaude) Run(ctx context.Context, opts agent.RunOptions, cb agent.Event
 				}
 				return nil
 			}
-			if req.Ack != nil {
-				req.Ack <- nil
-			}
+			ackFakeSteer(req, cb, true)
 			cb(agent.Event{Type: agent.EventDelta, Text: "steer:" + req.Text})
 			if opts.OnSteerClosed != nil {
 				opts.OnSteerClosed()
@@ -181,6 +195,27 @@ func (fakeClaude) Run(ctx context.Context, opts agent.RunOptions, cb agent.Event
 		<-ctx.Done()
 		return ctx.Err()
 	}
+	if strings.Contains(opts.Prompt, "latereplay") {
+		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
+		if opts.Steer == nil {
+			return errors.New("latereplay 需要 Steer 通道")
+		}
+		for {
+			select {
+			case req := <-opts.Steer:
+				if req.IsWithdrawn() || !req.MarkStarted() {
+					if req.Ack != nil {
+						req.Ack <- errors.New("插話已撤回，改排隊")
+					}
+					continue
+				}
+				ackFakeSteer(req, cb, false)
+				cb(agent.Event{Type: agent.EventDelta, Text: "steer:" + req.Text})
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
 	if strings.Contains(opts.Prompt, "ordersteer") {
 		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
 		if opts.Steer == nil {
@@ -195,9 +230,7 @@ func (fakeClaude) Run(ctx context.Context, opts agent.RunOptions, cb agent.Event
 					}
 					continue
 				}
-				if req.Ack != nil {
-					req.Ack <- nil
-				}
+				ackFakeSteer(req, cb, true)
 				cb(agent.Event{Type: agent.EventDelta, Text: "steer:" + req.Text})
 			case <-ctx.Done():
 				return ctx.Err()

@@ -46,6 +46,9 @@ func TestNotifyTaskPromptHidesReportBody(t *testing.T) {
 	if got := notifyTaskPrompt(database, s.ID, 0, "一般提問"); got != "一般提問" {
 		t.Fatalf("一般提示不該改寫: %q", got)
 	}
+	if got := accountSwitchResend(database, s.ID, m.ID, "任務結果：很長的結論\n請回使用者或再派工"); got != "請讀前面的任務結果，回覆使用者或再派工" {
+		t.Fatalf("接手重送不該只帶短句: %q", got)
+	}
 }
 
 func TestTaskReportHiddenFromOwnerAndGuest(t *testing.T) {
@@ -336,6 +339,107 @@ func TestPausedQueueShowsWaitingWithoutReportBody(t *testing.T) {
 	client.send(t, map[string]any{"type": "queue_resume"})
 	waitFor(t, "resumed report", func() bool {
 		return strings.Contains(lastReply(database, pm), "結論甲")
+	})
+}
+
+func TestStopBeforeSteerReplayUnmarksReport(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	room, pm := setupTaskRoom(t, database)
+	client := dialClient(t, wsURL(pm))
+	client.await(t, "sync", isType("sync"))
+	client.send(t, map[string]any{"type": "input", "data": "latereplay 先做長回合"})
+	waitFor(t, "manager running", func() bool { return taskIsActive(pm) })
+
+	task := saveActiveResult(t, database, room.ID, "任務甲", "結論甲")
+	old := time.Now().UTC().Add(-10 * time.Second).Format("2006-01-02 15:04:05")
+	if _, err := database.Exec(`UPDATE tasks SET result_at = ? WHERE id = ?`, old, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	_ = FlushDueTaskReports(database, time.Now())
+	waitFor(t, "acked but unread", func() bool {
+		got, err := database.GetTask(task.ID)
+		rows, rowErr := database.ListMessageReportStamps(pm)
+		return err == nil && rowErr == nil && got.Reported && len(rows) == 1
+	})
+
+	client.send(t, map[string]any{"type": "interrupt"})
+	waitFor(t, "stopped unread", func() bool { return !taskIsActive(pm) })
+	fresh, err := database.GetTask(task.ID)
+	if err != nil || fresh.Reported {
+		t.Fatalf("還沒讀到就停止應改回未回報: %+v %v", fresh, err)
+	}
+	held, err := database.TaskReportHeld(pm)
+	if err != nil || !held {
+		t.Fatalf("停止後應擋住自動重送: %v %v", held, err)
+	}
+	sync := dialClient(t, wsURL(pm)).await(t, "sync after stop", isType("sync"))
+	assertNoTaskReportVisible(t, sync)
+	if sync["task_report_waiting"] != true {
+		t.Fatalf("擋住時應提示有任務結果: %v", sync["task_report_waiting"])
+	}
+
+	if err := RecoverUnconfirmedTaskReports(database); err != nil {
+		t.Fatal(err)
+	}
+	got, err := database.GetTask(task.ID)
+	if err != nil || got.Reported {
+		t.Fatalf("重開後仍應未回報: %+v %v", got, err)
+	}
+}
+
+func TestSteerReplayKeepsReportAfterStop(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	room, pm := setupTaskRoom(t, database)
+	client := dialClient(t, wsURL(pm))
+	client.await(t, "sync", isType("sync"))
+	client.send(t, map[string]any{"type": "input", "data": "ordersteer 先做長回合"})
+	waitFor(t, "manager running", func() bool { return taskIsActive(pm) })
+
+	task := saveActiveResult(t, database, room.ID, "任務甲", "結論甲")
+	old := time.Now().UTC().Add(-10 * time.Second).Format("2006-01-02 15:04:05")
+	if _, err := database.Exec(`UPDATE tasks SET result_at = ? WHERE id = ?`, old, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	_ = FlushDueTaskReports(database, time.Now())
+	waitFor(t, "replay cleared stamps", func() bool {
+		got, err := database.GetTask(task.ID)
+		rows, rowErr := database.ListMessageReportStamps(pm)
+		return err == nil && rowErr == nil && got.Reported && len(rows) == 0
+	})
+	client.send(t, map[string]any{"type": "interrupt"})
+	waitFor(t, "stopped after replay", func() bool { return !taskIsActive(pm) })
+	fresh, err := database.GetTask(task.ID)
+	if err != nil || !fresh.Reported {
+		t.Fatalf("已讀到就不該重送: %+v %v", fresh, err)
+	}
+}
+
+func TestUserInputResumesWhenOnlyTaskReportsQueued(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	room, pm := setupTaskRoom(t, database)
+	client := dialClient(t, wsURL(pm))
+	client.await(t, "sync", isType("sync"))
+	client.send(t, map[string]any{"type": "input", "data": "noreply 先忙"})
+	waitFor(t, "manager running", func() bool { return taskIsActive(pm) })
+	client.send(t, map[string]any{"type": "interrupt"})
+	waitFor(t, "stopped", func() bool { return !taskIsActive(pm) })
+
+	task := saveActiveResult(t, database, room.ID, "任務甲", "結論甲")
+	old := time.Now().UTC().Add(-10 * time.Second).Format("2006-01-02 15:04:05")
+	if _, err := database.Exec(`UPDATE tasks SET result_at = ? WHERE id = ?`, old, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := FlushDueTaskReports(database, time.Now()); len(got) != 0 {
+		t.Fatalf("暫停時不該叫醒: %v", got)
+	}
+	if queueLen(database, pm) != 1 {
+		t.Fatalf("停止後回報應留在暫停佇列: %d", queueLen(database, pm))
+	}
+
+	client.send(t, map[string]any{"type": "input", "data": "請繼續", "request_id": "after-stop"})
+	waitFor(t, "user input ran with report", func() bool {
+		paused, err := database.QueuePaused(pm)
+		return err == nil && !paused && strings.Contains(lastReply(database, pm), "請繼續")
 	})
 }
 
