@@ -552,6 +552,12 @@ def main():
                 confirm.get_by_role("button", name="確認刪除").click()
                 expect(page.locator(".task-screen h1")).to_contain_text("任務空間")
                 expect(page.locator("[data-task-list='r1']")).not_to_contain_text("執行中的長標題")
+                page.locator("[data-task-list='r1'] .task-list-item", has_text="等你批准").click()
+                expect(page.locator(".task-screen h1")).to_contain_text("等你批准")
+                TASKS_LIVE = [item for item in TASKS_LIVE if item["id"] != "t-need"]
+                wait_events(page, events).send(json.dumps({"type": "tasks_changed", "room_id": "r1", "task_id": "t-need"}))
+                expect(page.locator(".task-screen h1")).to_contain_text("任務空間")
+                expect(page.locator(".task-screen")).not_to_contain_text("找不到任務")
                 ctx.close()
             finally:
                 browser.close()
