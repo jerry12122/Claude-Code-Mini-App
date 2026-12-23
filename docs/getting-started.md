@@ -122,7 +122,7 @@ While signed in with the web password, open **Settings → Sign-in & lock (登�
 
 Keep the server terminal open. On **that same computer**, open the logged setup URL with its token on first launch; after setup, visit <http://127.0.0.1:8080> and enter your password. Do not run desktop and server builds on the same port simultaneously; the desktop app already includes the server and accepts browser connections.
 
-Closing the desktop window hides it to the tray. To exit or apply configuration changes, choose **結束 (Quit)** in the tray menu or press Ctrl+Q, then reopen. Stop the server with Ctrl+C. Changes to `config.yaml` require a restart.
+Closing the desktop window hides it to the tray. To exit or apply configuration changes, choose **結束 (Quit)** in the tray menu or press Ctrl+Q, then reopen. To start in the background after Windows sign-in, turn on **Settings → General → 開機時自動啟動** (off by default). Stop the server with Ctrl+C. Changes to `config.yaml` require a restart. The standalone server does not install a system service; use Task Scheduler or systemd if you need it at login.
 
 ## 5. Create your first session
 

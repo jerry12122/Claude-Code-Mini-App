@@ -1,5 +1,5 @@
 // ── 設定 → 一般、Agent 指令、權限與自動化：三頁共用同一份 /settings/general，開關即時 PUT ─────────
-//   一般：模型清單（放最上面，新模型沒出現時找得到）、佇列送出方式、VS Code。
+//   一般：模型清單（放最上面，新模型沒出現時找得到）、佇列送出方式、開機自動啟動（僅桌面版）、VS Code。
 //   Agent 指令：全域指令、回答附上可點的選項。
 //   權限與自動化：無人看管時的自動繼續、額度守門、自動允許 ask（開啟前在頁內確認）。
 // 必須在 SettingsModal.js 之前載入。
@@ -310,6 +310,7 @@ function GeneralSection({ part = 'general' } = {}) {
           <div><button type="submit" disabled={busy} className={settingsBtnCls}>儲存佇列送出方式</button></div>
         </form>
       </SettingsGroup>
+      <DesktopAutostartRow />
       <SettingsGroup title="工具">
         <SettingRow htmlFor="vscode-no-admin" name="以一般使用者權限開啟 VSCode" badge={<SettingBadge>僅 Windows</SettingBadge>} hintId="vscode-no-admin-hint"
           hint={<>伺服器以系統管理員身分執行時，直接開 VSCode 會出現「already running as administrator」。開啟後改透過 <code className="ra-mono">explorer.exe</code> 用一般使用者權限啟動。</>}

@@ -64,6 +64,7 @@ LicenseFile=..\..\LICENSE
 
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: autostart; Description: "Start Claude MiniApp when I sign in to Windows"; Flags: unchecked
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion; AfterInstall: WriteInstalledFlag
@@ -225,6 +226,47 @@ begin
     RaiseException('Could not create installed.flag.');
 end;
 
+function AutostartValueName: String;
+begin
+  Result := '{#ProductId}';
+end;
+
+function AutostartCommand: String;
+begin
+  Result := '"' + ExpandConstant('{app}\{#DesktopExe}') + '" --autostart';
+end;
+
+function AutostartPointsAtApp(const Value: String): Boolean;
+var AppDir: String;
+begin
+  AppDir := Lowercase(ExpandConstant('{app}'));
+  Result := (AppDir <> '') and (Pos(AppDir, Lowercase(Value)) > 0);
+end;
+
+procedure WriteAutostartValue;
+begin
+  if not RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', AutostartValueName, AutostartCommand) then
+    RaiseException('Could not enable start at sign-in.');
+end;
+
+procedure RemoveAutostartIfOwned;
+var Value: String;
+begin
+  if not RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', AutostartValueName, Value) then
+    Exit;
+  if not AutostartPointsAtApp(Value) then
+    Exit;
+  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', AutostartValueName);
+  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', AutostartValueName);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  { 升級時沒勾這個選項，不要刪掉使用者後來在設定頁打開的項目。 }
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('autostart') then
+    WriteAutostartValue;
+end;
+
 function InitializeUninstall: Boolean;
 begin
   Result := BeginMaintenance;
@@ -243,5 +285,12 @@ end;
 procedure DeinitializeUninstall;
 begin
   if MaintenanceHandle <> 0 then CloseHandle(MaintenanceHandle);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  { 安裝時沒勾、之後才在設定頁打開的項目不會進解除安裝紀錄，所以這裡用程式判斷後再刪。 }
+  if CurUninstallStep = usPostUninstall then
+    RemoveAutostartIfOwned;
 end;
 

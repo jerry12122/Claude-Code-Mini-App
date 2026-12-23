@@ -221,6 +221,7 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	prefs.register(app, authMiddleware)
 	registerServerSettings(app, authMiddleware, cfg)
 	registerDesktopUpdateRoutes(app, authMiddleware)
+	registerDesktopAutostartRoutes(app, authMiddleware)
 	registerWorkspaceRoutes(app, authMiddleware, database)
 
 	quotaSvc := quota.NewService()

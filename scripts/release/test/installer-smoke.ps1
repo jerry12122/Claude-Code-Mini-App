@@ -65,6 +65,8 @@ try {
     Assert (Test-Path -LiteralPath $desktopShortcut) 'Optional desktop shortcut missing'
     Assert (Test-Path -LiteralPath (Join-Path $shortcutGroup 'Claude MiniApp.lnk')) 'Start menu shortcut missing'
     Assert (Test-Path -LiteralPath (Join-Path $app 'installed.flag')) 'Installed marker missing'
+    $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    Assert (-not (Get-ItemProperty -LiteralPath $runKey -Name $id -ErrorAction SilentlyContinue)) 'Default install wrote a start-at-sign-in value'
     Assert ((Get-FileHash -LiteralPath $exe).Hash -eq (Get-FileHash -LiteralPath $base).Hash) 'Installed EXE differs'
     $uninstall = Join-Path $app 'unins000.exe'
     $unknown = Join-Path $app 'keep.txt'
@@ -111,6 +113,8 @@ try {
 } finally {
     # Only the unique smoke registry namespace and temp workspace are removed.
     if (Test-Path -LiteralPath $reg) { Remove-Item -LiteralPath ("HKCU:\Software\$id") -Recurse -Force }
+    Remove-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name $id -ErrorAction SilentlyContinue
+    Remove-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run' -Name $id -ErrorAction SilentlyContinue
     $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$($id)_is1"
     if (Test-Path -LiteralPath $uninstallKey) { Remove-Item -LiteralPath $uninstallKey -Recurse -Force }
     if (Test-Path -LiteralPath $desktopShortcut) { Remove-Item -LiteralPath $desktopShortcut -Force }

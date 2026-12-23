@@ -50,6 +50,10 @@ Put the exe next to `config.yaml` and `internal/static/` (same layout as the ser
 
 Frontend files are served from disk, so editing `internal/static/` only needs a reload (F5), not a rebuild. If a change still doesn't show up, use Settings → About & updates (關於與更新) → "Clear cache & reload".
 
+### Start at sign-in
+
+The Windows desktop app can start in the background after you sign in. Turn on **Settings → General → 開機時自動啟動** (off by default). The app writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` and launches with `--autostart`, so the main window stays in the tray while the server keeps listening. The installer also offers an unchecked **Start Claude MiniApp when I sign in to Windows** task. The standalone server has no such switch; use Task Scheduler on Windows or a systemd user unit on Linux if you want the server to start at login.
+
 ### Desktop auto-update
 
 The Windows desktop app can check GitHub Releases and update itself. Only `claude-miniapp-desktop.exe` is replaced.
