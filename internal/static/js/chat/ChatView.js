@@ -1019,13 +1019,21 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     const offer = accountOffer || {};
     const cliArgs = Array.isArray(session.cli_extra_args) ? session.cli_extra_args : [];
     const model = modelSel || session.model || extractModelFromCliArgs(cliArgs);
+    const queued = (Array.isArray(queue) ? queue : [])
+      .map((item) => String(item && item.content || '').trim())
+      .filter(Boolean);
+    const lastPrompt = String(offer.resend_text || '').trim() || queued.join('\n\n');
+    const windowLabel = offer.window || '額度';
+    const accountLabel = offer.label || offer.account || '目前';
     const handoff = {
       old_session_id: session.id,
       old_name: session.name || '',
       old_work_dir: session.work_dir || '',
       agent_type: session.agent_type,
-      last_prompt: offer.resend_text || '',
-      reason: `「${offer.label || offer.account || '目前'}」帳號的${offer.window || '額度'}用完`,
+      last_prompt: lastPrompt,
+      reason: queued.length && !String(offer.resend_text || '').trim()
+        ? `「${accountLabel}」帳號的${windowLabel}用完，佇列還有未送出的訊息`
+        : `「${accountLabel}」帳號的${windowLabel}用完`,
       mcp_enabled: !!offer.mcp_enabled,
     };
     onOpenComposer({
@@ -1416,7 +1424,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
       )}
       </div>
 
-      {!isGuest && accountOffer && accountOffer.sessionId === session.id && (
+      {!isGuest && accountOffer && accountOffer.sessionId === session.id && !accountOfferExpired(accountOffer) && (
         <AccountSwitchCard offer={accountOffer} onDismiss={() => setAccountOffer(null)}
           onTakeover={openQuotaTakeoverComposer} />
       )}
