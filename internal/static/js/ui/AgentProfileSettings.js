@@ -220,7 +220,7 @@ function AgentProfileRow({ p, onEdit, onDelete, confirming }) {
         <div className="ra-set-actions">
           <button type="button" className={settingsBtnCls} data-agent-profile-edit={`${p.agent_type}/${p.name}`} onClick={() => onEdit(p)}>編輯</button>
           <button type="button" className={confirming ? 'ra-btn ra-btn-danger' : settingsBtnCls} disabled={p.sessions_using > 0} onClick={() => onDelete(p)}
-            title={p.sessions_using > 0 ? '還有會話在用，先切到別的帳號' : undefined}>
+            title={p.sessions_using > 0 ? '還有會話在用，先刪掉那些會話' : undefined}>
             {confirming ? '確定刪除' : '刪除'}
           </button>
         </div>

@@ -30,6 +30,18 @@ function readSessionTimelinePreview(generation, sessionId, isTG) {
  * ChatView 的 WebSocket 生命週期 + 串流解析 + 訊息／設定狀態。
  * 從 ChatView.js 抽出（原本塞在元件裡的 330 行 init effect）。
  */
+const accountOfferCache = new Map();
+
+function readAccountOfferCache(sessionId) {
+  return accountOfferCache.get(sessionId) || null;
+}
+
+function writeAccountOfferCache(sessionId, offer) {
+  if (!sessionId) return;
+  if (offer) accountOfferCache.set(sessionId, offer);
+  else accountOfferCache.delete(sessionId);
+}
+
 function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelect, guest = null, onHandoffChange, isFocused = true, scrollRef = null, syncMessages = true }) {
   // 分享訪客：{ nickname, role, mode, ... }；null＝擁有者。snapshot 模式只讀歷史、不連 WS。
   const isGuest = !!guest;
@@ -50,8 +62,16 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   const [questionError, setQuestionError] = useState('');
   const [secretState, setSecretState] = useState(EMPTY_SECRET_STATE);
   const [codexMode, setCodexMode] = useState(() => session.codex_mode === 'questions' ? 'questions' : 'exec');
-  // 額度用完時伺服器提醒可以切到的其他帳號（帶 sessionId，換會話後不顯示）。
-  const [accountOffer, setAccountOffer] = useState(null);
+  // 額度用完時伺服器提醒可以用其他帳號開新會話接手（帶 sessionId，換會話後不顯示）。
+  // 開新建表單會卸載聊天室；快取讓取消後卡片還在，原會話什麼都沒變。
+  const [accountOffer, setAccountOfferState] = useState(() => readAccountOfferCache(session.id));
+  const setAccountOffer = (value) => {
+    setAccountOfferState((prev) => {
+      const next = typeof value === 'function' ? value(prev) : value;
+      writeAccountOfferCache(session.id, next);
+      return next;
+    });
+  };
   const [codexModePending, setCodexModePending] = useState(false);
   const codexModeRequest = useRef(null);
   const clearCodexModeRequest = () => {
@@ -228,6 +248,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     setMode(pm);
     setModelSel(session.model || '');
     setEffortSel(session.effort || '');
+    setAccountOfferState(readAccountOfferCache(session.id));
   }, [session.id, session.permission_mode, session.model, session.effort, agentType, session.input_mode]);
 
   // Only acknowledge completed results rendered in the foreground focused chat.
@@ -481,12 +502,6 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
         }
         if (msg.type === 'account_switch_offer') {
           if (msg.account_offer) setAccountOffer({ ...msg.account_offer, sessionId: activeSessionRef.current });
-          return;
-        }
-        if (msg.type === 'launch_changed') {
-          setAccountOffer(null);
-          // 伺服器預設登入時 agent_profile 是空字串，JSON 會省略
-          notifySessionLaunchChanged(activeSessionRef.current, msg.agent_profile, msg.work_dir);
           return;
         }
         if (msg.type === 'codex_mode_changed') {

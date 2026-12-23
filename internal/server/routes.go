@@ -164,7 +164,6 @@ func registerSettingsRoutes(app *fiber.App, authMiddleware fiber.Handler, databa
 	app.Put("/agent-config-dirs/:agent", authMiddleware, ph.SaveDefaultDir)
 	app.Put("/agent-profiles/:agent/:name", authMiddleware, ph.Save)
 	app.Delete("/agent-profiles/:agent/:name", authMiddleware, ph.Delete)
-	app.Post("/sessions/:id/launch", authMiddleware, ph.ChangeLaunch)
 
 	app.Get("/config", authMiddleware, authH.Config)
 }

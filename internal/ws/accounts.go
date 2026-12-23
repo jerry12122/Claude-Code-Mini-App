@@ -64,7 +64,7 @@ func ResolveAccount(agentType, name string) (*agent.Account, error) {
 	}
 	def, ok := agent.FindAccountDef(defs, agentType, name)
 	if !ok {
-		return nil, fmt.Errorf("%w：%s。請到會話的「切換啟動設定」改用其他帳號", ErrAccountNotFound, name)
+		return nil, fmt.Errorf("%w：%s。請開新會話並選其他帳號", ErrAccountNotFound, name)
 	}
 	return def.Resolve("")
 }
