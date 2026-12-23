@@ -19,6 +19,7 @@
 - [x] 附件輸入與聊天呈現：輸入框內佔位／重試、訊息附件卡片、驗證預覽與歷史持久化；實機驗證待補（見 [計劃](todo/attachment-experience.md)）
 - [ ] Claude ask 規則走 miniapp 授權：瀏覽器已驗（2026-11-18，臨時實例，`bypassPermissions`，既有 `Bash(curl *)`）：面板顯示 `Bash` 與 `curl --version`；允許後同輪執行（回覆為 curl 8.8.0）；拒絕後不執行、也不再跳第二次允許。單元測試 `TestClaudeAsker`／handoff 通過。另有全域開關「Claude 完全跳過授權」（`claudeAutoAllowAsk`，預設關，開啟需確認）：只對 `bypassPermissions` 的 Claude run 自動允許 ask 規則詢問，回覆與 server log 各留一行摘要（最多 200 字元）。尚未做：桌面版、Telegram 通知、連續 20 次、等待超過 5 分鐘、未命中規則不詢問。開關的真實 `claude -p` 端到端已驗（2026-11-18）：關有面板、開無面板且回覆有稽核行、`AskUserQuestion` 仍提問、`deny` 仍擋（見 [計劃](todo/claude-permission-prompt.md)）
 - [ ] 手機實機驗證：TG WebView（iOS／Android）📎 檔案選擇器、佇列 UI
+- [ ] 修正手機重新整理後按「+」開不了新建會話（main 也一樣，2026-12-21 在 Playwright 看到）：原因未查，推測和 `mobileBackNav.js` 重新整理後殘留的 `miniappNav` history 有關；先寫會失敗的瀏覽器測試再修（見 [修正做法](todo/mobile-new-session-after-reload.md)）
 - [x] 驗證 Codex／Cursor／Kiro 能以絕對路徑讀取工作目錄外的圖片（2026-11-18）：claude／codex／kiroacp／antigravity／cursor 皆讀到影像且像素核對正確；測試路徑是 `workspace/rooms/…`，不是真實附件上傳流程，附件流程的實機驗證仍待補（見 [supervisor 試跑紀錄](todo/supervisor-room.md)）
 - [ ] （未來優化，2026-10-06 決定暫緩）agent 圖片的 session／分享驗證與歷史 URL 遷移；目前 `internal/static/uploads` 仍由公開靜態路由讀取，需先確認相容性與授權載入方式
 - [ ] 主要情境即時回饋與可靠性：同一登入下的斷線橫幅、Shell 確認斷線提示、單次允許、中斷回饋、用量刷新成功、建立 session 失敗不重複、Slow 3G 載入文字已在臨時實例通過。未通過：Shell「允許一次」同步連點會送出兩次並把指令中止。未做：用量的錯誤／逾時提示、手機實機（見 [計劃](todo/ux-feedback.md) 第 7、8 節）
