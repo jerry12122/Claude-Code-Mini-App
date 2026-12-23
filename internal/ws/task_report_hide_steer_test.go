@@ -387,6 +387,86 @@ func TestStopBeforeSteerReplayUnmarksReport(t *testing.T) {
 	}
 }
 
+func TestImmediateCLIFailureShowsContinueAndResends(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	room, pm := setupTaskRoom(t, database)
+	task := saveActiveResult(t, database, room.ID, "任務甲", "failnow hang")
+	old := time.Now().UTC().Add(-10 * time.Second).Format("2006-01-02 15:04:05")
+	if _, err := database.Exec(`UPDATE tasks SET result_at = ? WHERE id = ?`, old, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := FlushDueTaskReports(database, time.Now()); len(got) != 1 || got[0] != pm {
+		t.Fatalf("應叫醒總管: %v", got)
+	}
+
+	client := dialClient(t, wsURL(pm))
+	client.await(t, "sync", isType("sync"))
+	client.send(t, map[string]any{"type": "queue_resume"})
+	waitFor(t, "failnow held", func() bool {
+		got, err := database.GetTask(task.ID)
+		held, herr := database.TaskReportHeld(pm)
+		paused, perr := database.QueuePaused(pm)
+		return err == nil && herr == nil && perr == nil && !got.Reported && held && paused && !taskIsActive(pm)
+	})
+	sync := dialClient(t, wsURL(pm)).await(t, "sync after fail", isType("sync"))
+	assertNoTaskReportVisible(t, sync)
+	if sync["queue_paused"] != true || sync["task_report_waiting"] != true {
+		t.Fatalf("立即失敗後應讓繼續出現: paused=%v waiting=%v", sync["queue_paused"], sync["task_report_waiting"])
+	}
+
+	client.send(t, map[string]any{"type": "queue_resume"})
+	waitFor(t, "hold cleared", func() bool {
+		held, err := database.TaskReportHeld(pm)
+		paused, perr := database.QueuePaused(pm)
+		return err == nil && perr == nil && !held && !paused
+	})
+	if got := FlushDueTaskReports(database, time.Now()); len(got) != 1 || got[0] != pm {
+		t.Fatalf("按繼續後應重送: %v", got)
+	}
+}
+
+func TestSteerMarkAfterTurnEndUnmarksReport(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	room, pm := setupTaskRoom(t, database)
+	client := dialClient(t, wsURL(pm))
+	client.await(t, "sync", isType("sync"))
+	client.send(t, map[string]any{"type": "input", "data": "latereplay 先做長回合"})
+	waitFor(t, "manager running", func() bool { return taskIsActive(pm) })
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	setTaskReportSteerAfterRead(func(sessionID string) {
+		if sessionID != pm {
+			return
+		}
+		close(entered)
+		<-release
+	})
+	t.Cleanup(func() { setTaskReportSteerAfterRead(nil) })
+
+	task := saveActiveResult(t, database, room.ID, "任務甲", "結論甲")
+	old := time.Now().UTC().Add(-10 * time.Second).Format("2006-01-02 15:04:05")
+	if _, err := database.Exec(`UPDATE tasks SET result_at = ? WHERE id = ?`, old, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	_ = FlushDueTaskReports(database, time.Now())
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("插話沒有讀到 stamps")
+	}
+
+	client.send(t, map[string]any{"type": "interrupt"})
+	waitFor(t, "stopped before mark", func() bool { return !taskIsActive(pm) })
+	close(release)
+	waitFor(t, "unmarked after late mark", func() bool {
+		got, err := database.GetTask(task.ID)
+		held, herr := database.TaskReportHeld(pm)
+		_, steering := taskReportSteering.Load(pm)
+		return err == nil && herr == nil && !got.Reported && held && !steering
+	})
+}
+
 func TestSteerReplayKeepsReportAfterStop(t *testing.T) {
 	database, wsURL := startTestServer(t)
 	room, pm := setupTaskRoom(t, database)

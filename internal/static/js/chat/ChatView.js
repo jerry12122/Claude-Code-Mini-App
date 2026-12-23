@@ -1478,10 +1478,10 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             <QueuedMessages
               sessionId={session.id}
               items={queue}
-              paused={queuePaused}
-              taskReportWaiting={taskReportWaiting && queuePaused}
+              paused={queuePaused || taskReportWaiting}
+              taskReportWaiting={taskReportWaiting}
               delivery={(!isGuest && inputMode !== 'shell' && agentType !== 'telegram' && !agentReadOnly) ? queueDelivery : 'each'}
-              canResume={queueCanResume({ count: queue.length + (taskReportWaiting && queuePaused ? 1 : 0), paused: queuePaused, state })}
+              canResume={queueCanResume({ count: queue.length + (taskReportWaiting ? 1 : 0), paused: queuePaused || taskReportWaiting, state })}
               canRunNow={queueCanRunNow({ canAct, shareOver, inputMode, agentType, state, lingering, nativeQuestion: planAwaitingInput })}
               pendingId={queueRunNowId}
               connected={connected}

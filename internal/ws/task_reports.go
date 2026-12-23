@@ -17,6 +17,27 @@ import (
 // taskReportSteering 避免同一個總管在等插話 Ack 時被下一次排程再送一批。
 var taskReportSteering sync.Map
 
+// taskReportSteerAfterRead 讓測試在讀完 stamps、標記已回報之前插入這一輪結束。
+var (
+	taskReportSteerMu        sync.Mutex
+	taskReportSteerAfterRead func(sessionID string)
+)
+
+func setTaskReportSteerAfterRead(fn func(sessionID string)) {
+	taskReportSteerMu.Lock()
+	taskReportSteerAfterRead = fn
+	taskReportSteerMu.Unlock()
+}
+
+func runTaskReportSteerAfterRead(sessionID string) {
+	taskReportSteerMu.Lock()
+	fn := taskReportSteerAfterRead
+	taskReportSteerMu.Unlock()
+	if fn != nil {
+		fn(sessionID)
+	}
+}
+
 type pendingSteerReport struct {
 	msgID int64
 	uuid  string
@@ -219,12 +240,27 @@ func finishTaskReportSteer(database *db.DB, pm, roomID string, box *steerInbox, 
 		// 這一輪已結束並清掉紀錄，不能再標成已回報。
 		return
 	}
+	runTaskReportSteerAfterRead(pm)
 	dl := dispatchLock(pm)
 	dl.Lock()
 	if err := database.MarkTaskReports(roomID, stamps); err != nil {
 		slog.Info("[task] 插話已送出但標記已回報失敗", "session", pm, "err", err)
+		dl.Unlock()
+		return
 	}
 	dl.Unlock()
+	left, err = database.MessageReportStamps(pm, msg.ID)
+	if err != nil {
+		slog.Info("[task] 讀取插話回報紀錄失敗", "session", pm, "err", err)
+		return
+	}
+	if len(left) == 0 {
+		// 標記期間這一輪已結束並清掉紀錄；replay 還沒登記，空的就代表沒人會再確認。
+		if err := database.UnmarkTaskReports(stamps); err != nil {
+			slog.Error("[task] 這一輪已結束，插話回報改回未送失敗", "session", pm, "err", err)
+		}
+		return
+	}
 	if box.turn != nil && box.turn.h != nil && box.turn.h.agentType == agent.TypeClaude {
 		box.turn.registerSteerReport(msg.ID, writtenUUID)
 		return
@@ -417,9 +453,7 @@ func (t *runTurn) requeueUnconfirmedTaskReport() {
 	if !held {
 		return
 	}
-	if err := t.h.database.HoldTaskReports(t.h.sessionID); err != nil {
-		slog.Info("[task] 暫停自動重送失敗", "session", t.h.sessionID, "err", err)
-	}
+	holdTaskReports(t.h.database, t.h.sessionID)
 }
 
 func (t *runTurn) requeueUnreadSteerReports() bool {
@@ -454,10 +488,24 @@ func requeueUnconfirmedTaskReport(database *db.DB, sessionID string, userMsgID i
 	if !unmarkUnconfirmedTaskReport(database, sessionID, userMsgID, stamps, confirmed) {
 		return false
 	}
+	holdTaskReports(database, sessionID)
+	return true
+}
+
+// holdTaskReports 擋住自動重送，並暫停佇列讓畫面出現「繼續」。
+// 失敗時 PauseQueueIfPending 在空佇列不會暫停，只靠 hold 畫面會什麼都沒有。
+func holdTaskReports(database *db.DB, sessionID string) {
+	if database == nil || sessionID == "" {
+		return
+	}
 	if err := database.HoldTaskReports(sessionID); err != nil {
 		slog.Info("[task] 暫停自動重送失敗", "session", sessionID, "err", err)
+		return
 	}
-	return true
+	if err := database.SetQueuePaused(sessionID, true); err != nil {
+		slog.Info("[task] 暫停佇列失敗", "session", sessionID, "err", err)
+	}
+	BroadcastQueue(database, sessionID)
 }
 
 func unmarkUnconfirmedTaskReport(database *db.DB, sessionID string, userMsgID int64, stamps []db.TaskReportStamp, confirmed bool) bool {
