@@ -174,7 +174,7 @@ assert.equal(context.GENERAL_DEFAULTS.taskPerAgentLimit, 2);
 assert.match(modal, /同一個資料夾一次仍只跑一個/);
 assert.match(modal, /同時執行的任務/);
 assert.match(modal, /每種 agent 同時執行/);
-assert.match(section, /SettingsGroup title="任務模式"/);
+assert.match(section, /SettingsGroup title="任務模式" id="task-mode-settings"/);
 
 const limitEvent = modalContext.taskLimitEvent;
 assert.equal(typeof limitEvent, 'function');

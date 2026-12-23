@@ -27,9 +27,9 @@ function SettingsIcon({ id }) {
 }
 
 /** 一組設定：小標題 + 一串設定列。 */
-function SettingsGroup({ title, children }) {
+function SettingsGroup({ title, children, id }) {
   return (
-    <section className="ra-set-group">
+    <section id={id} className="ra-set-group">
       {title ? <h4 className="ra-set-group-title">{title}</h4> : null}
       {children}
     </section>

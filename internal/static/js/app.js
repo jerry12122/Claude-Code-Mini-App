@@ -3,7 +3,6 @@ function PasswordView({ onSuccess }) {
   const [pwd, setPwd]     = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
   const submit = async () => {
     if (!pwd.trim()) return;
     if (new TextEncoder().encode(pwd).length > 72) { setError('密碼不可超過 72 個 UTF-8 位元組'); return; }
@@ -33,11 +32,9 @@ function PasswordView({ onSuccess }) {
       setLoading(false);
     }
   };
-
   const handleKey = (e) => {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) submit();
   };
-
   return (
     <main className="flex items-center justify-center h-app">
       <div className="w-72 space-y-4">
@@ -72,7 +69,6 @@ function PasswordView({ onSuccess }) {
     </main>
   );
 }
-
 // ── Debug Banner（開發用，上線前移除）────────────────────────────────────────
 const DEBUG_BANNER = false;
 function DebugBanner() {
@@ -83,10 +79,8 @@ function DebugBanner() {
     </div>
   );
 }
-
 // ── 分割視窗偏好持久化（新鍵 miniapp_tab_groups_v1，支援舊鍵遷移）──────────────
 const SPLIT_STATE_STORAGE_KEY = 'miniapp_split_chat_state';
-
 // ── Root ──────────────────────────────────────────────────────────────────────
 function App() {
   const [isWideScreen, setIsWideScreen] = useState(() =>
@@ -106,14 +100,19 @@ function App() {
     setAuthed(true);
   };
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTarget, setSettingsTarget] = useState(null);
   const lastEscTimeRef = useRef(0);
   const appLock = useAppLock(authed);
   const appLocked = authed && appLock.locked;
-  useEffect(() => { if (appLocked) setSettingsOpen(false); }, [appLocked]);
-
+  useEffect(() => { if (appLocked) { setSettingsOpen(false); setSettingsTarget(null); } }, [appLocked]);
+  useEffect(() => {
+    const openFromTask = (event) => { setSettingsTarget((event && event.detail) || { section: 'general', focus: 'task-limits' }); setSettingsOpen(true); };
+    window.addEventListener('miniapp:open-settings', openFromTask);
+    return () => window.removeEventListener('miniapp:open-settings', openFromTask);
+  }, []);
+  const openSettings = () => { setSettingsTarget(null); setSettingsOpen(true); };
   // 桌面可更新；瀏覽器與 Telegram 只讀版本並通知。
-  const desktopUpdate = useDesktopUpdate({ enabled: authed, onOpen: () => setSettingsOpen(true) });
-
+  const desktopUpdate = useDesktopUpdate({ enabled: authed, onOpen: openSettings });
   // 衍生值維持舊介面
   const isSplit = tabGroups.groups.length > 1;
   const splitRatio = tabGroups.ratio;
@@ -494,7 +493,7 @@ function App() {
                 onSortedSessionsChange={setSidebarSortedSessions}
                 activeSessionId={activePane === 'secondary' ? secondarySession?.id : session?.id}
                 onCreateNew={openComposer}
-                onOpenSettings={() => setSettingsOpen(true)}
+                onOpenSettings={openSettings}
                 hasUpdate={desktopUpdate.hasUpdate}
                 onOpenUpdate={desktopUpdate.openUpdate}
                 isSplit={isSplit}
@@ -599,7 +598,7 @@ function App() {
           onSortedSessionsChange={setSidebarSortedSessions}
           activeSessionId={activePane === 'secondary' ? secondarySession?.id : session?.id}
           onCreateNew={openComposer}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={openSettings}
           hasUpdate={desktopUpdate.hasUpdate}
           onOpenUpdate={desktopUpdate.openUpdate}
           isSplit={isSplit}
@@ -625,7 +624,7 @@ function App() {
             onSortedSessionsChange={setSidebarSortedSessions}
             activeSessionId={activePane === 'secondary' ? secondarySession?.id : session?.id}
             onCreateNew={openComposer}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenSettings={openSettings}
             hasUpdate={desktopUpdate.hasUpdate}
             onOpenUpdate={desktopUpdate.openUpdate}
             onToggleSidebar={toggleSidebarCollapsed}
@@ -823,7 +822,8 @@ function App() {
       }
       {!appLocked && <SettingsModal
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        openTarget={settingsTarget}
+        onClose={() => { setSettingsOpen(false); setSettingsTarget(null); }}
         desktopUpdate={desktopUpdate}
         onJumpToSession={(sessionId) => {
           const hit = sidebarSortedSessions.find((x) => x.id === sessionId);

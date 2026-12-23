@@ -354,7 +354,7 @@ function GeneralSection({ part = 'general' } = {}) {
             {refreshingModels ? '更新中…' : '重新抓取模型清單'}
           </button>} />
       </SettingsGroup>
-      <SettingsGroup title="任務模式">
+      <SettingsGroup title="任務模式" id="task-mode-settings">
         <p className="ra-set-hint">同一個資料夾一次仍只跑一個。範圍 1 到 20，離開欄位或按 Enter 儲存，改完立刻生效。</p>
         <SettingRow htmlFor="task-global-limit" name="同時執行的任務" hintId="task-global-limit-hint"
           hint="全部空間合計。"

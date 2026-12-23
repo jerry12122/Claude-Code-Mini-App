@@ -193,6 +193,13 @@ test('SessionView 只轉發 tasks_changed，app 依模式切換畫面', () => {
   assert.match(read('session/TaskFormModal.js'), /taskFormInitFromParent/);
   assert.match(read('session/TaskSidePane.js'), /<TasksSection /);
   assert.match(read('session/TaskSidePane.js'), /<TaskMembers /);
+  assert.match(read('session/TaskSidePane.js'), /同時執行上限/);
+  assert.match(read('session/TaskSidePane.js'), /miniapp:open-settings/);
+  assert.match(read('session/TaskSidePane.js'), /focus: 'task-limits'/);
+  assert.match(app, /miniapp:open-settings/);
+  assert.match(app, /openTarget=\{settingsTarget\}/);
+  assert.match(read('ui/SettingsModal.js'), /task-mode-settings/);
+  assert.match(read('ui/GeneralSettings.js'), /id="task-mode-settings"/);
   assert.doesNotMatch(read('session/TasksSection.js'), /TASK_MANAGER_VIEW/);
   assert.doesNotMatch(view, /new WebSocket/);
   assert.doesNotMatch(view, /matchMedia/);

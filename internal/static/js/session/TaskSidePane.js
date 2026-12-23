@@ -13,6 +13,11 @@ function TaskSidePane({ room, tasks, managerSession, activeTaskId, onOpenTask, c
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto app-scroll px-1 py-1">
         <TasksSection room={room} activeTaskId={activeTaskId} onOpenTask={onOpenTask} />
+        <button type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('miniapp:open-settings', { detail: { section: 'general', focus: 'task-limits' } }))}
+          className="task-list-item mt-1 flex min-h-11 w-full items-center rounded-lg px-2.5 text-left text-[12px] text-ra-t3 hover:bg-ra-raised">
+          同時執行上限
+        </button>
       </div>
       <div className="min-h-0 max-h-[46%] shrink-0 overflow-hidden border-t border-ra-line-soft">
         <TaskMembers managerSession={managerSession} tasks={tasks} onOpenTask={(taskId) => onOpenTask(room.id, taskId)} />
