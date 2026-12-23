@@ -45,8 +45,7 @@ def app(tmp_path_factory):
         port = sock.getsockname()[1]
     password = secrets.token_urlsafe(24)
     (root / "config.yaml").write_text(
-        f'web:\n  password: "{password}"\nserver:\n  port: {port}\ndb:\n  path: "./app.db"\n'
-        f'shell:\n  enabled: true\n',
+        f'web:\n  password: "{password}"\nserver:\n  port: {port}\ndb:\n  path: "./app.db"\n',
         encoding="utf-8",
     )
     binary = root / ("server.exe" if os.name == "nt" else "server")
