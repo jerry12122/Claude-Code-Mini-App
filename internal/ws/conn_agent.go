@@ -30,7 +30,7 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 	release, err := admitWork()
 	if err != nil {
 		h.send(updateInProgressMsg(""))
-		requeueUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
+		unmarkUnconfirmedTaskReport(h.database, h.sessionID, loadTaskReportStamps(h.database, h.sessionID, userMsgID), false)
 		return
 	}
 	defer release()

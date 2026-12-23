@@ -274,6 +274,33 @@ func TestRecoverUnconfirmedTaskReport(t *testing.T) {
 	client.send(t, map[string]any{"type": "interrupt"})
 }
 
+func TestSteerStdinClosedAfterStartGoesToQueue(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	s, err := database.CreateSession("steer", "", t.TempDir(), "bypassPermissions", agent.TypeClaude, nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := dialClient(t, wsURL(s.ID))
+	client.await(t, "sync", isType("sync"))
+	client.send(t, map[string]any{"type": "input", "data": "closedsteer 先做 A"})
+	waitFor(t, "turn running", func() bool { return taskIsActive(s.ID) })
+	client.send(t, map[string]any{"type": "steer", "data": "關管線的插話", "request_id": "steer-closed"})
+	client.await(t, "queued after closed stdin", func(m map[string]any) bool {
+		return m["type"] == "steer_result" && m["request_id"] == "steer-closed" && m["value"] == "queue"
+	})
+	waitFor(t, "queued once", func() bool { return queueLen(database, s.ID) == 1 })
+	msgs, err := database.ListMessages(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range msgs {
+		if m.Role == "user" && m.Kind == db.MessageKindSteer && m.Content == "關管線的插話" {
+			t.Fatal("stdin 已關閉後不該留下已插話列")
+		}
+	}
+	client.send(t, map[string]any{"type": "interrupt"})
+}
+
 func TestSteerRejectedAfterStartGoesToQueue(t *testing.T) {
 	database, wsURL := startTestServer(t)
 	s, err := database.CreateSession("steer", "", t.TempDir(), "bypassPermissions", agent.TypeClaude, nil, "agent")

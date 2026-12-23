@@ -147,6 +147,23 @@ func (fakeClaude) Run(ctx context.Context, opts agent.RunOptions, cb agent.Event
 	if strings.Contains(opts.Prompt, "failnow") {
 		return errors.New("No conversation found with session ID")
 	}
+	if strings.Contains(opts.Prompt, "closedsteer") {
+		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
+		if opts.Steer == nil {
+			return errors.New("closedsteer 需要 Steer 通道")
+		}
+		select {
+		case req := <-opts.Steer:
+			_ = req.MarkStarted()
+			if req.Ack != nil {
+				req.Ack <- errors.New("stdin 已關閉")
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	if strings.Contains(opts.Prompt, "rejectsteer") {
 		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
 		if opts.Steer == nil {

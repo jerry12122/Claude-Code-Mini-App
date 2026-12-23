@@ -175,16 +175,26 @@ func (t *runTurn) requeueUnconfirmedTaskReport() {
 	if t == nil || t.h == nil {
 		return
 	}
-	requeueUnconfirmedTaskReport(t.h.database, t.h.sessionID, t.reportStamps, t.promptConfirmed)
+	// 成功結束代表 CLI 已讀到 prompt；沒看到 replay 也不再重送。
+	requeueUnconfirmedTaskReport(t.h.database, t.h.sessionID, t.reportStamps, t.promptConfirmed || t.succeeded)
 }
 
 func requeueUnconfirmedTaskReport(database *db.DB, sessionID string, stamps []db.TaskReportStamp, confirmed bool) {
-	if database == nil || len(stamps) == 0 || confirmed {
+	if !unmarkUnconfirmedTaskReport(database, sessionID, stamps, confirmed) {
 		return
+	}
+	if err := database.HoldTaskReports(sessionID); err != nil {
+		slog.Info("[task] 暫停自動重送失敗", "session", sessionID, "err", err)
+	}
+}
+
+func unmarkUnconfirmedTaskReport(database *db.DB, sessionID string, stamps []db.TaskReportStamp, confirmed bool) bool {
+	if database == nil || len(stamps) == 0 || confirmed {
+		return false
 	}
 	if err := database.UnmarkTaskReports(stamps); err != nil {
 		slog.Error("[task] 未確認的回報改回未送失敗", "session", sessionID, "err", err)
-		return
+		return false
 	}
 	if err := database.ClearMessageReportStamps(sessionID); err != nil {
 		slog.Info("[task] 清除進行中回報失敗", "session", sessionID, "err", err)
@@ -192,10 +202,8 @@ func requeueUnconfirmedTaskReport(database *db.DB, sessionID string, stamps []db
 	if err := database.ClearTaskReportInflight(sessionID); err != nil {
 		slog.Info("[task] 清除進行中回報失敗", "session", sessionID, "err", err)
 	}
-	if err := database.HoldTaskReports(sessionID); err != nil {
-		slog.Info("[task] 暫停自動重送失敗", "session", sessionID, "err", err)
-	}
 	slog.Info("[task] CLI 沒有確認讀到任務回報，已改回未回報並等待下次再送", "session", sessionID, "n", len(stamps))
+	return true
 }
 
 func parseTaskResultAt(raw string, fallback time.Time) time.Time {

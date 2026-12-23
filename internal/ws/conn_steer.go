@@ -3,6 +3,7 @@
 package ws
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -18,7 +19,13 @@ import (
 // steerAckTimeout：等 runner 確認插話的上限。測試可縮短。
 var steerAckTimeout = 10 * time.Second
 
+// steerAckGrace：stdin 已關或回合取消時，若已經開始寫，再等這麼久讓 Ack 回來。
+var steerAckGrace = 200 * time.Millisecond
+
 var errSteerNotStarted = fmt.Errorf("runner 還沒開始寫入插話")
+
+// errSteerAckUnknown 只由 deliverSteer 在沒等到 Ack 時產生。Ack 帶回的錯誤一律改排隊。
+var errSteerAckUnknown = errors.New("插話已開始寫入但尚未確認")
 
 type steerInbox struct {
 	ch     chan agent.SteerRequest
@@ -295,16 +302,16 @@ func deliverSteer(box *steerInbox, prompt string, started *atomic.Bool, phase *a
 	case err := <-ack:
 		return err
 	case <-box.done:
-		return ackOrClosed(ack)
+		return ackAfterClose(ack, phase)
 	case <-steerCanceled(box):
-		return ackOrClosed(ack)
+		return ackAfterClose(ack, phase)
 	case <-timer.C:
 		if req.HasStarted() {
 			select {
 			case err := <-ack:
 				return err
 			default:
-				return fmt.Errorf("插話已開始寫入但尚未確認")
+				return errSteerAckUnknown
 			}
 		}
 		if req.Withdraw() {
@@ -314,7 +321,7 @@ func deliverSteer(box *steerInbox, prompt string, started *atomic.Bool, phase *a
 		case err := <-ack:
 			return err
 		default:
-			return fmt.Errorf("插話已開始寫入但尚未確認")
+			return errSteerAckUnknown
 		}
 	}
 }
@@ -324,19 +331,30 @@ func steerPhaseStarted(phase *atomic.Int32) bool {
 }
 
 func steerResultUnknown(err error, phase *atomic.Int32) bool {
-	if err == nil || !steerPhaseStarted(phase) {
-		return false
-	}
-	msg := err.Error()
-	return msg == "插話已開始寫入但尚未確認" || msg == "stdin 已關閉"
+	return errors.Is(err, errSteerAckUnknown) && steerPhaseStarted(phase)
 }
 
-func ackOrClosed(ack <-chan error) error {
+func ackAfterClose(ack <-chan error, phase *atomic.Int32) error {
 	select {
 	case err := <-ack:
 		return err
 	default:
+	}
+	if !steerPhaseStarted(phase) {
 		return fmt.Errorf("stdin 已關閉")
+	}
+	timer := time.NewTimer(steerAckGrace)
+	defer timer.Stop()
+	select {
+	case err := <-ack:
+		return err
+	case <-timer.C:
+		select {
+		case err := <-ack:
+			return err
+		default:
+			return errSteerAckUnknown
+		}
 	}
 }
 
