@@ -172,6 +172,7 @@ test('SessionView 只轉發 tasks_changed，app 依模式切換畫面', () => {
   assert.doesNotMatch(rooms, /<TasksSection /);
   assert.match(rooms, /TASKS_CHANGED_EVENT/);
   assert.match(rooms, /miniapp:sessions-changed/);
+  assert.match(rooms, /setTimeout\(load, 150\)/);
   assert.match(rooms, /needs_you/);
   assert.match(rooms, /任務和任務對話/);
   const view = read('session/TaskView.js');
@@ -184,6 +185,9 @@ test('SessionView 只轉發 tasks_changed，app 依模式切換畫面', () => {
   assert.match(view, /接續這個任務/);
   assert.match(view, /TASK_MANAGER_VIEW/);
   assert.match(view, /ROOMS_CHANGED_EVENT/);
+  assert.match(view, /setTimeout\(loadRoom, 150\)/);
+  assert.match(view, /roomGeneration/);
+  assert.match(read('hooks/useTasks.js'), /setTimeout\(load, 150\)/);
   assert.match(view, /›/);
   assert.match(view, /!tasks\.some\(\(item\) => item\.id === preferred\)/);
   assert.match(read('session/TaskFormModal.js'), /taskFormInitFromParent/);

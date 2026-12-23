@@ -59,14 +59,20 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
   useEffect(() => {
     if (isGuestMode) return undefined;
     load();
-    window.addEventListener(ROOMS_CHANGED_EVENT, load);
-    window.addEventListener(TASKS_CHANGED_EVENT, load);
-    window.addEventListener('miniapp:sessions-changed', load);
+    let debounce = null;
+    const schedule = () => {
+      clearTimeout(debounce);
+      debounce = setTimeout(load, 150);
+    };
+    window.addEventListener(ROOMS_CHANGED_EVENT, schedule);
+    window.addEventListener(TASKS_CHANGED_EVENT, schedule);
+    window.addEventListener('miniapp:sessions-changed', schedule);
     return () => {
       ++generation.current;
-      window.removeEventListener(ROOMS_CHANGED_EVENT, load);
-      window.removeEventListener(TASKS_CHANGED_EVENT, load);
-      window.removeEventListener('miniapp:sessions-changed', load);
+      clearTimeout(debounce);
+      window.removeEventListener(ROOMS_CHANGED_EVENT, schedule);
+      window.removeEventListener(TASKS_CHANGED_EVENT, schedule);
+      window.removeEventListener('miniapp:sessions-changed', schedule);
     };
   }, [load]);
 

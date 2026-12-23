@@ -10,8 +10,6 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/ws"
 )
 
-const autoTaskManagerName = "總管"
-
 type taskRoomStats struct {
 	NeedsYou int
 	Unread   int
@@ -20,44 +18,60 @@ type taskRoomStats struct {
 }
 
 func (h *RoomsHandler) taskRoomStats(room *db.RoomSummary) taskRoomStats {
-	out := taskRoomStats{Status: room.Status}
-	pmID, _ := h.db.RoomPM(room.ID)
-	out.PMID = pmID
-	statuses := []string{}
-	if pmID != "" {
-		if session, err := h.db.GetSession(pmID); err == nil {
-			statuses = append(statuses, session.Status)
-			if session.UnreadCount > 0 {
-				out.Unread += session.UnreadCount
-			}
-			if managerNeedsYou(session.Status) {
-				out.NeedsYou++
-			}
-		}
-	}
-	tasks, err := h.db.ListRoomTasks(room.ID)
+	all, err := taskRoomStatsByID(h.db, room.ID)
 	if err != nil {
-		return out
+		return taskRoomStats{Status: room.Status}
+	}
+	if stats, ok := all[room.ID]; ok {
+		return stats
+	}
+	return taskRoomStats{Status: room.Status}
+}
+
+func taskRoomStatsByID(database *db.DB, roomID string) (map[string]taskRoomStats, error) {
+	out := map[string]taskRoomStats{}
+	managers, err := database.ListTaskRoomManagers(roomID)
+	if err != nil {
+		return nil, err
+	}
+	statuses := map[string][]string{}
+	for _, manager := range managers {
+		stats := out[manager.RoomID]
+		stats.PMID = manager.PMID
+		statuses[manager.RoomID] = append(statuses[manager.RoomID], manager.Status)
+		if manager.UnreadCount > 0 {
+			stats.Unread += manager.UnreadCount
+		}
+		if managerNeedsYou(manager.Status) {
+			stats.NeedsYou++
+		}
+		out[manager.RoomID] = stats
+	}
+	tasks, err := database.ListOpenTaskRoomSessions(roomID)
+	if err != nil {
+		return nil, err
 	}
 	for _, task := range tasks {
-		status := db.SessionStatusIdle
-		if task.SessionID != "" {
-			if session, err := h.db.GetSession(task.SessionID); err == nil {
-				status = session.Status
-				statuses = append(statuses, session.Status)
+		stats := out[task.RoomID]
+		statuses[task.RoomID] = append(statuses[task.RoomID], task.Status)
+		switch taskrules.ScreenState(task.Phase, task.Status, strings.TrimSpace(task.ResultText) != "") {
+		case taskrules.StateNeedsYou:
+			stats.NeedsYou++
+		case taskrules.StateResult:
+			// 結果還沒看過才算新結果；打開任務會把會話標成已讀。
+			if task.UnreadCount > 0 {
+				stats.Unread++
 			}
 		}
-		switch taskrules.ScreenState(task.Phase, status, strings.TrimSpace(task.ResultText) != "") {
-		case taskrules.StateNeedsYou:
-			out.NeedsYou++
-		case taskrules.StateResult:
-			out.Unread++
+		out[task.RoomID] = stats
+	}
+	for id, stats := range out {
+		if list := statuses[id]; len(list) > 0 {
+			stats.Status = aggregateSessionStatus(list)
+			out[id] = stats
 		}
 	}
-	if len(statuses) > 0 {
-		out.Status = aggregateSessionStatus(statuses)
-	}
-	return out
+	return out, nil
 }
 
 func managerNeedsYou(status string) bool {
@@ -109,6 +123,10 @@ func (h *RoomsHandler) managerSessionJSON(pmID string) *db.Session {
 }
 
 func (h *RoomsHandler) roomListItem(r *db.RoomSummary) fiber.Map {
+	return h.roomListItemStats(r, nil)
+}
+
+func (h *RoomsHandler) roomListItemStats(r *db.RoomSummary, cached map[string]taskRoomStats) fiber.Map {
 	ids := r.MemberIDs
 	if ids == nil {
 		ids = []string{}
@@ -128,10 +146,19 @@ func (h *RoomsHandler) roomListItem(r *db.RoomSummary) fiber.Map {
 		"member_ids":    ids,
 	}
 	if mode == db.RoomModeTasks {
-		stats := h.taskRoomStats(r)
+		stats := taskRoomStats{Status: r.Status}
+		if cached != nil {
+			if got, ok := cached[r.ID]; ok {
+				stats = got
+			}
+		} else {
+			stats = h.taskRoomStats(r)
+		}
 		item["needs_you"] = stats.NeedsYou
 		item["unread"] = stats.Unread
-		item["status"] = stats.Status
+		if stats.Status != "" {
+			item["status"] = stats.Status
+		}
 		if stats.PMID != "" {
 			item["pm_id"] = stats.PMID
 		}
@@ -141,17 +168,7 @@ func (h *RoomsHandler) roomListItem(r *db.RoomSummary) fiber.Map {
 
 // releaseAutoTaskManager 在總管不再屬於任務空間時，讓自動建立且仍叫「總管」的會話帶上空間名稱。
 func releaseAutoTaskManager(database *db.DB, sessionID, roomName string) {
-	if database == nil || sessionID == "" {
-		return
+	if database.ReleaseAutoTaskManager(sessionID, roomName) {
+		ws.NotifySessionsChanged()
 	}
-	session, err := database.GetSession(sessionID)
-	if err != nil || session.Name != autoTaskManagerName {
-		return
-	}
-	name := autoTaskManagerName
-	if roomName = strings.TrimSpace(roomName); roomName != "" {
-		name = autoTaskManagerName + " · " + roomName
-	}
-	_ = database.UpdateSessionName(sessionID, name)
-	ws.NotifySessionsChanged()
 }

@@ -232,9 +232,13 @@ func (h *RoomsHandler) List(c *fiber.Ctx) error {
 	if err != nil {
 		return roomsInternal(c, "list", err)
 	}
+	stats, err := taskRoomStatsByID(h.db, "")
+	if err != nil {
+		return roomsInternal(c, "list", err)
+	}
 	out := make([]fiber.Map, 0, len(rooms))
 	for _, r := range rooms {
-		out = append(out, h.roomListItem(r))
+		out = append(out, h.roomListItemStats(r, stats))
 	}
 	c.Set("Cache-Control", "no-store")
 	return c.JSON(out)

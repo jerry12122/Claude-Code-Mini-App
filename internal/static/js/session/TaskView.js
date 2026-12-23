@@ -27,24 +27,35 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
     return () => observer.disconnect();
   }, []);
 
+  const roomGeneration = useRef(0);
   const loadRoom = useCallback(() => {
+    const mine = ++roomGeneration.current;
     apiFetch(roomUrl(roomId)).then(async (res) => {
+      if (mine !== roomGeneration.current) return;
       if (!res.ok) { setRoomError(await taskReadError(res, '載入空間失敗')); return; }
-      setRoom(await res.json());
+      const data = await res.json();
+      if (mine !== roomGeneration.current) return;
+      setRoom(data);
       setRoomError('');
-    }).catch(() => { setRoomError('載入空間失敗'); });
+    }).catch(() => { if (mine === roomGeneration.current) setRoomError('載入空間失敗'); });
   }, [roomId]);
 
   useEffect(() => {
     loadRoom();
-    const onChanged = () => loadRoom();
-    window.addEventListener(TASKS_CHANGED_EVENT, onChanged);
-    window.addEventListener('miniapp:sessions-changed', onChanged);
-    window.addEventListener(ROOMS_CHANGED_EVENT, onChanged);
+    let debounce = null;
+    const schedule = () => {
+      clearTimeout(debounce);
+      debounce = setTimeout(loadRoom, 150);
+    };
+    window.addEventListener(TASKS_CHANGED_EVENT, schedule);
+    window.addEventListener('miniapp:sessions-changed', schedule);
+    window.addEventListener(ROOMS_CHANGED_EVENT, schedule);
     return () => {
-      window.removeEventListener(TASKS_CHANGED_EVENT, onChanged);
-      window.removeEventListener('miniapp:sessions-changed', onChanged);
-      window.removeEventListener(ROOMS_CHANGED_EVENT, onChanged);
+      ++roomGeneration.current;
+      clearTimeout(debounce);
+      window.removeEventListener(TASKS_CHANGED_EVENT, schedule);
+      window.removeEventListener('miniapp:sessions-changed', schedule);
+      window.removeEventListener(ROOMS_CHANGED_EVENT, schedule);
     };
   }, [loadRoom]);
 

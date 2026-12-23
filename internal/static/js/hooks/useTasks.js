@@ -289,13 +289,15 @@ function useRoomTasks(roomId) {
     setLoaded(false);
     setTasks([]);
     load();
-    const onChanged = (event) => {
+    let debounce = null;
+    const schedule = (event) => {
       const detail = event && event.detail;
       if (detail && detail.room_id && detail.room_id !== roomId) return;
-      load();
+      clearTimeout(debounce);
+      debounce = setTimeout(load, 150);
     };
-    window.addEventListener(TASKS_CHANGED_EVENT, onChanged);
-    return () => { ++generation.current; window.removeEventListener(TASKS_CHANGED_EVENT, onChanged); };
+    window.addEventListener(TASKS_CHANGED_EVENT, schedule);
+    return () => { ++generation.current; clearTimeout(debounce); window.removeEventListener(TASKS_CHANGED_EVENT, schedule); };
   }, [load, roomId]);
 
   return { tasks, needsYou, unread, error, loaded, reload: load };

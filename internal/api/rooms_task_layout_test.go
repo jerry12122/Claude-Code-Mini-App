@@ -6,6 +6,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/ws"
 )
 
 func TestTaskRoomLayoutAPIsHideManagerAndKeepLiveModel(t *testing.T) {
@@ -19,6 +20,7 @@ func TestTaskRoomLayoutAPIsHideManagerAndKeepLiveModel(t *testing.T) {
 	app.Put("/rooms/:id", rooms.Update)
 	app.Delete("/rooms/:id", rooms.Delete)
 	app.Post("/rooms/:id/tasks", tasks.Create)
+	app.Get("/rooms/:id/tasks", tasks.List)
 	app.Get("/tasks/:id", tasks.Get)
 	app.Get("/sessions", NewSessionHandler(database).List)
 
@@ -120,6 +122,9 @@ func TestTaskRoomLayoutAPIsHideManagerAndKeepLiveModel(t *testing.T) {
 	if err := database.SaveTaskResult(created["id"].(string), "做完了"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := database.Exec(`INSERT INTO messages (session_id, role, content, status, is_read) VALUES (?, 'claude', '做完了', 'done', 0)`, sessionID); err != nil {
+		t.Fatal(err)
+	}
 	status, body = taskDo(t, app, "GET", "/rooms", nil)
 	if status != 200 {
 		t.Fatalf("結果後列表 %d %s", status, body)
@@ -137,7 +142,47 @@ func TestTaskRoomLayoutAPIsHideManagerAndKeepLiveModel(t *testing.T) {
 		t.Fatalf("處理完後 needs_you 應消失：%v", item)
 	}
 	if item["unread"] != float64(1) {
-		t.Fatalf("有結果時 unread 應為 1：%v", item)
+		t.Fatalf("還沒看過的結果 unread 應為 1：%v", item)
+	}
+	status, body = taskDo(t, app, "GET", "/rooms/"+roomID+"/tasks", nil)
+	if status != 200 {
+		t.Fatalf("任務列表 %d %s", status, body)
+	}
+	var taskList map[string]any
+	if err := json.Unmarshal(body, &taskList); err != nil {
+		t.Fatal(err)
+	}
+	if taskList["unread"] != float64(1) {
+		t.Fatalf("任務列表 unread 應與空間列表相同：%v", taskList)
+	}
+	if err := database.MarkSessionRead(sessionID); err != nil {
+		t.Fatal(err)
+	}
+	status, body = taskDo(t, app, "GET", "/rooms", nil)
+	if status != 200 {
+		t.Fatalf("已讀後列表 %d %s", status, body)
+	}
+	if err := json.Unmarshal(body, &listed); err != nil {
+		t.Fatal(err)
+	}
+	item = nil
+	for _, row := range listed {
+		if row["id"] == roomID {
+			item = row
+		}
+	}
+	if item["unread"] != float64(0) {
+		t.Fatalf("看過結果後 unread 應消失：%v", item)
+	}
+	status, body = taskDo(t, app, "GET", "/rooms/"+roomID+"/tasks", nil)
+	if status != 200 {
+		t.Fatalf("已讀後任務列表 %d %s", status, body)
+	}
+	if err := json.Unmarshal(body, &taskList); err != nil {
+		t.Fatal(err)
+	}
+	if taskList["unread"] != float64(0) {
+		t.Fatalf("看過後任務列表 unread 應消失：%v", taskList)
 	}
 
 	status, body = taskDo(t, app, "GET", "/sessions", nil)
@@ -202,5 +247,47 @@ func TestTaskRoomLayoutAPIsHideManagerAndKeepLiveModel(t *testing.T) {
 	}
 	if !ids[pmID] || !ids[nextPM.ID] {
 		t.Fatalf("刪空間後兩位總管都應回到列表：%v", sessions)
+	}
+}
+
+func TestDeleteRoomApprovedRenamesAutoTaskManager(t *testing.T) {
+	database := testDB(t)
+	rooms := NewRoomsHandler(database, nil)
+	app := fiber.New(fiber.Config{DisableStartupMessage: true})
+	app.Post("/rooms", rooms.Create)
+
+	status, body := taskDo(t, app, "POST", "/rooms", map[string]any{
+		"name": "MCP空間", "mode": "tasks",
+		"task_defaults": map[string]any{"work_dir": t.TempDir(), "agent_type": "claude"},
+	})
+	if status != 201 {
+		t.Fatalf("建立任務空間 %d %s", status, body)
+	}
+	var room map[string]any
+	if err := json.Unmarshal(body, &room); err != nil {
+		t.Fatal(err)
+	}
+	roomID := room["id"].(string)
+	manager, _ := room["manager_session"].(map[string]any)
+	pmID, _ := manager["id"].(string)
+	if pmID == "" {
+		t.Fatalf("應有總管：%v", room)
+	}
+	id, _, err := database.RequestOperationApproval("room_delete", roomID, pmID, roomID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.ApproveOperation(id); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.DeleteRoomApproved(database, roomID, pmID, id); err != nil {
+		t.Fatal(err)
+	}
+	session, err := database.GetSession(pmID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session.Name != "總管 · MCP空間" {
+		t.Fatalf("MCP 刪任務空間後總管應帶空間名稱：%v", session.Name)
 	}
 }

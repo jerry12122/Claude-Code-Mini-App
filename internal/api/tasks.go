@@ -52,22 +52,20 @@ func (h *TasksHandler) List(c *fiber.Ctx) error {
 		return tasksInternal(c, "list", err)
 	}
 	out := make([]fiber.Map, 0, len(tasks))
-	needsYou, unread := 0, 0
 	for _, task := range tasks {
 		item, err := h.taskJSON(task, false)
 		if err != nil {
 			return tasksInternal(c, "list", err)
 		}
-		switch item["state"] {
-		case taskrules.StateNeedsYou:
-			needsYou++
-		case taskrules.StateResult:
-			unread++
-		}
 		out = append(out, item)
 	}
+	stats, err := taskRoomStatsByID(h.db, roomID)
+	if err != nil {
+		return tasksInternal(c, "list", err)
+	}
+	attention := stats[roomID]
 	c.Set("Cache-Control", "no-store")
-	return c.JSON(fiber.Map{"tasks": out, "needs_you": needsYou, "unread": unread})
+	return c.JSON(fiber.Map{"tasks": out, "needs_you": attention.NeedsYou, "unread": attention.Unread})
 }
 
 func (h *TasksHandler) Create(c *fiber.Ctx) error {
@@ -208,7 +206,8 @@ func readTaskRevision(c *fiber.Ctx) (int, bool) {
 func (h *TasksHandler) taskJSON(task *db.Task, detail bool) (fiber.Map, error) {
 	status := db.SessionStatusIdle
 	var session *db.Session
-	if task.SessionID != "" {
+	closed := task.Phase == taskrules.PhaseDone || task.Phase == taskrules.PhaseStopped
+	if task.SessionID != "" && (detail || !closed) {
 		s, err := h.db.GetSession(task.SessionID)
 		if err == nil {
 			session = s
