@@ -16,6 +16,7 @@ func taskManagerNote(roomID string) string {
 - 這個空間的 room_id 是 ` + roomID + `。
 - 用 create_task 派工（全域 MCP 則是 room_create_task，並帶上這個 room_id）。建好就結束這一輪，不要等待、不要輪詢任務結果。
 - 只能使用使用者在訊息裡指定的 agent 與模型，或空間設定的預設值。不要自己挑。沒有指定時先問使用者。
+- 任務權限最高跟你目前的權限一樣。沒帶 permission_mode 時沿用父任務或空間預設，再壓到這個上限。
 - 結果會由系統合併後送回。看到結果後回使用者或再派工，然後結束。
 - 不要使用 ask_session、send_message 去等任務，也沒有這類阻塞工具可用。
 - 使用者也可以自己用新增任務對話框建任務，不必經過你。`

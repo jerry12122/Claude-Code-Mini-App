@@ -79,6 +79,25 @@ func TestTaskToolsCreateWithoutBlocking(t *testing.T) {
 	if err != nil || got.IsError {
 		t.Fatalf("get_task：%v %+v", err, got)
 	}
+
+	raised, err := client.CallTool(context.Background(), &gomcp.CallToolParams{
+		Name: "create_task", Arguments: map[string]any{"title": "提高權限", "goal": "找出原因", "permission_mode": "bypassPermissions"},
+	})
+	if err != nil || raised.IsError {
+		t.Fatalf("create_task 帶 permission_mode：%v %+v", err, raised)
+	}
+	var raisedOut createdTaskOut
+	raw, _ = json.Marshal(raised.StructuredContent)
+	if err := json.Unmarshal(raw, &raisedOut); err != nil || raisedOut.TaskID == "" {
+		t.Fatalf("應立刻回 task_id：%+v %v", raised.StructuredContent, err)
+	}
+	raisedTask, err := database.GetTask(raisedOut.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raisedTask.PermissionMode == "bypassPermissions" {
+		t.Fatalf("總管 default 要求跳過授權應被壓下來：%+v", raisedTask)
+	}
 }
 
 func TestRoomTaskToolsListed(t *testing.T) {
@@ -115,8 +134,8 @@ func TestRoomTaskToolsListed(t *testing.T) {
 			continue
 		}
 		raw, _ := json.Marshal(tool.InputSchema)
-		if string(raw) != "" && (containsJSONKey(raw, "permission_mode")) {
-			t.Fatalf("create_task 不該再收 permission_mode：%s", raw)
+		if string(raw) != "" && !containsJSONKey(raw, "permission_mode") {
+			t.Fatalf("create_task 應保留 permission_mode：%s", raw)
 		}
 	}
 }

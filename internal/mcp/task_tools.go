@@ -13,17 +13,18 @@ import (
 )
 
 type taskCreateIn struct {
-	RoomID     string `json:"room_id,omitempty"`
-	Title      string `json:"title" jsonschema:"任務標題，必填"`
-	Goal       string `json:"goal,omitempty"`
-	UserText   string `json:"user_text,omitempty" jsonschema:"使用者原話；空白時用目標"`
-	AgentType  string `json:"agent_type,omitempty" jsonschema:"只能填使用者指定或空間預設的 agent，不要自己挑"`
-	Model      string `json:"model,omitempty" jsonschema:"只能填使用者指定或空間預設的模型，不要自己挑"`
-	Effort     string `json:"effort,omitempty"`
-	WorkDir    string `json:"work_dir,omitempty"`
-	Branch     string `json:"branch,omitempty"`
-	ParentID   string `json:"parent_id,omitempty"`
-	ParallelOK bool   `json:"parallel_ok,omitempty"`
+	RoomID         string `json:"room_id,omitempty"`
+	Title          string `json:"title" jsonschema:"任務標題，必填"`
+	Goal           string `json:"goal,omitempty"`
+	UserText       string `json:"user_text,omitempty" jsonschema:"使用者原話；空白時用目標"`
+	AgentType      string `json:"agent_type,omitempty" jsonschema:"只能填使用者指定或空間預設的 agent，不要自己挑"`
+	Model          string `json:"model,omitempty" jsonschema:"只能填使用者指定或空間預設的模型，不要自己挑"`
+	Effort         string `json:"effort,omitempty"`
+	PermissionMode string `json:"permission_mode,omitempty" jsonschema:"沒帶時沿用父任務或空間預設；結果不會高於總管目前的權限"`
+	WorkDir        string `json:"work_dir,omitempty"`
+	Branch         string `json:"branch,omitempty"`
+	ParentID       string `json:"parent_id,omitempty"`
+	ParallelOK     bool   `json:"parallel_ok,omitempty"`
 }
 
 type taskLookupIn struct {
@@ -43,7 +44,7 @@ func registerTaskTools(s *gomcp.Server, database *db.DB, prefix string, scope fu
 		}
 		task, err := ws.CreateRoomTask(database, roomID, ws.CreateRoomTaskInput{
 			Title: in.Title, Goal: in.Goal, UserText: in.UserText, AgentType: in.AgentType, Model: in.Model,
-			Effort: in.Effort, WorkDir: in.WorkDir, Branch: in.Branch,
+			Effort: in.Effort, PermissionMode: in.PermissionMode, WorkDir: in.WorkDir, Branch: in.Branch,
 			ParentID: in.ParentID, ParallelOK: in.ParallelOK, CreatedBy: db.TaskCreatedByManager, FromManager: true,
 		})
 		if err != nil {

@@ -161,18 +161,17 @@ func resolveCreateSettings(database *db.DB, roomID string, in CreateRoomTaskInpu
 	}
 	workDirChanged := parent != nil && workDir != strings.TrimSpace(live.WorkDir)
 	perm := inheritCreateField(parent, keys, "permission_mode", in.PermissionMode, live.PermissionMode)
+	if perm == "" {
+		perm = strings.TrimSpace(defaults.PermissionMode)
+	}
+	if perm == "" {
+		perm = "default"
+	}
+	if _, specified := keys["permission_mode"]; !specified || in.FromManager {
+		perm = agent.NormalizePermissionMode(agentType, perm)
+	}
 	if in.FromManager {
-		perm = agent.NormalizePermissionMode(agentType, managerCreatePermission(database, roomID, parent, live, defaults))
-	} else {
-		if perm == "" {
-			perm = strings.TrimSpace(defaults.PermissionMode)
-		}
-		if perm == "" {
-			perm = "default"
-		}
-		if _, specified := keys["permission_mode"]; !specified {
-			perm = agent.NormalizePermissionMode(agentType, perm)
-		}
+		perm = capManagerTaskPermission(database, roomID, agentType, perm)
 	}
 	effort := inheritCreateField(parent, keys, "effort", in.Effort, live.Effort)
 	model := inheritCreateField(parent, keys, "model", in.Model, live.Model)
@@ -292,24 +291,65 @@ func defaultSettingsApply(agentType string, defaults taskDefaults) bool {
 	return agentType == want
 }
 
-func managerCreatePermission(database *db.DB, roomID string, parent *db.Task, live parentLiveSettingsValues, defaults taskDefaults) string {
-	if parent != nil {
-		if perm := strings.TrimSpace(live.PermissionMode); perm != "" {
-			return perm
-		}
-		if perm := strings.TrimSpace(parent.PermissionMode); perm != "" {
-			return perm
-		}
+func capManagerTaskPermission(database *db.DB, roomID, taskAgent, requested string) string {
+	managerAgent, managerMode := managerSessionPermission(database, roomID)
+	return capPermissionToManager(taskAgent, requested, managerAgent, managerMode)
+}
+
+func managerSessionPermission(database *db.DB, roomID string) (string, string) {
+	pm, err := database.RoomPM(roomID)
+	if err != nil || strings.TrimSpace(pm) == "" {
+		return agent.TypeClaude, "default"
 	}
-	if perm := strings.TrimSpace(defaults.PermissionMode); perm != "" {
-		return perm
+	session, err := database.GetSession(pm)
+	if err != nil || session == nil {
+		return agent.TypeClaude, "default"
 	}
-	if pm, err := database.RoomPM(roomID); err == nil && pm != "" {
-		if session, err := database.GetSession(pm); err == nil && session != nil && strings.TrimSpace(session.PermissionMode) != "" {
-			return session.PermissionMode
+	agentType := strings.TrimSpace(session.AgentType)
+	if agentType == "" {
+		agentType = agent.TypeClaude
+	}
+	mode := strings.TrimSpace(session.PermissionMode)
+	if mode == "" {
+		mode = "default"
+	}
+	return agentType, agent.NormalizePermissionMode(agentType, mode)
+}
+
+func permissionSkipAuth(mode string) bool {
+	return mode == "bypassPermissions" || mode == "yolo"
+}
+
+func permissionRank(mode string) int {
+	switch strings.TrimSpace(mode) {
+	case "bypassPermissions", "yolo":
+		return 2
+	case "acceptEdits", "plan":
+		return 1
+	default:
+		return 0
+	}
+}
+
+func capPermissionToManager(taskAgent, requested, managerAgent, managerMode string) string {
+	requested = agent.NormalizePermissionMode(taskAgent, requested)
+	managerMode = agent.NormalizePermissionMode(managerAgent, managerMode)
+	if permissionSkipAuth(managerMode) {
+		return requested
+	}
+	if permissionSkipAuth(requested) {
+		if capped := agent.NormalizePermissionMode(taskAgent, managerMode); !permissionSkipAuth(capped) && capped == managerMode {
+			return capped
 		}
+		return "default"
 	}
-	return "default"
+	if permissionRank(requested) > permissionRank(managerMode) {
+		if capped := agent.NormalizePermissionMode(taskAgent, managerMode); permissionRank(capped) <= permissionRank(managerMode) {
+			return capped
+		}
+		return "default"
+	}
+	return requested
 }
 
 func parentTaskForCreate(database *db.DB, roomID, parentID string) (*db.Task, error) {

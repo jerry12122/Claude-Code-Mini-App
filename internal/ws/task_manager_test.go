@@ -96,7 +96,7 @@ func TestCreateRoomTaskFromManagerRequiresAgent(t *testing.T) {
 	}
 }
 
-func TestCreateRoomTaskManagerIgnoresPermissionAndDefaultModelMismatch(t *testing.T) {
+func TestCreateRoomTaskManagerCapsPermissionAndDefaultModelMismatch(t *testing.T) {
 	database, err := db.Open(t.TempDir() + "/manager-perm.db")
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +126,7 @@ func TestCreateRoomTaskManagerIgnoresPermissionAndDefaultModelMismatch(t *testin
 		t.Fatal(err)
 	}
 	if task.PermissionMode == "bypassPermissions" {
-		t.Fatalf("總管不該自行提高權限：%+v", task)
+		t.Fatalf("總管 default 要求跳過授權應被壓下來：%+v", task)
 	}
 	if task.Model != "" || task.Effort != "" {
 		t.Fatalf("agent 與空間預設不同時不該帶預設模型：%+v", task)
@@ -141,6 +141,45 @@ func TestCreateRoomTaskManagerIgnoresPermissionAndDefaultModelMismatch(t *testin
 	}
 	if plain.Model != "" {
 		t.Fatalf("明確選預設模型應保持空白：%+v", plain)
+	}
+
+	if err := database.UpdatePermissionMode(pm, "bypassPermissions"); err != nil {
+		t.Fatal(err)
+	}
+	skipped, err := CreateRoomTask(database, room.ID, CreateRoomTaskInput{
+		Title: "跳過", Goal: "找出原因", AgentType: "claude", PermissionMode: "bypassPermissions",
+		WorkDir: dir, CreatedBy: db.TaskCreatedByManager, FromManager: true,
+		Specified: map[string]struct{}{"agent_type": {}, "permission_mode": {}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if skipped.PermissionMode != "bypassPermissions" {
+		t.Fatalf("總管跳過授權時任務可以跳過：%+v", skipped)
+	}
+
+	if err := database.UpdatePermissionMode(pm, "default"); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := CreateRoomTask(database, room.ID, CreateRoomTaskInput{
+		Title: "父任務", Goal: "先做", AgentType: "claude", PermissionMode: "bypassPermissions",
+		WorkDir: dir, Specified: map[string]struct{}{"agent_type": {}, "permission_mode": {}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parent.PermissionMode != "bypassPermissions" {
+		t.Fatalf("使用者自建任務不受總管上限影響：%+v", parent)
+	}
+	child, err := CreateRoomTask(database, room.ID, CreateRoomTaskInput{
+		Title: "子任務", Goal: "接續", ParentID: parent.ID,
+		WorkDir: dir, CreatedBy: db.TaskCreatedByManager, FromManager: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if child.PermissionMode == "bypassPermissions" {
+		t.Fatalf("父任務權限比總管高時也應壓下來：%+v", child)
 	}
 }
 
