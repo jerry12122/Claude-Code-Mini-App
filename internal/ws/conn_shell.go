@@ -326,6 +326,23 @@ func (h *wsConn) runShell(line string) {
 	h.startShellGoroutine(line, absDir)
 }
 
+// takeShellPendingJSON 原子取走目前這筆待確認。沒取到表示已被其他請求處理，呼叫端應直接返回、不改狀態。
+func (h *wsConn) takeShellPendingJSON(expected string) bool {
+	taken, err := h.database.TakeShellPending(h.sessionID, expected)
+	if err != nil {
+		slog.Info(fmt.Sprintf("[ws] TakeShellPending: %v", err))
+		return false
+	}
+	return taken
+}
+
+func (h *wsConn) finishTakenShellPendingIdle() {
+	if err := h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusIdle); err != nil {
+		slog.Info(fmt.Sprintf("[ws] UpdateSessionStatus idle (shell pending): %v", err))
+	}
+	h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
+}
+
 func (h *wsConn) handleShellAllowExecute(remember bool) {
 	release, err := admitWork()
 	if err != nil {
@@ -333,10 +350,6 @@ func (h *wsConn) handleShellAllowExecute(remember bool) {
 		return
 	}
 	defer release()
-	taskCancel(h.sessionID)
-	if err := h.database.FinalizePendingMessagesForSession(h.sessionID); err != nil {
-		slog.Info(fmt.Sprintf("[ws] FinalizePendingMessagesForSession (shell allow): %v", err))
-	}
 
 	sess, err := h.database.GetSession(h.sessionID)
 	if err != nil {
@@ -344,30 +357,34 @@ func (h *wsConn) handleShellAllowExecute(remember bool) {
 		h.broadcast(serverMsg{Type: "error", Content: err.Error()})
 		return
 	}
-	if strings.TrimSpace(sess.ShellPending) == "" {
+	pendingJSON := sess.ShellPending
+	if strings.TrimSpace(pendingJSON) == "" {
 		return
 	}
 	var p shellPendingPayload
-	if err := json.Unmarshal([]byte(sess.ShellPending), &p); err != nil {
+	if err := json.Unmarshal([]byte(pendingJSON), &p); err != nil {
+		if !h.takeShellPendingJSON(pendingJSON) {
+			return
+		}
 		slog.Info(fmt.Sprintf("[ws] shell_pending JSON: %v", err))
-		clearShellPending(h.database, h.sessionID)
-		_ = h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusIdle)
 		h.broadcast(serverMsg{Type: "error", Content: "Shell 待確認資料損壞"})
-		h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
+		h.finishTakenShellPendingIdle()
 		return
 	}
 	line := strings.TrimSpace(p.Line)
 	if line == "" {
-		clearShellPending(h.database, h.sessionID)
-		_ = h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusIdle)
-		h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
+		if !h.takeShellPendingJSON(pendingJSON) {
+			return
+		}
+		h.finishTakenShellPendingIdle()
 		return
 	}
 	if shell.LineContainsShellChaining(line) {
+		if !h.takeShellPendingJSON(pendingJSON) {
+			return
+		}
 		h.broadcast(serverMsg{Type: "error", Content: "不允許指令串接、管線或換行（&&、||、|、; 等）"})
-		clearShellPending(h.database, h.sessionID)
-		_ = h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusIdle)
-		h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
+		h.finishTakenShellPendingIdle()
 		return
 	}
 	absDir, err := resolveShellWorkDir(sess)
@@ -375,11 +392,19 @@ func (h *wsConn) handleShellAllowExecute(remember bool) {
 		h.broadcast(serverMsg{Type: "error", Content: err.Error()})
 		return
 	}
+	// 先原子取走待確認，沒取到的重複請求直接忽略，避免 FinalizePending 把剛啟動的指令標成已中止。
+	if !h.takeShellPendingJSON(pendingJSON) {
+		return
+	}
+	// 允許前若還有殘留的 agent 回合就取消；此時指令尚未啟動，不會誤殺這次 Shell。
+	taskCancel(h.sessionID)
+	if err := h.database.FinalizePendingMessagesForSession(h.sessionID); err != nil {
+		slog.Info(fmt.Sprintf("[ws] FinalizePendingMessagesForSession (shell allow): %v", err))
+	}
 	if remember {
 		if err := h.database.AddShellWorkdirCommand(absDir, p.Cmd); err != nil {
 			slog.Info(fmt.Sprintf("[ws] AddShellWorkdirCommand: %v", err))
 		}
 	}
-	clearShellPending(h.database, h.sessionID)
 	h.startShellGoroutine(line, absDir)
 }
