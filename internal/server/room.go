@@ -52,6 +52,11 @@ func (r roomRuntime) registerRoutes(app *fiber.App, auth fiber.Handler, quotaSvc
 	h.NotifyQueue = func(sessionID string) {
 		ws.BroadcastQueue(r.db, sessionID)
 	}
+	h.OnSharesRevoked = func(ids []int64) {
+		for _, id := range ids {
+			ws.KickShare(id)
+		}
+	}
 	app.Get("/rooms", auth, h.List)
 	app.Post("/rooms", auth, h.Create)
 	app.Get("/rooms/:id", auth, h.Get)

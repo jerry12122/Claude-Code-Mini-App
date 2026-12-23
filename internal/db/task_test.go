@@ -113,6 +113,39 @@ func TestStartQueuedTaskDoesNotOverrideStop(t *testing.T) {
 	}
 }
 
+func TestStopQueuedTaskDoesNotOverrideStart(t *testing.T) {
+	d, err := Open(t.TempDir() + "/stop.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	room, err := d.CreateRoom("任務空間", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := d.CreateTask(Task{RoomID: room.ID, Title: "排隊", SessionID: "s1", Phase: "queued"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := d.StartQueuedTask(task.ID); err != nil || !ok {
+		t.Fatalf("應先啟動排隊任務 ok=%v err=%v", ok, err)
+	}
+	_, stopped, err := d.StopQueuedTask(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stopped {
+		t.Fatal("已啟動的任務不該被刪除流程改回 stopped")
+	}
+	got, err := d.GetTask(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Phase != "active" {
+		t.Fatalf("phase=%s", got.Phase)
+	}
+}
+
 func TestLatestAssistantTextPrefersResultAndIgnoresShell(t *testing.T) {
 	d, err := Open(t.TempDir() + "/result.db")
 	if err != nil {

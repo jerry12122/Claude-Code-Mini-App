@@ -1,31 +1,101 @@
-/** 任務模式空間的任務列表。「需要你」排最上面，完成的收起來，標題一行。 */
+/** 任務模式空間的任務列表。「需要你」排最上面，完成的收起來，標題一行。
+ *  有結果的列直接顯示打勾；其餘操作在 ⋯ 選單（手機可長按）。 */
+
+function TaskDeleteDialog({ task, tasks, onClose, onDeleted }) {
+  const confirmDelete = async () => {
+    try {
+      await deleteRoomTask(task);
+    } catch (err) {
+      return (err && err.message) || '刪除任務失敗';
+    }
+    onDeleted(task);
+    return '';
+  };
+  return (
+    <ConfirmDialog
+      title={`刪除任務「${task.title}」？`}
+      description={taskDeleteDescription(task, tasks)}
+      confirmLabel="確認刪除"
+      busyLabel="刪除中…"
+      onConfirm={confirmDelete}
+      onClose={onClose}
+    />
+  );
+}
 
 function TasksSection({ room, activeTaskId, onOpenTask, touch }) {
-  const { tasks, error, loaded } = useRoomTasks(room.id);
+  const { tasks, error, loaded, reload } = useRoomTasks(room.id);
   const [doneOpen, setDoneOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [formParent, setFormParent] = useState(null);
+  const [menu, setMenu] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const [busyId, setBusyId] = useState('');
   const { open, done } = splitTasksForList(tasks);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const menuTask = menu ? tasks.find((item) => item.id === menu.taskId) : null;
 
   const openTask = (taskId) => {
     rememberOpenTask(room.id, taskId);
     onOpenTask(room.id, taskId);
   };
 
+  const notifyChanged = (taskId) => {
+    window.dispatchEvent(new CustomEvent(TASKS_CHANGED_EVENT, { detail: { room_id: room.id, task_id: taskId } }));
+  };
+
+  const runAction = async (task, action) => {
+    if (!task || busyId) return;
+    setBusyId(task.id);
+    try {
+      await postTaskAction(task, action);
+      notifyChanged(task.id);
+    } catch (err) {
+      if (!(await handleTaskConflict(err, reload))) {
+        showToast((err && err.message) || '更新任務失敗', { error: true });
+      }
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const bindLongPress = useLongPress((payload) => setMenu(payload));
+
+  const menuItems = menuTask ? taskMenuActions(menuTask).map((action) => {
+    if (action === 'done') return { label: '完成', onSelect: () => runAction(menuTask, 'done') };
+    if (action === 'cancel') return { label: '停止', danger: true, onSelect: () => runAction(menuTask, 'cancel') };
+    if (action === 'reopen') return { label: '重新打開', onSelect: () => runAction(menuTask, 'reopen') };
+    if (action === 'continue') return { label: '接續這個任務', onSelect: () => { setFormParent(menuTask); setFormOpen(true); } };
+    return { label: '刪除', danger: true, onSelect: () => setDeleting(menuTask) };
+  }) : [];
+
   const renderTask = (task) => {
     const active = task.id === activeTaskId;
     const stateLabel = taskStateLabel(task.state);
+    const press = bindLongPress({ taskId: task.id });
     return (
       <li key={task.id}>
-        <button type="button" onClick={() => openTask(task.id)} aria-current={active ? 'true' : undefined}
-          title={`${task.title}（${stateLabel}）`}
-          className={'task-list-item flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400 ' +
-            (active ? 'bg-ra-active text-ra-t1' : 'text-ra-t3 hover:bg-ra-raised')}>
-          {task.state === 'needs_you' ? <span className="ra-status-ask" title="等你" aria-label="等你" /> : (
-            <span className={'ra-status-dot ' + (task.state === 'running' ? 'running' : task.state === 'result' ? 'unread' : '')} aria-hidden="true" />
-          )}
-          <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium leading-snug">{task.title}</span>
-          <span className="shrink-0 text-[11px] text-ra-t4">{stateLabel}</span>
-        </button>
+        <div className={'flex min-w-0 items-center rounded-lg ' + (active ? 'bg-ra-active' : '')}>
+          <button type="button" onClick={() => openTask(task.id)} aria-current={active ? 'true' : undefined}
+            title={`${task.title}（${stateLabel}）`}
+            {...press}
+            className={'task-list-item flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400 ' +
+              (active ? 'text-ra-t1' : 'text-ra-t3 hover:bg-ra-raised')}>
+            {task.state === 'needs_you' ? <span className="ra-status-ask" title="等你" aria-label="等你" /> : (
+              <span className={'ra-status-dot ' + (task.state === 'running' ? 'running' : task.state === 'result' ? 'unread' : '')} aria-hidden="true" />
+            )}
+            <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium leading-snug">{task.title}</span>
+            <span className="shrink-0 text-[11px] text-ra-t4">{stateLabel}</span>
+          </button>
+          {task.state === 'result' ? (
+            <button type="button" disabled={busyId === task.id} aria-label={`標記完成：${task.title}`} title="標記完成"
+              onClick={(e) => { e.stopPropagation(); runAction(task, 'done'); }}
+              className="task-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-emerald-400 hover:bg-emerald-500/10">✓</button>
+          ) : null}
+          <button type="button" data-context-surface aria-label={`更多操作：${task.title}`} aria-haspopup="menu"
+            className="task-icon-btn task-list-menu flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ra-t4 hover:bg-ra-raised hover:text-ra-t1"
+            onClick={(e) => { e.stopPropagation(); setMenu(openContextPayload(e, { taskId: task.id }, touch)); }}>⋯</button>
+        </div>
       </li>
     );
   };
@@ -34,7 +104,7 @@ function TasksSection({ room, activeTaskId, onOpenTask, touch }) {
     <div className="task-list mt-0.5" data-task-list={room.id}>
       <div className="flex items-center gap-1 px-1">
         <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-ra-t4">任務</span>
-        <button type="button" onClick={() => setFormOpen(true)} aria-label={`新增任務：${room.name}`} title="新增任務"
+        <button type="button" onClick={() => { setFormParent(null); setFormOpen(true); }} aria-label={`新增任務：${room.name}`} title="新增任務"
           className="task-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[16px] font-semibold text-violet-400 hover:bg-violet-500/10">＋</button>
       </div>
       {error ? <div role="alert" className="px-2 pb-1 text-[11px] text-red-300">{error}</div> : null}
@@ -50,9 +120,19 @@ function TasksSection({ room, activeTaskId, onOpenTask, touch }) {
           {doneOpen ? <ul className="space-y-0.5">{done.map(renderTask)}</ul> : null}
         </div>
       ) : null}
+      <ContextMenu menu={menuTask ? menu : null} items={menuItems} onClose={closeMenu} label="任務操作" />
       {formOpen ? (
-        <TaskFormModal roomId={room.id} defaults={room.task_defaults} onClose={() => setFormOpen(false)}
-          onCreated={(task) => { setFormOpen(false); if (task && task.id) openTask(task.id); }} />
+        <TaskFormModal roomId={room.id} defaults={room.task_defaults} parent={formParent} onClose={() => { setFormOpen(false); setFormParent(null); }}
+          onCreated={(task) => { setFormOpen(false); setFormParent(null); if (task && task.id) openTask(task.id); }} />
+      ) : null}
+      {deleting ? (
+        <TaskDeleteDialog task={deleting} tasks={tasks} onClose={() => setDeleting(null)}
+          onDeleted={(task) => {
+            setDeleting(null);
+            if (task.id === activeTaskId) openTask(TASK_MANAGER_VIEW);
+            notifyChanged(task.id);
+            showToast('已刪除任務，資料夾裡的檔案未受影響');
+          }} />
       ) : null}
     </div>
   );

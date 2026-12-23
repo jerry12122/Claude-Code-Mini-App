@@ -21,7 +21,7 @@ const g = vm.runInContext(`({
   roomTasksUrl, taskUrl, taskActionUrl, roomIsTasksMode, rememberRoomModes, roomIsTasksModeId,
   splitTasksForList, pickDefaultTaskId, taskStateLabel, taskFormInit, taskFormInitFromParent, taskFormError, taskFormBody,
   taskChatSession, taskCanCancel, taskCanDone, taskCanReopen, TASKS_CHANGED_EVENT, TASK_MANAGER_VIEW, taskManagerSession,
-  collectRoomMembers,
+  collectRoomMembers, taskMenuActions, taskDeleteDescription, taskUnstartedFollowUps,
 })`, ctx);
 
 test('任務網址會編碼識別碼', () => {
@@ -133,6 +133,13 @@ test('聊天畫面優先使用任務附上的 session', () => {
   assert.equal(g.taskCanDone({ state: 'result' }), true);
   assert.equal(g.taskCanDone({ state: 'stopped' }), false);
   assert.equal(g.taskCanReopen({ state: 'done' }), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(g.taskMenuActions({ state: 'result' }))), ['done', 'cancel', 'continue', 'delete']);
+  assert.deepEqual(JSON.parse(JSON.stringify(g.taskMenuActions({ state: 'queued' }))), ['cancel', 'continue', 'delete']);
+  assert.deepEqual(JSON.parse(JSON.stringify(g.taskMenuActions({ state: 'done' }))), ['reopen', 'continue', 'delete']);
+  assert.equal(g.taskDeleteDescription({ id: 't1', state: 'result' }, []), '任務和對話會刪除，無法復原。資料夾裡的檔案不會動。');
+  assert.match(g.taskDeleteDescription({ id: 't1', state: 'running' }, []), /會先停止再刪除/);
+  assert.match(g.taskDeleteDescription({ id: 't1', state: 'result' }, [{ id: 't2', parent_id: 't1', phase: 'queued', state: 'queued' }]), /拿不到這個任務的結論/);
+  assert.equal(g.taskUnstartedFollowUps([{ id: 't2', parent_id: 't1', phase: 'active', state: 'running' }], 't1').length, 0);
 });
 
 test('新檔已依依賴順序登記，對話框使用原生 dialog', () => {
@@ -200,7 +207,20 @@ test('SessionView 只轉發 tasks_changed，app 依模式切換畫面', () => {
   assert.match(app, /openTarget=\{settingsTarget\}/);
   assert.match(read('ui/SettingsModal.js'), /task-mode-settings/);
   assert.match(read('ui/GeneralSettings.js'), /id="task-mode-settings"/);
-  assert.doesNotMatch(read('session/TasksSection.js'), /TASK_MANAGER_VIEW/);
+  assert.match(read('session/TasksSection.js'), /openTask\(TASK_MANAGER_VIEW\)/);
+  const list = read('session/TasksSection.js');
+  assert.match(list, /task.state === 'result'/);
+  assert.match(list, /標記完成/);
+  assert.match(list, /ContextMenu/);
+  assert.match(list, /useLongPress/);
+  assert.match(list, /ConfirmDialog|TaskDeleteDialog/);
+  assert.match(list, /handleTaskConflict/);
+  assert.match(view, /更多操作/);
+  assert.match(view, /TaskDeleteDialog/);
+  assert.match(view, /handleTaskConflict/);
+  assert.match(read('hooks/useTasks.js'), /method: 'DELETE'/);
+  assert.match(read('hooks/useTasks.js'), /res\.status === 404/);
+  assert.match(read('hooks/useTasks.js'), /rememberOpenTask\(roomId, TASK_MANAGER_VIEW\)/);
   assert.doesNotMatch(view, /new WebSocket/);
   assert.doesNotMatch(view, /matchMedia/);
   const members = read('session/TaskMembers.js');

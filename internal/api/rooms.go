@@ -40,6 +40,8 @@ type RoomsHandler struct {
 	BatchQueued   func(context.Context, string, string, string, []db.QueueBatchItem, string) (string, error)
 	UpdateMembers func(context.Context, string, *string, *[]db.RoomMember, ...string) error
 	NotifyQueue   func(sessionID string)
+	// OnSharesRevoked 在刪除任務會話而撤銷其分享後呼叫；可為 nil。
+	OnSharesRevoked func(shareIDs []int64)
 }
 
 func NewRoomsHandler(database *db.DB, q QuotaReader) *RoomsHandler {
@@ -381,9 +383,12 @@ func (h *RoomsHandler) Delete(c *fiber.Ctx) error {
 		return h.writeErr(c, "delete", err)
 	}
 	pmID, _ := h.db.RoomPM(id)
+	if err := ws.InterruptRoomTaskSessionsAndWait(c.UserContext(), h.db, id); err != nil {
+		return jsonErr(c, 409, err.Error())
+	}
 	if tasks, err := h.db.ListRoomTasks(id); err == nil {
 		for _, task := range tasks {
-			ws.InterruptTaskSession(h.db, task.SessionID)
+			revokeTaskSessionShares(h.db, task.SessionID, h.OnSharesRevoked)
 		}
 	}
 	if err := h.db.DeleteRoomTasks(id); err != nil {

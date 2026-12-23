@@ -172,6 +172,32 @@ function taskCanReopen(task) {
   return state === 'done' || state === 'stopped';
 }
 
+function taskIsRunning(task) {
+  const state = task && task.state;
+  return state === 'running' || state === 'needs_you';
+}
+
+function taskUnstartedFollowUps(tasks, parentId) {
+  return (Array.isArray(tasks) ? tasks : []).filter((item) => item && item.parent_id === parentId && (item.phase === 'queued' || item.state === 'queued'));
+}
+
+function taskDeleteDescription(task, tasks) {
+  const parts = ['任務和對話會刪除，無法復原。資料夾裡的檔案不會動。'];
+  if (taskIsRunning(task)) parts.push('這個任務正在跑，會先停止再刪除。');
+  const waiting = taskUnstartedFollowUps(tasks, task && task.id);
+  if (waiting.length) parts.push('還沒開始的接續任務拿不到這個任務的結論。');
+  return parts.join('');
+}
+
+function taskMenuActions(task) {
+  const items = [];
+  if (taskCanDone(task)) items.push('done');
+  if (taskCanCancel(task)) items.push('cancel');
+  if (taskCanReopen(task)) items.push('reopen');
+  items.push('continue', 'delete');
+  return items;
+}
+
 function taskFormInit(defaults) {
   const d = defaults || {};
   return {
@@ -303,7 +329,7 @@ function useRoomTasks(roomId) {
   return { tasks, needsYou, unread, error, loaded, reload: load };
 }
 
-function useTaskDetail(taskId) {
+function useTaskDetail(taskId, roomId) {
   const [task, setTask] = useState(null);
   const [error, setError] = useState('');
   const generation = useRef(0);
@@ -314,7 +340,17 @@ function useTaskDetail(taskId) {
     try {
       const res = await apiFetch(taskUrl(taskId));
       if (mine !== generation.current) return;
-      if (!res.ok) { setError(await taskReadError(res, '載入任務失敗')); setTask(null); return; }
+      if (!res.ok) {
+        if (res.status === 404 && roomId) {
+          rememberOpenTask(roomId, TASK_MANAGER_VIEW);
+          setTask(null);
+          setError('');
+          return;
+        }
+        setError(await taskReadError(res, '載入任務失敗'));
+        setTask(null);
+        return;
+      }
       const data = await res.json();
       if (mine !== generation.current) return;
       setTask(data);
@@ -322,7 +358,7 @@ function useTaskDetail(taskId) {
     } catch (_) {
       if (mine === generation.current) setError('載入任務失敗');
     }
-  }, [taskId]);
+  }, [taskId, roomId]);
 
   useEffect(() => {
     load();
@@ -344,8 +380,28 @@ async function postTaskAction(task, action) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ revision: task.revision }),
   });
-  if (!res.ok) throw new Error(await taskReadError(res, '更新任務失敗'));
+  if (!res.ok) {
+    const err = new Error(await taskReadError(res, '更新任務失敗'));
+    err.status = res.status;
+    throw err;
+  }
   return res.json();
+}
+
+async function deleteRoomTask(task) {
+  const res = await apiFetch(taskUrl(task.id), { method: 'DELETE' });
+  if (!res.ok && res.status !== 404) {
+    const err = new Error(await taskReadError(res, '刪除任務失敗'));
+    err.status = res.status;
+    throw err;
+  }
+}
+
+async function handleTaskConflict(err, reload) {
+  if (!err || err.status !== 409) return false;
+  if (typeof reload === 'function') await reload();
+  if (typeof showToast === 'function') showToast(err.message || '任務已被更新，請重新整理後再試', { error: true });
+  return true;
 }
 
 async function createRoomTask(roomId, form) {

@@ -116,7 +116,9 @@ def live_tasks():
 
 
 def task_detail(task_id):
-    task = next(item for item in live_tasks() if item["id"] == task_id)
+    task = next((item for item in live_tasks() if item["id"] == task_id), None)
+    if task is None:
+        return None
     agents = [
         {"session_id": "s1", "agent_type": task["agent_type"], "model": task["model"], "reason": "start",
          "joined_at": "2026-12-22T08:00:00Z", "left_at": ""},
@@ -139,7 +141,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_PATCH(self):
         self.serve()
 
+    def do_DELETE(self):
+        self.serve()
+
     def serve(self):
+        global TASKS_LIVE
         parsed = urlparse(self.path)
         path, method = parsed.path, self.command
         if path in ("/", "/index.html"):
@@ -212,10 +218,36 @@ class Handler(BaseHTTPRequestHandler):
             json_response(self, 201, task_detail("t-need"))
             return
         if re.fullmatch(r"/tasks/[^/]+", path) and method == "GET":
-            json_response(self, 200, task_detail(path.rsplit("/", 1)[1]))
+            detail = task_detail(path.rsplit("/", 1)[1])
+            if detail is None:
+                json_response(self, 404, {"error": "找不到任務"})
+                return
+            json_response(self, 200, detail)
             return
         if re.fullmatch(r"/tasks/[^/]+/(cancel|done|reopen)", path) and method == "POST":
-            json_response(self, 200, task_detail(path.split("/")[2]))
+            task_id, action = path.split("/")[2], path.rsplit("/", 1)[1]
+            updated = []
+            current = None
+            for item in live_tasks():
+                row = dict(item)
+                if row["id"] == task_id:
+                    if action == "done":
+                        row["phase"], row["state"] = "done", "done"
+                    elif action == "cancel":
+                        row["phase"], row["state"] = "stopped", "stopped"
+                    elif action == "reopen":
+                        row["phase"], row["state"] = "queued", "queued"
+                    row["revision"] = int(row.get("revision") or 0) + 1
+                    current = row
+                updated.append(row)
+            TASKS_LIVE = updated
+            json_response(self, 200, task_detail(task_id) if current is None else {**task_detail(task_id), **current})
+            return
+        if re.fullmatch(r"/tasks/[^/]+", path) and method == "DELETE":
+            task_id = path.rsplit("/", 1)[1]
+            TASKS_LIVE = [item for item in live_tasks() if item["id"] != task_id]
+            self.send_response(204)
+            self.end_headers()
             return
         if path == "/work-dirs":
             json_response(self, 200, ["/tmp/app"])
@@ -322,6 +354,7 @@ def assert_no_overflow(page, label, require_touch=False):
 
 def main():
     global bundle_js, TASKS_MODE, TASKS_LIVE
+
     bundle_js = compile_bundle()
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -473,6 +506,52 @@ def main():
                 expect(page.locator(".task-screen")).to_contain_text("執行中")
                 page.locator("[data-task-screen='r1']").get_by_role("button", name="任務空間", exact=True).click()
                 expect(page.locator(".task-screen h1")).to_contain_text("任務空間")
+                ctx.close()
+
+                TASKS_LIVE = [dict(item) for item in TASKS] + [{
+                    "id": "t-result", "room_id": "r1", "parent_id": "", "title": "有結果的任務",
+                    "goal": "", "phase": "active", "state": "result", "stop_reason": "",
+                    "session_id": "s1", "agent_type": "claude", "agent_profile": "", "model": "", "effort": "",
+                    "permission_mode": "default", "work_dir": "/tmp/app", "parallel_ok": False,
+                    "unread_count": 0, "revision": 5, "created_at": "2026-12-22T08:02:00Z",
+                    "started_at": "", "ended_at": "", "result_text": "做完了",
+                    "agents": [{"session_id": "s1", "agent_type": "claude", "model": "", "joined_at": "2026-12-22T08:02:00Z", "status": "idle"}],
+                }]
+                ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+                events = []
+                attach_sockets(ctx, events)
+                page = ctx.new_page()
+                page.on("pageerror", lambda err: errors.append(f"done-delete: {err}"))
+                open_app(page, origin)
+                page.locator("button.room-list-open", has_text="任務空間").click()
+                expect(page.locator("[data-task-screen='r1']")).to_be_visible(timeout=10000)
+                expect(page.get_by_role("button", name="標記完成：有結果的任務")).to_be_visible()
+                page.get_by_role("button", name="標記完成：有結果的任務").click()
+                expect(page.get_by_role("button", name="完成 2")).to_be_visible()
+                page.get_by_role("button", name="更多操作：執行中的長標題不能撐破側欄或任務列").click()
+                menu = page.get_by_role("menu", name="任務操作")
+                expect(menu.get_by_role("menuitem", name="完成")).to_be_visible()
+                expect(menu.get_by_role("menuitem", name="停止")).to_be_visible()
+                expect(menu.get_by_role("menuitem", name="刪除")).to_be_visible()
+                expect(menu.get_by_role("menuitem", name="重新打開")).to_have_count(0)
+                menu.get_by_role("menuitem", name="刪除").click()
+                confirm = page.locator("dialog.ra-dialog-confirm")
+                expect(confirm).to_be_visible()
+                expect(confirm).to_contain_text("任務和對話會刪除")
+                expect(confirm).to_contain_text("無法復原")
+                expect(confirm).to_contain_text("資料夾裡的檔案不會動")
+                expect(confirm).to_contain_text("會先停止再刪除")
+                confirm.get_by_role("button", name="取消").click()
+                expect(confirm).to_have_count(0)
+                page.locator("[data-task-list='r1'] .task-list-item", has_text="執行中的長標題").click()
+                expect(page.locator(".task-screen h1")).to_contain_text("執行中的長標題")
+                page.locator("[data-task-screen='r1'] header").get_by_role("button", name="更多操作：執行中的長標題不能撐破側欄或任務列").click()
+                page.get_by_role("menu", name="任務操作").get_by_role("menuitem", name="刪除").click()
+                confirm = page.locator("dialog.ra-dialog-confirm")
+                expect(confirm).to_be_visible()
+                confirm.get_by_role("button", name="確認刪除").click()
+                expect(page.locator(".task-screen h1")).to_contain_text("任務空間")
+                expect(page.locator("[data-task-list='r1']")).not_to_contain_text("執行中的長標題")
                 ctx.close()
             finally:
                 browser.close()
