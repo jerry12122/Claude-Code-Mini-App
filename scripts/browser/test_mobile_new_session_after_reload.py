@@ -71,7 +71,7 @@ def test_plus_opens_composer_after_reload_from_chat(page, login):
     page.reload()
     back = page.get_by_role("button", name="回到會話列表")
     plus = _plus(page)
-    expect(back.or_(plus)).to_be_visible()
+    expect(back.or_(plus).first).to_be_visible()
     if back.count() and back.first.is_visible():
         back.first.click()
     expect(plus).to_be_visible()

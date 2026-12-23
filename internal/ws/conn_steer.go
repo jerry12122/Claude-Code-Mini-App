@@ -123,7 +123,8 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 		return
 	}
 	if err := deliverSteer(box, prompt); err != nil {
-		if delErr := d.database.DeleteImageMessage(d.sessionID, steerMsg.ID, input.AttachmentIDs); delErr != nil {
+		// 只刪插話列。附件留給接著的排隊，這時還沒有佇列引用，傳 ID 會把附件列一起刪掉。
+		if delErr := d.database.DeleteImageMessage(d.sessionID, steerMsg.ID, nil); delErr != nil {
 			slog.Info(fmt.Sprintf("[ws] 撤回未送出的插話: %v", delErr))
 		}
 		locked = false

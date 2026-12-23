@@ -1,10 +1,13 @@
 package ws
 
 import (
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/media"
 )
 
 func TestSteerDeliversDuringClaudeTurn(t *testing.T) {
@@ -144,6 +147,53 @@ func TestSteerWriteFailureLeavesNoHistory(t *testing.T) {
 	client.await(t, "queued after write failure", func(m map[string]any) bool {
 		return m["type"] == "steer_result" && m["value"] == "queue"
 	})
+	msgs, err := database.ListMessages(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range msgs {
+		if m.Role == "user" && m.Kind == db.MessageKindSteer {
+			t.Fatalf("寫入失敗仍留下插話列: %+v", m)
+		}
+	}
+	client.send(t, map[string]any{"type": "interrupt"})
+	waitFor(t, "failsteer ended", func() bool { return !taskIsActive(s.ID) })
+}
+
+func TestSteerWriteFailureKeepsAttachmentsForQueue(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	old := media.WorkspaceDir
+	media.WorkspaceDir = t.TempDir()
+	t.Cleanup(func() { media.WorkspaceDir = old })
+	s, err := database.CreateSession("steer", "", t.TempDir(), "bypassPermissions", agent.TypeClaude, nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := media.SaveUpload(s.ID, "note.txt", strings.NewReader("note"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.AddAttachment(&db.Attachment{ID: "steer-file", SessionID: s.ID, Name: "note.txt", StorageName: filepath.Base(p), MimeType: "text/plain", Size: 4}); err != nil {
+		t.Fatal(err)
+	}
+	client := dialClient(t, wsURL(s.ID))
+	client.await(t, "sync", isType("sync"))
+	client.send(t, map[string]any{"type": "input", "data": "failsteer 先做 A"})
+	waitFor(t, "turn running", func() bool { return taskIsActive(s.ID) })
+	client.send(t, map[string]any{"type": "steer", "data": "沒寫進去", "request_id": "steer-fail-file", "attachment_ids": []string{"steer-file"}})
+	client.await(t, "queued after write failure", func(m map[string]any) bool {
+		return m["type"] == "steer_result" && m["value"] == "queue"
+	})
+	if _, err := database.GetAttachment(s.ID, "steer-file"); err != nil {
+		t.Fatalf("寫入失敗後附件被刪: %v", err)
+	}
+	queue, err := database.ListQueuedMessages(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(queue) != 1 || len(queue[0].AttachmentIDs) != 1 || queue[0].AttachmentIDs[0] != "steer-file" {
+		t.Fatalf("排隊應保留附件: %+v", queue)
+	}
 	msgs, err := database.ListMessages(s.ID)
 	if err != nil {
 		t.Fatal(err)
