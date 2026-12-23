@@ -12,10 +12,31 @@ import (
 type SettingsHandler struct {
 	db                      *db.DB
 	quotaGuardConfigPercent float64
+	taskGlobalConfig        int
+	taskPerAgentConfig      int
 }
 
 func NewSettingsHandler(database *db.DB, quotaGuardConfigPercent float64) *SettingsHandler {
-	return &SettingsHandler{db: database, quotaGuardConfigPercent: quotaGuardConfigPercent}
+	return &SettingsHandler{
+		db:                      database,
+		quotaGuardConfigPercent: quotaGuardConfigPercent,
+		taskGlobalConfig:        db.DefaultTaskGlobalLimit,
+		taskPerAgentConfig:      db.DefaultTaskPerAgentLimit,
+	}
+}
+
+// SetTaskLimitConfig 注入 config.yaml 的任務上限，供尚未在畫面存過時當有效值。
+func (h *SettingsHandler) SetTaskLimitConfig(global, perAgent int) {
+	if global > 0 {
+		h.taskGlobalConfig = global
+	}
+	if perAgent > 0 {
+		h.taskPerAgentConfig = perAgent
+	}
+}
+
+func (h *SettingsHandler) effectiveGeneral() (db.GeneralSettings, error) {
+	return h.db.EffectiveGeneralSettingsWithTasks(h.quotaGuardConfigPercent, h.taskGlobalConfig, h.taskPerAgentConfig)
 }
 
 // GetAppearance GET /settings/appearance
@@ -36,9 +57,9 @@ func (h *SettingsHandler) PutAppearance(c *fiber.Ctx) error {
 	return c.JSON(res)
 }
 
-// GetGeneral GET /settings/general — 回傳有效值（含尚未儲存時由 config 百分比推得的守門設定）。
+// GetGeneral GET /settings/general — 回傳有效值（含尚未儲存時由 config 推得的守門與任務上限）。
 func (h *SettingsHandler) GetGeneral(c *fiber.Ctx) error {
-	res, err := h.db.EffectiveGeneralSettings(h.quotaGuardConfigPercent)
+	res, err := h.effectiveGeneral()
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
@@ -61,7 +82,7 @@ func (h *SettingsHandler) PutGeneral(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 	res, err := h.db.PutGeneralSettings(c.Body())
-	if errors.Is(err, db.ErrInvalidQueueDelivery) {
+	if errors.Is(err, db.ErrInvalidQueueDelivery) || errors.Is(err, db.ErrInvalidTaskLimit) {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 	if err != nil {
@@ -72,7 +93,13 @@ func (h *SettingsHandler) PutGeneral(c *fiber.Ctx) error {
 			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 		}
 	}
-	return c.JSON(res)
+	effective, err := h.effectiveGeneral()
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	// 上限立刻套到排程；調低只影響之後開始的任務，不中斷已在跑的。
+	ws.ApplyTaskLimits(effective.TaskGlobalLimit, effective.TaskPerAgentLimit)
+	return c.JSON(effective)
 }
 
 func (h *SettingsHandler) GetGlobalInstruction(c *fiber.Ctx) error {

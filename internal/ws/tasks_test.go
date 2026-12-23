@@ -1,7 +1,9 @@
 package ws
 
 import (
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
@@ -365,4 +367,132 @@ func TestRecoverInterruptedTasksRequeuesPrompt(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("應排入恢復訊息 n=%d err=%v", n, err)
 	}
+}
+
+func TestApplyTaskLimitsStartsWaitingAndKeepsRunning(t *testing.T) {
+	database, err := db.Open(t.TempDir() + "/limits.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	t.Cleanup(func() { SetTaskLimits(taskrules.Limits{Global: 3, PerAgent: 2}) })
+	SetTaskLimits(taskrules.Limits{Global: 3, PerAgent: 2})
+
+	room, err := database.CreateRoom("任務", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, 5)
+	agents := []string{"claude", "claude", "cursor", "codex", "kiro"}
+	for i := 0; i < 5; i++ {
+		session, err := database.CreateSession(fmt.Sprintf("%s %d", agents[i], i+1), "", t.TempDir(), "default", agents[i], nil, "agent")
+		if err != nil {
+			t.Fatal(err)
+		}
+		task, err := database.CreateTask(db.Task{
+			RoomID: room.ID, SessionID: session.ID, Title: fmt.Sprintf("t%d", i+1), Goal: "做",
+			AgentType: agents[i], WorkDir: session.WorkDir, Phase: taskrules.PhaseQueued,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := database.SetSessionTaskID(session.ID, task.ID); err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = task.ID
+	}
+	if _, err := ScheduleTasks(database); err != nil {
+		t.Fatal(err)
+	}
+	if got := countTasksInPhase(t, database, ids, taskrules.PhaseActive); got != 3 {
+		t.Fatalf("預設上限應先開 3 個，got %d", got)
+	}
+
+	ApplyTaskLimits(5, 5)
+	if _, err := ScheduleTasks(database); err != nil {
+		t.Fatal(err)
+	}
+	if got := countTasksInPhase(t, database, ids, taskrules.PhaseActive); got != 5 {
+		t.Fatalf("調高後不重開也應開到 5 個，got %d", got)
+	}
+
+	ApplyTaskLimits(1, 1)
+	if _, err := ScheduleTasks(database); err != nil {
+		t.Fatal(err)
+	}
+	if got := countTasksInPhase(t, database, ids, taskrules.PhaseActive); got != 5 {
+		t.Fatalf("調低不可中斷已在跑的任務，got %d", got)
+	}
+}
+
+func TestScheduleTasksSameFolderStillSerialWhenLimitsRaised(t *testing.T) {
+	database, err := db.Open(t.TempDir() + "/same-folder.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	t.Cleanup(func() { SetTaskLimits(taskrules.Limits{Global: 3, PerAgent: 2}) })
+	SetTaskLimits(taskrules.Limits{Global: 5, PerAgent: 5})
+
+	room, err := database.CreateRoom("任務", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	ids := make([]string, 5)
+	for i := 0; i < 5; i++ {
+		session, err := database.CreateSession(fmt.Sprintf("claude %d", i+1), "", dir, "default", "claude", nil, "agent")
+		if err != nil {
+			t.Fatal(err)
+		}
+		task, err := database.CreateTask(db.Task{
+			RoomID: room.ID, SessionID: session.ID, Title: fmt.Sprintf("同夾 %d", i+1), Goal: "做",
+			AgentType: "claude", WorkDir: dir, Phase: taskrules.PhaseQueued,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := database.SetSessionTaskID(session.ID, task.ID); err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = task.ID
+	}
+	if _, err := ScheduleTasks(database); err != nil {
+		t.Fatal(err)
+	}
+	if got := countTasksInPhase(t, database, ids, taskrules.PhaseActive); got != 1 {
+		t.Fatalf("同資料夾即使上限 5 仍一次只跑一個，got %d", got)
+	}
+}
+
+func TestTaskLimitsConcurrentReadWrite(t *testing.T) {
+	t.Cleanup(func() { SetTaskLimits(taskrules.Limits{Global: 3, PerAgent: 2}) })
+	var wg sync.WaitGroup
+	for i := 0; i < 32; i++ {
+		wg.Add(2)
+		go func(n int) {
+			defer wg.Done()
+			SetTaskLimits(taskrules.Limits{Global: 1 + n%20, PerAgent: 1 + n%20})
+		}(i)
+		go func() {
+			defer wg.Done()
+			_ = currentTaskLimits()
+		}()
+	}
+	wg.Wait()
+}
+
+func countTasksInPhase(t *testing.T, database *db.DB, ids []string, phase string) int {
+	t.Helper()
+	n := 0
+	for _, id := range ids {
+		task, err := database.GetTask(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if task.Phase == phase {
+			n++
+		}
+	}
+	return n
 }

@@ -206,6 +206,60 @@ func TestPutGeneralOffFailureRollsBackGeneration(t *testing.T) {
 	}
 }
 
+func TestGeneralSettings_TaskLimitsPreserveAndEffective(t *testing.T) {
+	database, err := Open(t.TempDir() + "/task_limits.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+
+	eff, err := database.EffectiveGeneralSettingsWithTasks(90, 5, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eff.TaskGlobalLimit != 5 || eff.TaskPerAgentLimit != 4 {
+		t.Fatalf("從未儲存應沿用 config：%+v", eff)
+	}
+	eff, err = database.EffectiveGeneralSettings(90)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eff.TaskGlobalLimit != 3 || eff.TaskPerAgentLimit != 2 {
+		t.Fatalf("從未儲存且沒有 config 應為預設 3／2：%+v", eff)
+	}
+
+	if _, err := database.PutGeneralSettings([]byte(`{"quotaGuardPercent":90,"taskGlobalLimit":5,"taskPerAgentLimit":5}`)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := database.GetGeneralSettings()
+	if err != nil || got.TaskGlobalLimit != 5 || got.TaskPerAgentLimit != 5 {
+		t.Fatalf("畫面存過應寫入：%+v %v", got, err)
+	}
+	eff, err = database.EffectiveGeneralSettingsWithTasks(90, 8, 7)
+	if err != nil || eff.TaskGlobalLimit != 5 || eff.TaskPerAgentLimit != 5 {
+		t.Fatalf("畫面存過應優先於 config：%+v %v", eff, err)
+	}
+
+	if _, err := database.PutGeneralSettings([]byte(`{"vscodeNoAdmin":true,"quotaGuardPercent":90}`)); err != nil {
+		t.Fatal(err)
+	}
+	got, err = database.GetGeneralSettings()
+	if err != nil || got.TaskGlobalLimit != 5 || got.TaskPerAgentLimit != 5 || !got.VscodeNoAdmin {
+		t.Fatalf("缺欄不可洗掉已存上限：%+v %v", got, err)
+	}
+
+	if _, err := database.PutGeneralSettings([]byte(`{"quotaGuardPercent":90,"taskGlobalLimit":0,"taskPerAgentLimit":5}`)); err == nil {
+		t.Fatal("0 應拒絕")
+	}
+	if _, err := database.PutGeneralSettings([]byte(`{"quotaGuardPercent":90,"taskGlobalLimit":21}`)); err == nil {
+		t.Fatal("21 應拒絕")
+	}
+	got, _ = database.GetGeneralSettings()
+	if got.TaskGlobalLimit != 5 || got.TaskPerAgentLimit != 5 {
+		t.Fatalf("拒絕後上限應不變：%+v", got)
+	}
+}
+
 // 回覆選項預設開：存的是關閉旗標，舊資料沒有這個鍵就是開。
 func TestGeneralSettings_ReplyOptionsDefaultOn(t *testing.T) {
 	database, err := Open(t.TempDir() + "/reply_options.db")

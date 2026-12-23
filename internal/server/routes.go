@@ -151,6 +151,8 @@ func registerSessionRoutes(app *fiber.App, authMiddleware fiber.Handler, databas
 // registerSettingsRoutes 掛外觀、一般設定、全域指示與 /config。
 func registerSettingsRoutes(app *fiber.App, authMiddleware fiber.Handler, database *db.DB, cfg *config.Config, authH *api.AuthHandler) {
 	sth := api.NewSettingsHandler(database, cfg.QuotaGuardPercent)
+	limits := taskLimitsFromConfig(cfg)
+	sth.SetTaskLimitConfig(limits.Global, limits.PerAgent)
 	app.Get("/settings/appearance", authMiddleware, sth.GetAppearance)
 	app.Put("/settings/appearance", authMiddleware, settingsOwnerOnly, sth.PutAppearance)
 	app.Get("/settings/general", authMiddleware, sth.GetGeneral)

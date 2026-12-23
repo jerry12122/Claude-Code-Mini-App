@@ -1,6 +1,6 @@
 // ── 設定彈窗（桌面左側分類＋右側內容；手機分組清單 → 內容 → 返回）──────────────
 // 每頁只放一類東西，最常找的放最上面：
-//   偏好：一般（模型清單、佇列、開機自動啟動、VS Code）／外觀（主題、文字大小、Markdown 顏色、自訂 CSS，要按儲存）／通知（Telegram）。
+//   偏好：一般（模型清單、任務模式上限、佇列、開機自動啟動、VS Code）／外觀（主題、文字大小、Markdown 顏色、自訂 CSS，要按儲存）／通知（Telegram）。
 //   Agent：Agent 帳號（AgentProfileSettings.js）／Agent 指令（全域指令、回答選項）／權限與自動化／MCP（MCPSettings.js）。
 //     一般、Agent 指令、權限與自動化共用 GeneralSection（GeneralSettings.js）。
 //   分享與安全：分享／登入與鎖定（App 鎖定、登入有效期、伺服器允許時的改密碼）。

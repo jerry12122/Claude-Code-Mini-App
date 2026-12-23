@@ -270,13 +270,9 @@ async function putAppearance(appearance) {
 // 一般設定（設定彈窗 → 一般頁）：影響伺服器端行為，每次開設定頁直接 GET /settings/general；
 // 不做 localStorage 快取（跟 appearance 不同，資料量小、不需離線快取）。
 const GENERAL_DEFAULTS = {
-  vscodeNoAdmin: false,
-  claudeAutoAllowAsk: false,
-  autoResumeOnQuota: false,
-  quotaGuardEnabled: true,
-  quotaGuardPercent: 90,
-  queueDelivery: 'batch',
-  replyOptionsDisabled: false,
+  vscodeNoAdmin: false, claudeAutoAllowAsk: false, autoResumeOnQuota: false,
+  quotaGuardEnabled: true, quotaGuardPercent: 90, queueDelivery: 'batch',
+  replyOptionsDisabled: false, taskGlobalLimit: 3, taskPerAgentLimit: 2,
 };
 
 async function getGeneralSettings() {
@@ -292,18 +288,17 @@ async function getGeneralSettings() {
 
 /** PUT /settings/general；成功回設定物件，失敗 throw Error。 */
 async function putGeneralSettings(general) {
+  const payload = {
+    vscodeNoAdmin: !!general.vscodeNoAdmin, claudeAutoAllowAsk: !!general.claudeAutoAllowAsk,
+    autoResumeOnQuota: !!general.autoResumeOnQuota, quotaGuardEnabled: !!general.quotaGuardEnabled,
+    quotaGuardPercent: Number(general.quotaGuardPercent),
+    queueDelivery: general.queueDelivery === 'each' ? 'each' : 'batch',
+    replyOptionsDisabled: !!general.replyOptionsDisabled,
+  };
+  // 只有改任務上限時才帶這兩個欄位，避免其他存檔把「尚未在畫面改過」寫成固定值。
+  if (general.saveTaskLimits) Object.assign(payload, { taskGlobalLimit: Number(general.taskGlobalLimit), taskPerAgentLimit: Number(general.taskPerAgentLimit) });
   const res = await apiFetch('/settings/general', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      vscodeNoAdmin: !!general.vscodeNoAdmin,
-      claudeAutoAllowAsk: !!general.claudeAutoAllowAsk,
-      autoResumeOnQuota: !!general.autoResumeOnQuota,
-      quotaGuardEnabled: !!general.quotaGuardEnabled,
-      quotaGuardPercent: Number(general.quotaGuardPercent),
-      queueDelivery: general.queueDelivery === 'each' ? 'each' : 'batch',
-      replyOptionsDisabled: !!general.replyOptionsDisabled,
-    }),
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
   });
   if (!res.ok) {
     let msg = '伺服器未存到';

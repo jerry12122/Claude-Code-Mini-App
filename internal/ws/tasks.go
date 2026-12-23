@@ -14,11 +14,12 @@ const taskResumePrompt = "請從目前進度繼續完成這個任務。"
 
 var (
 	taskScheduleMu sync.Mutex
+	taskLimitsMu   sync.RWMutex
 	taskLimits     = taskrules.Limits{Global: 3, PerAgent: 2}
 	taskKick       func()
 )
 
-// SetTaskLimits 由 server 在啟動時注入設定值。
+// SetTaskLimits 由 server 在啟動時、或設定頁存檔後注入上限。
 func SetTaskLimits(limits taskrules.Limits) {
 	if limits.Global <= 0 {
 		limits.Global = 3
@@ -26,7 +27,21 @@ func SetTaskLimits(limits taskrules.Limits) {
 	if limits.PerAgent <= 0 {
 		limits.PerAgent = 2
 	}
+	taskLimitsMu.Lock()
 	taskLimits = limits
+	taskLimitsMu.Unlock()
+}
+
+func currentTaskLimits() taskrules.Limits {
+	taskLimitsMu.RLock()
+	defer taskLimitsMu.RUnlock()
+	return taskLimits
+}
+
+// ApplyTaskLimits 更新執行中的上限並立刻重新排程，不必重開。
+func ApplyTaskLimits(global, perAgent int) {
+	SetTaskLimits(taskrules.Limits{Global: global, PerAgent: perAgent})
+	kickTasks()
 }
 
 // SetTaskKick 在任務需要重新排程或喚醒會話時呼叫；可為 nil。
@@ -128,7 +143,7 @@ func ScheduleTasks(database *db.DB) ([]string, error) {
 			}
 		}
 	}
-	started := taskrules.NextToRun(occupying, waiting, taskLimits)
+	started := taskrules.NextToRun(occupying, waiting, currentTaskLimits())
 	var wake []string
 	for _, job := range started {
 		task := byID[job.ID]
