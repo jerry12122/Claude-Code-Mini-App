@@ -102,6 +102,23 @@ func fakeACPSession(mode string) {
 				}
 				fakeACPUpdate("agent_message_chunk", map[string]any{"content": map[string]any{"type": "text", "text": "working"}})
 				continue
+			case "session-steer-second-fail":
+				if prevPrompt != nil && prevPrompt != req.ID {
+					_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32000, "message": "prompt already running"}})
+					_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"jsonrpc": "2.0", "id": prevPrompt, "result": map[string]any{"stopReason": "end_turn"}})
+					continue
+				}
+				fakeACPUpdate("agent_message_chunk", map[string]any{"content": map[string]any{"type": "text", "text": "working"}})
+				continue
+			case "session-steer-first-fail":
+				if prevPrompt != nil && prevPrompt != req.ID {
+					_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"jsonrpc": "2.0", "id": prevPrompt, "error": map[string]any{"code": -32000, "message": "superseded"}})
+					fakeACPUpdate("agent_message_chunk", map[string]any{"content": map[string]any{"type": "text", "text": "steer-seen"}})
+					result = map[string]any{"stopReason": "end_turn"}
+					break
+				}
+				fakeACPUpdate("agent_message_chunk", map[string]any{"content": map[string]any{"type": "text", "text": "working"}})
+				continue
 			}
 			result = map[string]any{"stopReason": "end_turn"}
 		}

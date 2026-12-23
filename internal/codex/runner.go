@@ -2,14 +2,11 @@ package codex
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
-	"log/slog"
 )
 
 func init() {
@@ -46,134 +43,6 @@ func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventC
 	}
 }
 
-type dispatchState struct {
-	sawTurnCompleted bool
-	sessionID        string
-	agentMsgs        int
-	lastErr          string // 最近一次 error 事件；可能是可恢復的，未必代表回合失敗
-	errSent          bool
-}
-
-// emitError 保證同一回合只回報一次錯誤（codex 失敗時會連發 error + turn.failed）。
-func (st *dispatchState) emitError(cb agent.EventCallback, err error) {
-	if st.errSent {
-		return
-	}
-	st.errSent = true
-	cb(agent.Event{Type: agent.EventError, Err: err})
-}
-
-// finish 在串流結束後決定是否補報錯誤：未完成回合時，優先用 stream 內的錯誤訊息，其次 stderr。
-func (st *dispatchState) finish(cb agent.EventCallback, waitErr error, stderr string) {
-	if st.sawTurnCompleted {
-		return
-	}
-	switch {
-	case st.lastErr != "":
-		st.emitError(cb, errors.New(st.lastErr))
-	case waitErr != nil:
-		st.emitError(cb, classifyRunnerError(stderr, waitErr))
-	default:
-		st.emitError(cb, errors.New("codex 串流中斷：未收到 turn.completed"))
-	}
-}
-
-func (r *Runner) dispatch(ev *StreamEvent, cb agent.EventCallback, st *dispatchState) {
-	switch ev.Type {
-	case "thread.started":
-		if ev.ThreadID != "" {
-			st.sessionID = ev.ThreadID
-			cb(agent.Event{Type: agent.EventSessionInit, SessionID: ev.ThreadID})
-		}
-	case "item.started", "item.updated", "item.completed":
-		if ev.Item != nil {
-			if ev.Item.Type == "reasoning" {
-				text := ev.Item.Text
-				if text == "" {
-					text = "思考中…"
-				}
-				cb(agent.Event{Type: agent.EventThinking, Text: text})
-			}
-			if label := ev.Item.ActivityText(); label != "" {
-				if ev.Type == "item.completed" && ev.Item.Type != "todo_list" {
-					prefix := "已完成："
-					if ev.Item.Status == "failed" || (ev.Item.ExitCode != nil && *ev.Item.ExitCode != 0) {
-						prefix = "執行失敗："
-					}
-					label = prefix + label
-				}
-				cb(agent.Event{Type: agent.EventActivity, Text: label})
-			}
-		}
-		if ev.Type != "item.completed" {
-			break
-		}
-		if ev.Item != nil && ev.Item.Type == "error" {
-			// 非致命警告（例如 model metadata 找不到），不中斷回合，只留 log 供排查。
-			slog.Warn("[codex] warning item", "message", ev.Item.Message)
-		}
-		if text := AgentMessageText(ev.Item); text != "" {
-			// 工具呼叫前後會各有一段 agent_message，不分段會黏成一句。
-			if st.agentMsgs > 0 {
-				text = "\n\n" + text
-			}
-			st.agentMsgs++
-			cb(agent.Event{Type: agent.EventDelta, Text: text})
-		}
-	case "turn.completed":
-		st.sawTurnCompleted = true
-	case "error":
-		st.lastErr = ErrorMessage(ev)
-	case "turn.failed":
-		st.emitError(cb, errors.New(ErrorMessage(ev)))
-	}
-}
-
-func buildArgs(opts agent.RunOptions) []string {
-	var instructionArgs []string
-	if opts.SystemInstruction != "" {
-		// A string always marshals successfully. Escape DEL as well: JSON allows
-		// it literally, but TOML basic strings require its Unicode escape.
-		quoted, _ := json.Marshal(opts.SystemInstruction)
-		instructionArgs = []string{"-c", "developer_instructions=" + strings.ReplaceAll(string(quoted), "\x7f", `\u007f`)}
-	}
-	if opts.SessionID != "" {
-		args := []string{
-			"exec", "resume", opts.SessionID,
-			"--json", "--skip-git-repo-check",
-			"--dangerously-bypass-approvals-and-sandbox",
-		}
-		if opts.ExtraArgs != nil {
-			if m := strings.TrimSpace(opts.ExtraArgs[agent.ArgModel]); m != "" {
-				args = append(args, "-m", m)
-			}
-			if effort := strings.TrimSpace(opts.ExtraArgs[agent.ArgEffort]); effort != "" {
-				args = append(args, "-c", "model_reasoning_effort="+effort)
-			}
-		}
-		args = append(args, instructionArgs...)
-		args = append(args, opts.Prompt)
-		return args
-	}
-
-	args := []string{
-		"exec", "--json", "--skip-git-repo-check",
-		"--dangerously-bypass-approvals-and-sandbox",
-		"-C", opts.WorkDir,
-	}
-	if opts.ExtraArgs != nil {
-		if m := strings.TrimSpace(opts.ExtraArgs[agent.ArgModel]); m != "" {
-			args = append(args, "-m", m)
-		}
-		if effort := strings.TrimSpace(opts.ExtraArgs[agent.ArgEffort]); effort != "" {
-			args = append(args, "-c", "model_reasoning_effort="+effort)
-		}
-	}
-	args = append(args, instructionArgs...)
-	args = append(args, opts.Prompt)
-	return args
-}
-
 // codexEnv 組 codex 子程序環境：伺服器環境套上帳號，再拿掉 TERM。
 func codexEnv(account *agent.Account) []string {
 	base := account.Env(os.Environ())
@@ -201,17 +70,6 @@ func classifyRunnerError(stderr string, waitErr error) error {
 		return fmt.Errorf("codex failed: %s", s)
 	}
 	return waitErr
-}
-
-func redactArgs(args []string) []string {
-	out := make([]string, len(args))
-	copy(out, args)
-	for i, arg := range out {
-		if i > 0 && out[i-1] == "-c" && strings.HasPrefix(arg, "developer_instructions=") {
-			out[i] = "developer_instructions=[REDACTED]"
-		}
-	}
-	return out
 }
 
 func truncate(s string, n int) string {

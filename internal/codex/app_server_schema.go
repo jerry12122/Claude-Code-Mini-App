@@ -34,7 +34,7 @@ type threadStartParams struct {
 	Model                 string `json:"model,omitempty"`
 	CWD                   string `json:"cwd,omitempty"`
 	ApprovalPolicy        string `json:"approvalPolicy"`
-	Sandbox               string `json:"sandbox"`
+	Sandbox               string `json:"sandbox,omitempty"`
 	DeveloperInstructions string `json:"developerInstructions,omitempty"`
 }
 
@@ -43,9 +43,25 @@ type threadResumeParams struct {
 	Model                 string `json:"model,omitempty"`
 	CWD                   string `json:"cwd,omitempty"`
 	ApprovalPolicy        string `json:"approvalPolicy"`
-	Sandbox               string `json:"sandbox"`
+	Sandbox               string `json:"sandbox,omitempty"`
 	DeveloperInstructions string `json:"developerInstructions,omitempty"`
 	ExcludeTurns          bool   `json:"excludeTurns"`
+}
+
+type sandboxPolicy struct {
+	Type string `json:"type"`
+}
+
+type configReadParams struct {
+	CWD            string `json:"cwd,omitempty"`
+	ExcludeOrigins bool   `json:"excludeOrigins"`
+}
+
+type configReadResult struct {
+	Config struct {
+		Model                string `json:"model"`
+		ModelReasoningEffort string `json:"model_reasoning_effort"`
+	} `json:"config"`
 }
 
 type turnInterruptParams struct {
@@ -79,6 +95,8 @@ type turnStartParams struct {
 	Input             []turnInputTextItem       `json:"input"`
 	Model             string                    `json:"model,omitempty"`
 	Effort            string                    `json:"effort,omitempty"`
+	ApprovalPolicy    string                    `json:"approvalPolicy,omitempty"`
+	SandboxPolicy     *sandboxPolicy            `json:"sandboxPolicy,omitempty"`
 	CollaborationMode *collaborationModePayload `json:"collaborationMode,omitempty"`
 }
 

@@ -23,11 +23,20 @@ func startChatAppServerClient(binPath, workDir string, env []string, onStart fun
 		_ = stdinW.Close()
 		return nil, fmt.Errorf("codex app-server stdout pipe: %w", err)
 	}
-	process, err := startPortableAppServerProcess(binPath, workDir, env, stdinR, stdoutW)
+	stderrR, stderrW, err := os.Pipe()
+	if err != nil {
+		_ = stdinW.Close()
+		_ = stdoutW.Close()
+		_ = stdoutR.Close()
+		return nil, fmt.Errorf("codex app-server stderr pipe: %w", err)
+	}
+	process, err := startPortableAppServerProcess(binPath, workDir, env, stdinR, stdoutW, stderrW)
 	_ = stdoutW.Close()
+	_ = stderrW.Close()
 	if err != nil {
 		_ = stdinW.Close()
 		_ = stdoutR.Close()
+		_ = stderrR.Close()
 		return nil, fmt.Errorf("codex app-server 無法啟動: %w", err)
 	}
 	if onStart != nil {
@@ -44,12 +53,44 @@ func startChatAppServerClient(binPath, workDir string, env []string, onStart fun
 		waitDone: make(chan struct{}),
 		reapDone: make(chan struct{}),
 	}
+	go c.captureStderr(stderrR)
 	go c.readLoopWrap()
 	go c.waitProcessLoop()
 	return c, nil
 }
 
-func startPortableAppServerProcess(binPath, cwd string, env []string, stdin, stdout *os.File) (appServerProcess, error) {
+func (c *appServerClient) captureStderr(r *os.File) {
+	defer r.Close()
+	buf := make([]byte, 4096)
+	for {
+		n, err := r.Read(buf)
+		if n > 0 {
+			c.stderrMu.Lock()
+			if c.stderr.Len() < 16*1024 {
+				remain := 16*1024 - c.stderr.Len()
+				if n > remain {
+					n = remain
+				}
+				_, _ = c.stderr.Write(buf[:n])
+			}
+			c.stderrMu.Unlock()
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (c *appServerClient) stderrText() string {
+	if c == nil {
+		return ""
+	}
+	c.stderrMu.Lock()
+	defer c.stderrMu.Unlock()
+	return c.stderr.String()
+}
+
+func startPortableAppServerProcess(binPath, cwd string, env []string, stdin, stdout, stderr *os.File) (appServerProcess, error) {
 	cmd := exec.Command(binPath, "app-server")
 	cmd.Dir = cwd
 	cmd.Env = env
@@ -57,7 +98,7 @@ func startPortableAppServerProcess(binPath, cwd string, env []string, stdin, std
 		cmd.Env = codexEnv(nil)
 	}
 	cmd.SysProcAttr = proc.SysProcAttr()
-	cmd.Stdin, cmd.Stdout = stdin, stdout
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 	if err := cmd.Start(); err != nil {
 		return appServerProcess{}, err
 	}

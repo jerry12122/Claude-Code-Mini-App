@@ -314,6 +314,21 @@ func (h *fakeAppServerHarness) handshake() (bool, int) {
 	if !ok {
 		return false, h.exitWith(12)
 	}
+	for msg.Method == "config/read" {
+		h.emitLine(map[string]any{
+			"id": msg.ID,
+			"result": map[string]any{
+				"config": map[string]any{
+					"model":                  "gpt-default",
+					"model_reasoning_effort": "medium",
+				},
+			},
+		})
+		msg, ok = h.waitMsg(5 * time.Second)
+		if !ok {
+			return false, h.exitWith(12)
+		}
+	}
 	var tp struct {
 		ThreadID     string `json:"threadId"`
 		Model        string `json:"model"`
@@ -927,8 +942,54 @@ func (h *fakeAppServerHarness) runChatTurnScenario() int {
 		"params": map[string]any{"threadId": h.threadID, "turn": map[string]any{"id": h.turnID, "status": "inProgress"}},
 	})
 	text := "chat-ok"
-	if h.scenario == "chat_resume_probe" {
+	if h.scenario == "chat_resume_probe" || h.scenario == "chat_resume_defaults" {
 		text = "ordinary-chat-resumed"
+	}
+	if h.scenario == "chat_reasoning" {
+		h.emitLine(map[string]any{
+			"method": "item/completed",
+			"params": map[string]any{"threadId": h.threadID, "turnId": h.turnID, "item": map[string]any{
+				"id": "item_reason", "type": "reasoning",
+				"summary": []string{"Checking files"},
+				"content": []string{"thinking detail"},
+			}},
+		})
+		h.emitLine(map[string]any{
+			"method": "item/started",
+			"params": map[string]any{"threadId": h.threadID, "turnId": h.turnID, "item": map[string]any{
+				"id": "item_files", "type": "fileChange",
+				"changes": []map[string]any{{"path": "a.go"}, {"path": "b.go"}},
+			}},
+		})
+	}
+	if h.scenario == "chat_unknown_request" {
+		h.emitLine(map[string]any{
+			"id":     "elicit-1",
+			"method": "mcpServer/elicitation/request",
+			"params": map[string]any{"message": "need input"},
+		})
+		reply, ok := h.waitMsg(4 * time.Second)
+		if !ok || string(reply.ID) != `"elicit-1"` || len(reply.Error) == 0 {
+			return h.exitWith(32)
+		}
+	}
+	if h.scenario == "chat_turn_failed" {
+		h.emitLine(map[string]any{
+			"method": "error",
+			"params": map[string]any{
+				"threadId": h.threadID, "turnId": h.turnID, "willRetry": false,
+				"error": map[string]any{"message": "You've hit your usage limit. try again at 7:34 AM."},
+			},
+		})
+		h.emitLine(map[string]any{
+			"method": "turn/completed",
+			"params": map[string]any{"threadId": h.threadID, "turn": map[string]any{
+				"id": h.turnID, "status": "failed",
+				"error": map[string]any{"message": "You've hit your usage limit. try again at 7:34 AM."},
+			}},
+		})
+		h.waitEOF(2 * time.Second)
+		return h.exitWith(1)
 	}
 	h.emitLine(map[string]any{
 		"method": "item/agentMessage/delta",
@@ -956,6 +1017,9 @@ func (h *fakeAppServerHarness) runChatTurnScenario() int {
 		"method": "turn/completed",
 		"params": map[string]any{"threadId": h.threadID, "turn": map[string]any{"id": h.turnID, "status": "completed"}},
 	})
+	if h.scenario == "chat_slow_exit" {
+		time.Sleep(2500 * time.Millisecond)
+	}
 	h.waitEOF(2 * time.Second)
 	return h.exitWith(0)
 }

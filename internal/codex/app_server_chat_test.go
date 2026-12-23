@@ -37,8 +37,8 @@ func TestAppServerChatHappyAndResume(t *testing.T) {
 		}
 		entries := readFakeTrace(t, tracePath)
 		start, ok := findTraceMethod(entries, "thread/start")
-		if !ok || !strings.Contains(string(start.Message), `"sandbox":"danger-full-access"`) {
-			t.Fatalf("chat thread/start missing danger-full-access: %s", start.Message)
+		if !ok || strings.Contains(string(start.Message), `"sandbox"`) {
+			t.Fatalf("chat thread/start should omit sandbox: %s", start.Message)
 		}
 		if !strings.Contains(string(start.Message), `"developerInstructions":"chat-dev-instr"`) {
 			t.Fatalf("chat thread/start missing developerInstructions: %s", start.Message)
@@ -46,6 +46,9 @@ func TestAppServerChatHappyAndResume(t *testing.T) {
 		turn, ok := findTraceMethod(entries, "turn/start")
 		if !ok || strings.Contains(string(turn.Message), `"collaborationMode"`) {
 			t.Fatalf("chat turn/start should omit plan collaborationMode: %s", turn.Message)
+		}
+		if !strings.Contains(string(turn.Message), `"sandboxPolicy":{"type":"dangerFullAccess"}`) {
+			t.Fatalf("chat turn/start missing sandboxPolicy: %s", turn.Message)
 		}
 	})
 
@@ -64,12 +67,23 @@ func TestAppServerChatHappyAndResume(t *testing.T) {
 		if collectDeltaText(events) != "ordinary-chat-resumed" {
 			t.Fatalf("delta = %q", collectDeltaText(events))
 		}
-		resume, ok := findTraceMethod(readFakeTrace(t, tracePath), "thread/resume")
-		if !ok || !strings.Contains(string(resume.Message), `"sandbox":"danger-full-access"`) {
-			t.Fatalf("chat resume missing sandbox: %s", resume.Message)
+		entries := readFakeTrace(t, tracePath)
+		if _, ok := findTraceMethod(entries, "config/read"); !ok {
+			t.Fatal("resume without model should read config defaults")
+		}
+		resume, ok := findTraceMethod(entries, "thread/resume")
+		if !ok || strings.Contains(string(resume.Message), `"sandbox"`) {
+			t.Fatalf("chat resume should omit sandbox: %s", resume.Message)
+		}
+		if !strings.Contains(string(resume.Message), `"model":"gpt-default"`) {
+			t.Fatalf("chat resume missing config default model: %s", resume.Message)
 		}
 		if !strings.Contains(string(resume.Message), `"developerInstructions":"resume-instr"`) {
 			t.Fatalf("chat resume missing developerInstructions: %s", resume.Message)
+		}
+		turn, ok := findTraceMethod(entries, "turn/start")
+		if !ok || !strings.Contains(string(turn.Message), `"effort":"medium"`) {
+			t.Fatalf("chat resume missing config default effort: %s", turn.Message)
 		}
 	})
 }
@@ -215,5 +229,117 @@ func TestAppServerQuestionsSteer(t *testing.T) {
 	}
 	if !strings.Contains(collectDeltaText(events), "plan-steer-seen") {
 		t.Fatalf("plan steer text missing: %q", collectDeltaText(events))
+	}
+}
+
+func TestAppServerChatTurnFailedKeepsMessage(t *testing.T) {
+	workDir, _ := setupFakeCodexBin(t, "chat_turn_failed")
+	var events []agent.Event
+	err := (&Runner{}).Run(context.Background(), agent.RunOptions{
+		Prompt: "quota", WorkDir: workDir,
+		ExtraArgs: map[string]string{agent.ArgModel: "gpt-5.4", agent.ArgEffort: "high"},
+	}, collectEvents(&events))
+	if err == nil || !strings.Contains(err.Error(), "You've hit your usage limit") {
+		t.Fatalf("error = %v", err)
+	}
+	found := false
+	for _, e := range events {
+		if e.Type == agent.EventError && e.Err != nil && strings.Contains(e.Err.Error(), "You've hit your usage limit") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing usage-limit event: %+v", events)
+	}
+}
+
+func TestAppServerChatSlowExitStillSucceeds(t *testing.T) {
+	workDir, _ := setupFakeCodexBin(t, "chat_slow_exit")
+	var events []agent.Event
+	err := (&Runner{}).Run(context.Background(), agent.RunOptions{
+		Prompt: "slow close", WorkDir: workDir,
+		ExtraArgs: map[string]string{agent.ArgModel: "gpt-5.4", agent.ArgEffort: "high"},
+	}, collectEvents(&events))
+	if err != nil {
+		t.Fatalf("slow close should not fail completed turn: %v", err)
+	}
+	if countEventType(events, agent.EventDone) != 1 {
+		t.Fatalf("done events: %+v", events)
+	}
+}
+
+func TestAppServerChatUnknownRequestContinues(t *testing.T) {
+	workDir, _ := setupFakeCodexBin(t, "chat_unknown_request")
+	var events []agent.Event
+	err := (&Runner{}).Run(context.Background(), agent.RunOptions{
+		Prompt: "elicit", WorkDir: workDir,
+		ExtraArgs: map[string]string{agent.ArgModel: "gpt-5.4", agent.ArgEffort: "high"},
+	}, collectEvents(&events))
+	if err != nil {
+		t.Fatalf("unknown request should not abort turn: %v", err)
+	}
+	if collectDeltaText(events) != "chat-ok" {
+		t.Fatalf("delta = %q", collectDeltaText(events))
+	}
+}
+
+func TestAppServerChatReasoningAndFileActivity(t *testing.T) {
+	workDir, _ := setupFakeCodexBin(t, "chat_reasoning")
+	var events []agent.Event
+	err := (&Runner{}).Run(context.Background(), agent.RunOptions{
+		Prompt: "think", WorkDir: workDir,
+		ExtraArgs: map[string]string{agent.ArgModel: "gpt-5.4", agent.ArgEffort: "high"},
+	}, collectEvents(&events))
+	if err != nil {
+		t.Fatalf("Run error = %v", err)
+	}
+	var thinking, activity string
+	for _, e := range events {
+		if e.Type == agent.EventThinking {
+			thinking = e.Text
+		}
+		if e.Type == agent.EventActivity && strings.Contains(e.Text, "a.go") {
+			activity = e.Text
+		}
+		if e.Type == agent.EventActivity && e.Text == "思考中" {
+			t.Fatal("reasoning should not emit extra activity")
+		}
+	}
+	if thinking != "Checking files\nthinking detail" {
+		t.Fatalf("thinking=%q", thinking)
+	}
+	if !strings.Contains(activity, "修改檔案：a.go, b.go") {
+		t.Fatalf("activity=%q events=%+v", activity, events)
+	}
+}
+
+func TestAppServerChatSteerBeforeTurnAcksFail(t *testing.T) {
+	workDir, _ := setupFakeCodexBin(t, "chat_happy")
+	steer := make(chan agent.SteerRequest, 1)
+	ack := make(chan error, 1)
+	done := make(chan error, 1)
+	steer <- agent.SteerRequest{Text: "too early", Ack: ack}
+	go func() {
+		done <- (&Runner{}).Run(context.Background(), agent.RunOptions{
+			Prompt: "hello chat", WorkDir: workDir, Steer: steer,
+			ExtraArgs: map[string]string{agent.ArgModel: "gpt-5.4", agent.ArgEffort: "high"},
+		}, func(agent.Event) {})
+	}()
+	select {
+	case err := <-ack:
+		if err == nil {
+			t.Fatal("steer before turn should ack error")
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("early steer ack timeout")
+	}
+	close(steer)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("turn should still complete: %v", err)
+		}
+	case <-time.After(6 * time.Second):
+		t.Fatal("run timeout")
 	}
 }

@@ -74,6 +74,123 @@ func TestACPSteerSecondPrompt(t *testing.T) {
 	}
 }
 
+func TestACPSteerSecondPromptErrorKeepsTurn(t *testing.T) {
+	setupACPRunnerTest(t, "session-steer-second-fail")
+	steer := make(chan agent.SteerRequest, 1)
+	done := make(chan error, 1)
+	var text string
+	go func() {
+		done <- (&Runner{}).Run(context.Background(), agent.RunOptions{
+			Prompt: "long agy turn",
+			Steer:  steer,
+		}, func(e agent.Event) {
+			if e.Type == agent.EventDelta {
+				text += e.Text
+			}
+		})
+	}()
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		if strings.Contains(text, "working") {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	ack := make(chan error, 1)
+	steer <- agent.SteerRequest{Text: "also check this", Ack: ack}
+	select {
+	case <-ack:
+	case <-time.After(4 * time.Second):
+		t.Fatal("steer ack timeout")
+	}
+	close(steer)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("second prompt error should not fail original turn: %v text=%q", err, text)
+		}
+	case <-time.After(6 * time.Second):
+		t.Fatal("agy steer timeout")
+	}
+	if !strings.Contains(text, "插話沒有送進去") {
+		t.Fatalf("missing steer miss notice: %q", text)
+	}
+}
+
+func TestACPSteerFirstPromptErrorContinues(t *testing.T) {
+	setupACPRunnerTest(t, "session-steer-first-fail")
+	steer := make(chan agent.SteerRequest, 1)
+	done := make(chan error, 1)
+	var text string
+	go func() {
+		done <- (&Runner{}).Run(context.Background(), agent.RunOptions{
+			Prompt: "long agy turn",
+			Steer:  steer,
+		}, func(e agent.Event) {
+			if e.Type == agent.EventDelta {
+				text += e.Text
+			}
+		})
+	}()
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		if strings.Contains(text, "working") {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	ack := make(chan error, 1)
+	steer <- agent.SteerRequest{Text: "also check this", Ack: ack}
+	select {
+	case err := <-ack:
+		if err != nil {
+			t.Fatalf("steer ack: %v", err)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("steer ack timeout")
+	}
+	close(steer)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("superseded first prompt should not fail turn: %v text=%q", err, text)
+		}
+	case <-time.After(6 * time.Second):
+		t.Fatal("agy steer timeout")
+	}
+	if !strings.Contains(text, "steer-seen") {
+		t.Fatalf("steer text missing: %q", text)
+	}
+}
+
+func TestACPSteerBeforePromptAcksFail(t *testing.T) {
+	setupACPRunnerTest(t, "session")
+	steer := make(chan agent.SteerRequest, 1)
+	ack := make(chan error, 1)
+	done := make(chan error, 1)
+	steer <- agent.SteerRequest{Text: "too early", Ack: ack}
+	go func() {
+		done <- (&Runner{}).Run(context.Background(), agent.RunOptions{
+			Prompt: "short agy turn",
+			Steer:  steer,
+		}, func(agent.Event) {})
+	}()
+	select {
+	case err := <-ack:
+		if err == nil {
+			t.Fatal("steer before prompt should ack error")
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("early steer ack timeout")
+	}
+	close(steer)
+	select {
+	case <-done:
+	case <-time.After(6 * time.Second):
+		t.Fatal("run timeout")
+	}
+}
+
 func TestCompactRejectsSteer(t *testing.T) {
 	bin, err := os.Executable()
 	if err != nil {

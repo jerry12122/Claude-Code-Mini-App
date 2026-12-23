@@ -33,6 +33,14 @@ func (r *Runner) runACP(ctx context.Context, opts agent.RunOptions, cb agent.Eve
 			cb(agent.Event{Type: agent.EventError, SessionID: state.sessionID, Err: retErr})
 		}
 	}()
+	opts.OnSteerClosed = onceACPSteerClosed(opts.OnSteerClosed)
+	defer func() {
+		if opts.OnSteerClosed != nil {
+			opts.OnSteerClosed()
+		}
+	}()
+	stopReject := startACPSteerRejector(ctx, opts)
+	defer stopReject()
 	c, err := startACP(ctx, opts, acpHandlers{notification: state.update, request: func(pctx context.Context, msg acpMessage) (any, error) {
 		return state.permission(pctx, opts.RequestPermission, msg)
 	}})
@@ -77,7 +85,8 @@ func (r *Runner) runACP(ctx context.Context, opts agent.RunOptions, cb agent.Eve
 	if loadFailed {
 		state.emitLoadFailureNotice()
 	}
-	raw, err := c.promptTurn(ctx, sess.SessionID, opts)
+	stopReject()
+	raw, err := c.promptTurn(ctx, sess.SessionID, opts, cb)
 	state.mu.Lock()
 	state.active = false
 	text := state.text

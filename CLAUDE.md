@@ -63,7 +63,7 @@ Telegram Mini App，讓使用者透過手機遠端操控伺服器上的 `claude 
 - 每個回合 **spawn 一個子進程**，用後即棄（使用者 2026-12-23 決定：為了插話，這一輪的輸入通道保持開著，回合結束才關；不是跨回合常駐）
 - Claude 全程使用 `-p`（非互動）+ `--input-format stream-json` + `--output-format stream-json`
 - Claude 第一則 prompt 與回合中的插話都以 stream-json 的 user 訊息寫進 stdin
-- Codex 一般聊天與 Plan 問答走短命 `codex app-server`；回合中插話用 `turn/steer`
+- Codex 一般聊天與 Plan 問答走短命 `codex app-server`；回合中插話用 `turn/steer`。一般聊天的 `thread/start`／`thread/resume` 不帶 sandbox，完整權限放在 `turn/start` 的 `sandboxPolicy`
 - Antigravity 預設 `agy acp`；回合中再送一則 `session/prompt` 作為插話。`/compact` 與暫留 stream-json／print 不能插話
 - Cursor 的 `--print` 是一次性 positional prompt，不能插話。Kiro 本輪不做插話
 - 以 `--resume <session_id>` 保持對話連續性

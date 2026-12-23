@@ -2,6 +2,7 @@ package codex
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -28,6 +29,36 @@ func closeCodexSteer(opts agent.RunOptions) {
 func onceCloseCodexSteer(opts agent.RunOptions) func() {
 	var once sync.Once
 	return func() { once.Do(func() { closeCodexSteer(opts) }) }
+}
+
+// startCodexSteerRejector 在回合還沒開始時把插話 Ack 成失敗，避免 deliverSteer 卡住連線。
+func startCodexSteerRejector(ctx context.Context, opts agent.RunOptions) func() {
+	if opts.Steer == nil {
+		return func() {}
+	}
+	pumpCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-pumpCtx.Done():
+				return
+			case req, ok := <-opts.Steer:
+				if !ok {
+					return
+				}
+				ackCodexSteer(req, errors.New("回合尚未開始，插話改排隊"))
+			}
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			cancel()
+			<-done
+		})
+	}
 }
 
 // startCodexSteerPump 在回合進行中把插話轉成 turn/steer。結束時關閉插話入口。
