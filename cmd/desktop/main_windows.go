@@ -21,6 +21,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/autostart"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/desktopupdate"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/imediag"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/logging"
@@ -34,6 +35,12 @@ func main() {
 	// helper 模式必須最先處理：在此之前不得改工作目錄、讀設定、初始化 log/DB 或綁 port。
 	// 非 helper 行程下為 no-op，一般啟動行為不變。
 	updater.HandleHelperMode()
+
+	launch, err := applyLaunchFlags(os.Args[1:])
+	if err != nil {
+		messageBox("MiniApp", err.Error())
+		os.Exit(1)
+	}
 
 	releaseDesktop, err := holdDesktopMutex(desktopMutex, maintenanceMutex)
 	if err != nil {
@@ -94,6 +101,8 @@ func main() {
 		// 瀏覽器與 Telegram 的擁有者經 /desktop-update/* 操作同一個協調器（見 server.registerDesktopUpdateRoutes）。
 		server.SetDesktopUpdater(m)
 	}
+	// 開機啟動開關：純伺服器版不註冊，/desktop-autostart 回 404。
+	server.SetDesktopAutostart(desktopAutostart{})
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 
 	var (
@@ -152,7 +161,10 @@ func main() {
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "com.jerry12122.claude-miniapp",
-			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				if !autostart.ShouldShowOnSecondInstance(data.Args) {
+					return
+				}
 				if show != nil {
 					show()
 				}
@@ -174,6 +186,7 @@ func main() {
 
 	quitApp = app.Quit
 
+	hideWindow := autostart.ShouldHideWindow(launch.Autostart, autostart.IsSetupEntry(started.EntryURL()))
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
 		Title:            "MiniApp",
@@ -181,6 +194,7 @@ func main() {
 		Height:           800,
 		MinWidth:         960,
 		MinHeight:        640,
+		Hidden:           hideWindow,
 		URL:              windowURL(started.EntryURL()),
 		BackgroundColour: application.NewRGBA(0x15, 0x16, 0x1e, 255),
 		// 預設在非 production 建置會開 devtools；這裡關掉，避免一般使用時出現。

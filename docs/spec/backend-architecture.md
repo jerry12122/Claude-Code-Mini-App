@@ -38,7 +38,7 @@ L1  model · quota · shell · gitinfo · opener ·
 L0  agent · db · config · auth · tg · media ·
     usage · proc · logging · static ·
     version · desktopupdate · folderpick ·
-    taskrules                                   基礎
+    autostart · taskrules                       基礎
 ```
 
 **依賴只能指向嚴格更低的層。** 同層套件之間也不得互相 import——需要共用就下沉到更低的層。
@@ -73,6 +73,7 @@ L0 套件不得 import 任何其他內部套件。
 | `static` | 前端資源的 embed、bundle 與 handler | 頁面邏輯 |
 | `version`、`desktopupdate` | 版本字串、桌面自我更新 | — |
 | `folderpick` | 桌面視窗首頁開系統資料夾選擇視窗：訊息驗證、注入腳本、同時只開一個 | 呼叫 Wails 開視窗（在 `cmd/desktop`） |
+| `autostart` | Windows 開機啟動：命令列組裝、狀態判斷、HKCU Run 讀寫 | HTTP 路由（在 `server`）、Wails 視窗隱藏（在 `cmd/desktop`） |
 | `taskrules` | 任務模式的排程、畫面狀態、脈絡包與合併回報 | 讀寫資料庫、開行程、讀時鐘 |
 
 **`db` 是唯一能寫 SQL 的地方。** 其他套件只能呼叫 `db` 的方法；

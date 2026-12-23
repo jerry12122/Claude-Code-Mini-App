@@ -44,6 +44,7 @@ Installed data lives in `%LOCALAPPDATA%\ClaudeMiniApp\data` and survives uninsta
 - **Temporary sharing** — link + 6-digit PIN + nickname, default 1 hour; guests join as read-only `viewer` or full-access `editor`
 - **MCP server** — let other agents operate sessions, read history and query activity; `ask_session` has a hop limit against agent-to-agent loops
 - **Desktop auto-update** (Windows) — in-app release check and one-click upgrade with task busy-guard ([details](docs/features.md#desktop-auto-update))
+- **Start at sign-in** (Windows desktop) — optional setting that launches the app in the tray after login ([details](docs/features.md#start-at-sign-in))
 - **Shell & logs** — optional shell in `work_dir` (off by default) and a live server-log viewer in Settings → System & logs
 
 Legacy Kiro CLI (`kiro` / `--no-interactive`) is no longer supported. Existing sessions remain read-only; create new sessions with Kiro ACP.

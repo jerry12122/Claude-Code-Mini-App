@@ -29,7 +29,7 @@ const (
 // 新增套件必須在此登記，否則 R1 失敗——這是刻意的，用來強迫決定新套件屬於哪一層。
 var layerOf = map[string]int{
 	// L0 基礎：不得 import 任何其他內部套件
-	"internal/agent": 0, "internal/auth": 0, "internal/config": 0, "internal/db": 0,
+	"internal/agent": 0, "internal/auth": 0, "internal/autostart": 0, "internal/config": 0, "internal/db": 0,
 	"internal/desktopupdate": 0, "internal/folderpick": 0, "internal/imediag": 0, "internal/logging": 0, "internal/media": 0,
 	"internal/proc": 0, "internal/static": 0, "internal/tg": 0, "internal/usage": 0,
 	"internal/sysenv": 0, "internal/taskrules": 0, "internal/version": 0,

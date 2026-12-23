@@ -50,6 +50,10 @@ exe 要跟 `config.yaml`、`internal/static/` 放在一起（與伺服器版相�
 
 前端檔案是直接從磁碟讀取，改 `internal/static/` 只需重新載入（F5），不必重新編譯。若改了仍沒生效，到 設定 → 關於與更新 →「清除快取並重新載入」。
 
+### 開機自動啟動
+
+Windows 桌面版可在 **設定 → 一般** 打開「開機時自動啟動」（預設關）。打開後寫入目前使用者的 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，登入 Windows 時以 `--autostart` 啟動，主視窗縮在系統匣，伺服器照常聽 port。從系統匣點開與平常相同。安裝程式也有預設不勾的「Start Claude MiniApp when I sign in to Windows」。純伺服器版沒有這個開關；若要開機啟動，可用工作排程器（Windows）或 systemd user unit（Linux）在登入後執行 server。
+
 ### 桌面版自動更新
 
 Windows 桌面版可以查詢 GitHub Release 並**自行更新**，只會替換 `claude-miniapp-desktop.exe`。

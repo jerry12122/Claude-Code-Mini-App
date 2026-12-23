@@ -64,6 +64,7 @@ LicenseFile=..\..\LICENSE
 
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: autostart; Description: "Start Claude MiniApp when I sign in to Windows"; Flags: unchecked
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion; AfterInstall: WriteInstalledFlag
@@ -85,6 +86,7 @@ const
   RuntimeKey = '{#RuntimeKey}';
 var
   MaintenanceHandle: THandle;
+  ExistingInstall: Boolean;
 
 function CreateMutexW(Attributes: Integer; InitialOwner: Boolean; Name: String): THandle;
   external 'CreateMutexW@kernel32.dll stdcall';
@@ -194,6 +196,8 @@ begin
 end;
 function InitializeSetup: Boolean;
 begin
+  { 必須在複製檔案前記下是否為升級，ssPostInstall 時 exe 一定已經在。 }
+  ExistingInstall := FileExists(ExpandConstant('{#InstallDir}\{#DesktopExe}'));
   Result := BeginMaintenance;
 end;
 
@@ -225,6 +229,78 @@ begin
     RaiseException('Could not create installed.flag.');
 end;
 
+function AutostartValueName: String;
+begin
+  Result := '{#ProductId}';
+end;
+
+function AutostartCommand: String;
+begin
+  Result := '"' + ExpandConstant('{app}\{#DesktopExe}') + '" --autostart';
+end;
+
+function AutostartPointsAtApp(const Value: String): Boolean;
+var Prefix: String;
+begin
+  { 只認開頭是 "{app}\，避免 ClaudeMiniApp 誤判成 ClaudeMiniApp-portable。 }
+  Prefix := Lowercase('"' + ExpandConstant('{app}\'));
+  Result := Copy(Lowercase(Trim(Value)), 1, Length(Prefix)) = Prefix;
+end;
+
+function AutostartOwnedByThisApp: Boolean;
+var Value: String;
+begin
+  Result := RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', AutostartValueName, Value) and
+    AutostartPointsAtApp(Value);
+end;
+
+procedure SyncAutostartTask;
+begin
+  { 升級時不要沿用上次安裝勾選；依目前登錄檔決定，避免把使用者後來關掉的項目又打開。 }
+  if not ExistingInstall then
+    Exit;
+  if AutostartOwnedByThisApp then
+    WizardSelectTasks('autostart')
+  else
+    WizardSelectTasks('!autostart');
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpSelectTasks then
+    SyncAutostartTask;
+end;
+
+procedure WriteAutostartValue;
+begin
+  if not RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', AutostartValueName, AutostartCommand) then
+    RaiseException('Could not enable start at sign-in.');
+end;
+
+procedure RemoveAutostartIfOwned;
+var Value: String;
+begin
+  if not RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', AutostartValueName, Value) then
+    Exit;
+  if not AutostartPointsAtApp(Value) then
+    Exit;
+  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', AutostartValueName);
+  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', AutostartValueName);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+  { 靜默升級不會出現工作頁，UsePreviousTasks 仍可能把上次的 autostart 勾回來。
+    這時維持目前登錄檔，不重寫、也不刪。 }
+  if WizardSilent and ExistingInstall then
+    Exit;
+  { 升級時沒勾這個選項，不要刪掉使用者後來在設定頁打開的項目。 }
+  if WizardIsTaskSelected('autostart') then
+    WriteAutostartValue;
+end;
+
 function InitializeUninstall: Boolean;
 begin
   Result := BeginMaintenance;
@@ -243,5 +319,12 @@ end;
 procedure DeinitializeUninstall;
 begin
   if MaintenanceHandle <> 0 then CloseHandle(MaintenanceHandle);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  { 安裝時沒勾、之後才在設定頁打開的項目不會進解除安裝紀錄，所以這裡用程式判斷後再刪。 }
+  if CurUninstallStep = usPostUninstall then
+    RemoveAutostartIfOwned;
 end;
 
