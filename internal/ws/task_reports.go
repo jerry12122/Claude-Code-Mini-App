@@ -492,20 +492,15 @@ func requeueUnconfirmedTaskReport(database *db.DB, sessionID string, userMsgID i
 	return true
 }
 
-// holdTaskReports 擋住自動重送，並暫停佇列讓畫面出現「繼續」。
-// 失敗時 PauseQueueIfPending 在空佇列不會暫停，只靠 hold 畫面會什麼都沒有。
+// holdTaskReports 擋住自動重送。畫面靠之後不拿鎖的佇列廣播看到等待提示。
+// 這裡不能暫停佇列，也不能 BroadcastQueue：呼叫端可能正拿著 dispatchLock。
 func holdTaskReports(database *db.DB, sessionID string) {
 	if database == nil || sessionID == "" {
 		return
 	}
 	if err := database.HoldTaskReports(sessionID); err != nil {
 		slog.Info("[task] 暫停自動重送失敗", "session", sessionID, "err", err)
-		return
 	}
-	if err := database.SetQueuePaused(sessionID, true); err != nil {
-		slog.Info("[task] 暫停佇列失敗", "session", sessionID, "err", err)
-	}
-	BroadcastQueue(database, sessionID)
 }
 
 func unmarkUnconfirmedTaskReport(database *db.DB, sessionID string, userMsgID int64, stamps []db.TaskReportStamp, confirmed bool) bool {

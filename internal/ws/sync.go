@@ -172,7 +172,8 @@ func queueUpdate(database *db.DB, sessionID string) (serverMsg, error) {
 }
 
 func taskReportWaiting(database *db.DB, sessionID string, queued []db.QueuedMessage) bool {
-	if db.QueueHasTaskReports(queued) {
+	paused, err := database.QueuePaused(sessionID)
+	if err == nil && paused && db.QueueHasTaskReports(queued) {
 		return true
 	}
 	held, err := database.TaskReportHeld(sessionID)

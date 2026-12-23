@@ -405,13 +405,12 @@ func TestImmediateCLIFailureShowsContinueAndResends(t *testing.T) {
 	waitFor(t, "failnow held", func() bool {
 		got, err := database.GetTask(task.ID)
 		held, herr := database.TaskReportHeld(pm)
-		paused, perr := database.QueuePaused(pm)
-		return err == nil && herr == nil && perr == nil && !got.Reported && held && paused && !taskIsActive(pm)
+		return err == nil && herr == nil && !got.Reported && held && !taskIsActive(pm)
 	})
 	sync := dialClient(t, wsURL(pm)).await(t, "sync after fail", isType("sync"))
 	assertNoTaskReportVisible(t, sync)
-	if sync["queue_paused"] != true || sync["task_report_waiting"] != true {
-		t.Fatalf("立即失敗後應讓繼續出現: paused=%v waiting=%v", sync["queue_paused"], sync["task_report_waiting"])
+	if sync["task_report_waiting"] != true {
+		t.Fatalf("立即失敗後應讓繼續出現: waiting=%v", sync["task_report_waiting"])
 	}
 
 	SetTaskKick(func() {
@@ -553,6 +552,118 @@ func TestRecoverSteerReportRetriesAfterRestart(t *testing.T) {
 	}
 	if got := FlushDueTaskReports(database, time.Now()); len(got) != 1 || got[0] != pm {
 		t.Fatalf("重開後應再送: %v", got)
+	}
+}
+
+func TestFailToStartDoesNotDeadlockOnHold(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	room, pm := setupTaskRoom(t, database)
+	if _, err := database.Exec(`UPDATE sessions SET agent_type = ? WHERE id = ?`, "norunner", pm); err != nil {
+		t.Fatal(err)
+	}
+	task := saveActiveResult(t, database, room.ID, "任務甲", "結論甲")
+	old := time.Now().UTC().Add(-10 * time.Second).Format("2006-01-02 15:04:05")
+	if _, err := database.Exec(`UPDATE tasks SET result_at = ? WHERE id = ?`, old, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := FlushDueTaskReports(database, time.Now()); len(got) != 1 || got[0] != pm {
+		t.Fatalf("應叫醒總管: %v", got)
+	}
+	client := dialClient(t, wsURL(pm))
+	client.await(t, "sync", isType("sync"))
+	client.send(t, map[string]any{"type": "queue_resume"})
+	waitFor(t, "failToStart held", func() bool {
+		got, err := database.GetTask(task.ID)
+		held, herr := database.TaskReportHeld(pm)
+		return err == nil && herr == nil && !got.Reported && held && !taskIsActive(pm)
+	})
+
+	done := make(chan struct{})
+	go func() {
+		BroadcastQueue(database, pm)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("failToStart 之後 BroadcastQueue 卡住")
+	}
+
+	client.send(t, map[string]any{"type": "input", "data": "還能送", "request_id": "after-fail-start"})
+	client.await(t, "input accepted", func(m map[string]any) bool {
+		return m["type"] == "input_accepted" && m["request_id"] == "after-fail-start"
+	})
+}
+
+func TestRunNowAfterUnreadSteerResendsWithoutContinue(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	room, pm := setupTaskRoom(t, database)
+	client := dialClient(t, wsURL(pm))
+	client.await(t, "sync", isType("sync"))
+	client.send(t, map[string]any{"type": "input", "data": "latereplay 先做長回合"})
+	waitFor(t, "manager running", func() bool { return taskIsActive(pm) })
+
+	task := saveActiveResult(t, database, room.ID, "任務甲", "結論甲")
+	old := time.Now().UTC().Add(-10 * time.Second).Format("2006-01-02 15:04:05")
+	if _, err := database.Exec(`UPDATE tasks SET result_at = ? WHERE id = ?`, old, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	_ = FlushDueTaskReports(database, time.Now())
+	waitFor(t, "acked but unread", func() bool {
+		got, err := database.GetTask(task.ID)
+		rows, rowErr := database.ListMessageReportStamps(pm)
+		return err == nil && rowErr == nil && got.Reported && len(rows) == 1
+	})
+
+	queued, err := database.EnqueueMessage(pm, "立刻改做這則", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetTaskKick(func() {
+		_ = FlushDueTaskReports(database, time.Now())
+	})
+	t.Cleanup(func() { SetTaskKick(nil) })
+
+	started := time.Now()
+	client.send(t, map[string]any{"type": "queue_run_now", "id": queued.ID})
+	waitFor(t, "run now switched", func() bool {
+		return strings.Contains(lastReply(database, pm), "立刻改做這則") || strings.Contains(strings.Join(userMessages(database, pm), "\n"), "立刻改做這則")
+	})
+	if time.Since(started) > 5*time.Second {
+		t.Fatalf("立刻執行等太久: %s", time.Since(started))
+	}
+	waitFor(t, "run now turn done", func() bool { return !taskIsActive(pm) })
+	waitFor(t, "report resent without continue", func() bool {
+		got, err := database.GetTask(task.ID)
+		held, herr := database.TaskReportHeld(pm)
+		paused, perr := database.QueuePaused(pm)
+		return err == nil && herr == nil && perr == nil && !held && !paused && (got.Reported || queueLen(database, pm) > 0 || strings.Contains(lastReply(database, pm), "結論甲"))
+	})
+}
+
+func TestIdleTaskReportDoesNotFlashWaiting(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	room, pm := setupTaskRoom(t, database)
+	client := dialClient(t, wsURL(pm))
+	client.await(t, "sync", isType("sync"))
+
+	task := saveActiveResult(t, database, room.ID, "任務甲", "結論甲")
+	old := time.Now().UTC().Add(-10 * time.Second).Format("2006-01-02 15:04:05")
+	if _, err := database.Exec(`UPDATE tasks SET result_at = ? WHERE id = ?`, old, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := FlushDueTaskReports(database, time.Now()); len(got) != 1 || got[0] != pm {
+		t.Fatalf("閒置應叫醒總管: %v", got)
+	}
+	client.send(t, map[string]any{"type": "queue_resume"})
+	waitFor(t, "idle report delivered", func() bool {
+		got, err := database.GetTask(task.ID)
+		return err == nil && (got.Reported || strings.Contains(lastReply(database, pm), "結論甲"))
+	})
+	if client.count(func(m map[string]any) bool {
+		return m["type"] == "queue_update" && m["task_report_waiting"] == true
+	}) != 0 {
+		t.Fatal("閒置送出回報時不該閃出等待提示")
 	}
 }
 

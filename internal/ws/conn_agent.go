@@ -39,8 +39,8 @@ func (t *runTurn) failToStart(err error) {
 	}
 	taskFinish(h.sessionID, t.msgID)
 	close(t.done)
-	h.pauseQueue()
 	t.requeueUnconfirmedTaskReport()
+	h.pauseQueue()
 	noteTaskSessionIdle(h.database, h.sessionID, err.Error())
 	notifyTaskAsync(h.botToken, h.tgUserID, h.notifyConfig(), tg.TaskAlert{
 		SessionName: h.sess.Name,
