@@ -53,12 +53,52 @@ type RunOptions struct {
 	OnSteerClosed func()
 }
 
+const (
+	steerPhasePending int32 = iota
+	steerPhaseStarted
+	steerPhaseWithdrawn
+)
+
 // SteerRequest 是回合中追加的一則使用者訊息。
 type SteerRequest struct {
 	Text string
 	Ack  chan error
 	// Started 在 runner 開始把這則插話寫進 CLI 時設為 true。逾時時用來判斷能不能改排隊。
 	Started *atomic.Bool
+	// Phase 讓逾時撤回與開始寫入互斥：0 未開始、1 已開始、2 已撤回。nil 表示呼叫端不需要撤回。
+	Phase *atomic.Int32
+}
+
+// MarkStarted 在真正寫入 CLI 前呼叫。已撤回則回 false，呼叫端不可再寫。
+func (r SteerRequest) MarkStarted() bool {
+	if r.Phase != nil && !r.Phase.CompareAndSwap(steerPhasePending, steerPhaseStarted) {
+		return r.Phase.Load() == steerPhaseStarted
+	}
+	if r.Started != nil {
+		r.Started.Store(true)
+	}
+	return true
+}
+
+// Withdraw 在逾時且尚未開始寫入時呼叫。成功代表之後的 runner 不可再寫這則。
+func (r SteerRequest) Withdraw() bool {
+	if r.Phase == nil {
+		return r.Started == nil || !r.Started.Load()
+	}
+	return r.Phase.CompareAndSwap(steerPhasePending, steerPhaseWithdrawn)
+}
+
+// IsWithdrawn 表示這則插話已逾時撤回，runner 應略過。
+func (r SteerRequest) IsWithdrawn() bool {
+	return r.Phase != nil && r.Phase.Load() == steerPhaseWithdrawn
+}
+
+// HasStarted 表示 runner 已經開始寫入，逾時後不可再排一次。
+func (r SteerRequest) HasStarted() bool {
+	if r.Phase != nil {
+		return r.Phase.Load() == steerPhaseStarted
+	}
+	return r.Started != nil && r.Started.Load()
 }
 
 const QuestionMaxBytes = 16000

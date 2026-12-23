@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/taskrules"
 )
@@ -130,6 +131,15 @@ func loadTaskReportStamps(database *db.DB, sessionID string, userMsgID int64) []
 		return nil
 	}
 	return stamps
+}
+
+// noteNonClaudePromptProgress：沒有 replay 的 agent 以開始產出內容視為已讀到 prompt。
+// Claude 只認 replay，因為 hook 可能在讀 stdin 前就先寫 stdout。
+func (t *runTurn) noteNonClaudePromptProgress() {
+	if t.h != nil && t.h.agentType == agent.TypeClaude {
+		return
+	}
+	t.notePromptConfirmed()
 }
 
 func (t *runTurn) notePromptConfirmed() {

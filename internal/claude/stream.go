@@ -31,12 +31,17 @@ func (s *stdinSession) pumpSteer(ctx context.Context, steer <-chan agent.SteerRe
 				ackSteer(req, fmt.Errorf("插話是空的"))
 				continue
 			}
+			if req.IsWithdrawn() {
+				ackSteer(req, fmt.Errorf("插話已撤回，改排隊"))
+				continue
+			}
 			if !s.firstPromptReady() {
 				ackSteer(req, fmt.Errorf("第一則 prompt 尚未寫完，插話改排隊"))
 				continue
 			}
-			if req.Started != nil {
-				req.Started.Store(true)
+			if !req.MarkStarted() {
+				ackSteer(req, fmt.Errorf("插話已撤回，改排隊"))
+				continue
 			}
 			_, err := s.writeUser(req.Text, "next")
 			ackSteer(req, err)
@@ -65,6 +70,10 @@ func startClaudeSteerRejector(ctx context.Context, steer <-chan agent.SteerReque
 			case req, ok := <-steer:
 				if !ok {
 					return
+				}
+				if req.IsWithdrawn() {
+					ackSteer(req, fmt.Errorf("插話已撤回，改排隊"))
+					continue
 				}
 				ackSteer(req, fmt.Errorf("第一則 prompt 尚未寫完，插話改排隊"))
 			}

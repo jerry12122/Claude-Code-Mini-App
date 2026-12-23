@@ -48,6 +48,10 @@ func startCodexSteerRejector(ctx context.Context, opts agent.RunOptions) func() 
 				if !ok {
 					return
 				}
+				if req.IsWithdrawn() {
+					ackCodexSteer(req, errors.New("插話已撤回，改排隊"))
+					continue
+				}
 				ackCodexSteer(req, errors.New("回合尚未開始，插話改排隊"))
 			}
 		}
@@ -90,6 +94,10 @@ func pumpCodexSteer(ctx context.Context, client *appServerClient, threadID, turn
 		case req, ok := <-steer:
 			if !ok {
 				return
+			}
+			if req.IsWithdrawn() || !req.MarkStarted() {
+				ackCodexSteer(req, errors.New("插話已撤回，改排隊"))
+				continue
 			}
 			ackCodexSteer(req, sendCodexSteer(ctx, client, threadID, turnID, req.Text))
 		}

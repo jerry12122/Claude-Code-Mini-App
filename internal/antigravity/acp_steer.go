@@ -68,6 +68,10 @@ func startACPSteerRejector(ctx context.Context, opts agent.RunOptions) func() {
 				if !ok {
 					return
 				}
+				if req.IsWithdrawn() {
+					ackACPSteer(req, errors.New("插話已撤回，改排隊"))
+					continue
+				}
 				ackACPSteer(req, errors.New("回合尚未開始，插話改排隊"))
 			}
 		}
@@ -147,12 +151,20 @@ func (c *acpClient) promptTurn(ctx context.Context, sessionID string, opts agent
 				steer = nil
 				continue
 			}
+			if req.IsWithdrawn() {
+				ackACPSteer(req, errors.New("插話已撤回，改排隊"))
+				continue
+			}
 			if strings.TrimSpace(req.Text) == "" {
 				ackACPSteer(req, errors.New("插話是空的"))
 				continue
 			}
 			if c.permWaiting.Load() {
 				ackACPSteer(req, errors.New("等待授權時不能插話"))
+				continue
+			}
+			if !req.MarkStarted() {
+				ackACPSteer(req, errors.New("插話已撤回，改排隊"))
 				continue
 			}
 			outstanding++

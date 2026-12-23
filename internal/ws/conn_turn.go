@@ -303,7 +303,7 @@ func (t *runTurn) applyRunEvent(e agent.Event) {
 		h.broadcast(serverMsg{Type: "status", Value: StateStreaming})
 
 	case agent.EventThinking:
-		t.notePromptConfirmed()
+		t.noteNonClaudePromptProgress()
 		// 思考鏈：不寫 DB、不改狀態，直接廣播給前端覆寫顯示。
 		if e.Text != "" {
 			h.broadcast(serverMsg{Type: "thinking", Content: e.Text})
@@ -315,7 +315,7 @@ func (t *runTurn) applyRunEvent(e agent.Event) {
 		}
 
 	case agent.EventDelta:
-		t.notePromptConfirmed()
+		t.noteNonClaudePromptProgress()
 		if e.Text != "" {
 			if err := t.content.Append(e.Text, serverMsg{Type: "delta", Content: e.Text}); err != nil {
 				slog.Info(fmt.Sprintf("[ws] AppendMessageContent: %v", err))
@@ -330,7 +330,7 @@ func (t *runTurn) applyRunEvent(e agent.Event) {
 		t.onPermDenied(e)
 
 	case agent.EventDone:
-		t.notePromptConfirmed()
+		t.noteNonClaudePromptProgress()
 		t.onDone(e)
 
 	case agent.EventError:

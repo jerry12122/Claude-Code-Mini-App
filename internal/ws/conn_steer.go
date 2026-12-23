@@ -165,7 +165,8 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 	dl.Unlock()
 
 	started := &atomic.Bool{}
-	if err := deliverSteer(box, prompt, started); err != nil {
+	phase := &atomic.Int32{}
+	if err := deliverSteer(box, prompt, started, phase); err != nil {
 		if started.Load() {
 			// 已經開始寫，不能再排一次，否則 CLI 可能收到兩份。
 			box.turn.broadcastSteer(steerMsg)
@@ -195,12 +196,12 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 	d.reply(serverMsg{Type: "steer_result", RequestID: input.RequestID, Value: "steer"})
 }
 
-func deliverSteer(box *steerInbox, prompt string, started *atomic.Bool) error {
+func deliverSteer(box *steerInbox, prompt string, started *atomic.Bool, phase *atomic.Int32) error {
 	if box == nil || box.closed.Load() {
 		return fmt.Errorf("stdin 已關閉")
 	}
 	ack := make(chan error, 1)
-	req := agent.SteerRequest{Text: prompt, Ack: ack, Started: started}
+	req := agent.SteerRequest{Text: prompt, Ack: ack, Started: started, Phase: phase}
 	if !sendSteerReq(box, req) {
 		return fmt.Errorf("stdin 已關閉")
 	}
@@ -214,7 +215,7 @@ func deliverSteer(box *steerInbox, prompt string, started *atomic.Bool) error {
 	case <-steerCanceled(box):
 		return ackOrClosed(ack)
 	case <-timer.C:
-		if started != nil && started.Load() {
+		if req.HasStarted() {
 			select {
 			case err := <-ack:
 				return err
@@ -222,7 +223,15 @@ func deliverSteer(box *steerInbox, prompt string, started *atomic.Bool) error {
 				return fmt.Errorf("插話已開始寫入但尚未確認")
 			}
 		}
-		return errSteerNotStarted
+		if req.Withdraw() {
+			return errSteerNotStarted
+		}
+		select {
+		case err := <-ack:
+			return err
+		default:
+			return fmt.Errorf("插話已開始寫入但尚未確認")
+		}
 	}
 }
 

@@ -156,3 +156,43 @@ func TestSteerRequestIDRetryCountsOnce(t *testing.T) {
 		t.Fatalf("同一個 request_id 只能出現一次，got %d", n)
 	}
 }
+
+func TestSteerTimeoutBeforeWriteWithdrawsOnce(t *testing.T) {
+	old := steerAckTimeout
+	steerAckTimeout = 150 * time.Millisecond
+	t.Cleanup(func() { steerAckTimeout = old })
+
+	database, wsURL := startTestServer(t)
+	s, err := database.CreateSession("steer", "", t.TempDir(), "bypassPermissions", agent.TypeClaude, nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := dialClient(t, wsURL(s.ID))
+	client.await(t, "sync", isType("sync"))
+	client.send(t, map[string]any{"type": "input", "data": "lateststeer 先做 A"})
+	waitFor(t, "turn running", func() bool { return taskIsActive(s.ID) })
+	client.send(t, map[string]any{"type": "steer", "data": "逾時插話", "request_id": "steer-timeout"})
+	client.await(t, "queued after timeout", func(m map[string]any) bool {
+		return m["type"] == "steer_result" && m["request_id"] == "steer-timeout" && m["value"] == "queue"
+	})
+	waitFor(t, "queued once", func() bool { return queueLen(database, s.ID) == 1 })
+	time.Sleep(2200 * time.Millisecond)
+	msgs, err := database.ListMessages(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steerN := 0
+	for _, m := range msgs {
+		if m.Role == "user" && m.Kind == db.MessageKindSteer && m.Content == "逾時插話" {
+			steerN++
+		}
+	}
+	if steerN != 0 {
+		t.Fatalf("逾時撤回後不該留下插話列: %d", steerN)
+	}
+	if queueLen(database, s.ID) != 1 {
+		t.Fatalf("逾時後應只排一次，queue=%d", queueLen(database, s.ID))
+	}
+	client.send(t, map[string]any{"type": "interrupt"})
+	waitFor(t, "lateststeer ended", func() bool { return !taskIsActive(s.ID) })
+}
