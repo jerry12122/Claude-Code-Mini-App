@@ -297,6 +297,27 @@ func TestSessionInstructionAntigravityPermission(t *testing.T) {
 	}
 }
 
+func TestAntigravityPermissionWithoutInstruction(t *testing.T) {
+	agent.Register(agent.TypeAntigravity, func() agent.Runner { return fakeKiroACP{} })
+	t.Cleanup(func() { agent.Register(agent.TypeAntigravity, func() agent.Runner { return fakeRunner{} }) })
+	database, url := startTestServer(t)
+	s, err := database.CreateSession("agy", "", t.TempDir(), "default", agent.TypeAntigravity, nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := dialClient(t, url(s.ID))
+	c.send(t, map[string]any{"type": "input", "data": "go"})
+	waitFor(t, "Antigravity permission without instruction", func() bool { return awaitingConfirm(database, s.ID) })
+	c.send(t, map[string]any{"type": "allow_once"})
+	waitFor(t, "permission resolved", func() bool {
+		_, pending := permPending(s.ID)
+		return !pending && !taskIsActive(s.ID)
+	})
+	if got := lastReply(database, s.ID); got != "allowed" {
+		t.Errorf("decision result=%q want allowed", got)
+	}
+}
+
 func TestHandoffInstructionOwnerOnly(t *testing.T) {
 	database, url := startShareServer(t)
 	s := instructedSession(t, database, t.TempDir(), "private role")

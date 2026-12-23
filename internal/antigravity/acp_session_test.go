@@ -56,6 +56,10 @@ func fakeACPSession(mode string) {
 				"loadSession": mode != "session-noload", "_meta": map[string]any{"antigravity": map[string]any{"systemPrompt": map[string]any{"append": appendCap}}},
 			}}
 		case "session/new", "session/load":
+			if req.Method == "session/load" && mode == "session-loadfail" {
+				_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32001, "message": "unknown session"}})
+				continue
+			}
 			if req.Method == "session/load" && mode == "session-events" {
 				fakeACPUpdate("agent_message_chunk", map[string]any{"content": map[string]any{"type": "text", "text": "HISTORY"}})
 			}
@@ -215,6 +219,21 @@ func TestACPInstructionMetadata(t *testing.T) {
 	}
 }
 
+func TestACPEmptyInstructionOmitsMeta(t *testing.T) {
+	opts := agent.RunOptions{WorkDir: t.TempDir(), Prompt: "user"}
+	c, log := newACPSessionTest(t, "session-noappend", opts)
+	if _, err := c.prepareSession(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	for _, req := range readACPSessionLog(t, log) {
+		if req.Method == "session/new" {
+			if _, ok := req.Params["_meta"]; ok {
+				t.Fatalf("empty instruction still sent _meta: %#v", req.Params)
+			}
+		}
+	}
+}
+
 func TestACPSessionWorkingDirectory(t *testing.T) {
 	for _, cwd := range []string{"", "."} {
 		t.Run("cwd="+cwd, func(t *testing.T) {
@@ -241,6 +260,9 @@ func TestACPCapabilityFailure(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			opts := agent.RunOptions{SystemInstruction: "PRIVATE_INSTRUCTION", SessionID: "saved-id"}
 			if mode == "session-auth" {
+				opts.SessionID = ""
+			}
+			if mode == "session-noappend" {
 				opts.SessionID = ""
 			}
 			c, log := newACPSessionTest(t, mode, opts)

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 )
@@ -21,6 +23,7 @@ type acpRunState struct {
 	tools     map[string]*agent.ToolCall
 	completed map[string]bool
 	cb        agent.EventCallback
+	client    *acpClient
 }
 
 func (r *Runner) runACP(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) (retErr error) {
@@ -36,6 +39,7 @@ func (r *Runner) runACP(ctx context.Context, opts agent.RunOptions, cb agent.Eve
 	if err != nil {
 		return err
 	}
+	state.client = c
 	defer func() {
 		state.mu.Lock()
 		state.active = false
@@ -44,7 +48,21 @@ func (r *Runner) runACP(ctx context.Context, opts agent.RunOptions, cb agent.Eve
 			retErr = errors.Join(retErr, err)
 		}
 	}()
-	sess, err := c.prepareSession(ctx, opts)
+	if err := c.initializeACP(ctx, opts); err != nil {
+		return err
+	}
+	sess, err := c.openACPSession(ctx, opts)
+	loadFailed := false
+	if err != nil && opts.SessionID != "" && errors.Is(err, ErrACPSessionLoad) {
+		slog.Info("[antigravity] ACP session/load failed; opening a new session", "old_session_id", opts.SessionID, "err", err)
+		fresh := opts
+		fresh.SessionID = ""
+		sess, err = c.openACPSession(ctx, fresh)
+		if err == nil {
+			loadFailed = true
+			opts.Prompt = resumeAfterLoadFailure(opts)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -56,6 +74,9 @@ func (r *Runner) runACP(ctx context.Context, opts agent.RunOptions, cb agent.Eve
 	// turn's prompt is allowed to contribute text, thought or tool events.
 	state.active = true
 	state.mu.Unlock()
+	if loadFailed {
+		state.emitLoadFailureNotice()
+	}
 	raw, err := c.prompt(ctx, sess.SessionID, opts.Prompt)
 	state.mu.Lock()
 	state.active = false
@@ -251,8 +272,23 @@ func (s *acpRunState) permission(ctx context.Context, callback func(context.Cont
 		for _, option := range params.Options {
 			req.Options = append(req.Options, agent.PermissionOption{OptionID: option.OptionID, Name: option.Name, Kind: option.Kind})
 		}
-		selected := callback(ctx, req)
-		if selected != "" && ctx.Err() == nil {
+		if s.client != nil {
+			s.client.permWaiting.Store(true)
+			defer s.client.permWaiting.Store(false)
+		}
+		wait := permissionWait()
+		waitCtx, cancel := context.WithTimeout(ctx, wait)
+		selected := callback(waitCtx, req)
+		timedOut := errors.Is(waitCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
+		cancel()
+		if ctx.Err() != nil {
+			return map[string]any{"outcome": outcome}, nil
+		}
+		if timedOut && selected == "" {
+			s.emitPermissionTimeoutNotice(params.ToolCall.Title, wait)
+			selected = rejectPermissionOption(req.Options)
+		}
+		if selected != "" {
 			for _, option := range params.Options {
 				if selected == option.OptionID {
 					outcome = map[string]any{"outcome": "selected", "optionId": selected}
@@ -262,4 +298,59 @@ func (s *acpRunState) permission(ctx context.Context, callback func(context.Cont
 		}
 	}
 	return map[string]any{"outcome": outcome}, nil
+}
+
+func rejectPermissionOption(options []agent.PermissionOption) string {
+	for _, kind := range []string{"reject_once", "reject_always"} {
+		for _, option := range options {
+			if option.Kind == kind {
+				return option.OptionID
+			}
+		}
+	}
+	return ""
+}
+
+func (s *acpRunState) emitPermissionTimeoutNotice(title string, wait time.Duration) {
+	name := strings.TrimSpace(title)
+	if name == "" {
+		name = "工具"
+	}
+	text := "等待授權逾時，已拒絕：" + name
+	if mins := int(wait.Round(time.Minute) / time.Minute); mins >= 1 {
+		text = fmt.Sprintf("%d 分鐘沒人批准，已拒絕：%s", mins, name)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.started {
+		s.started = true
+		s.cb(agent.Event{Type: agent.EventStreamStart})
+	}
+	line := "\n" + text + "\n"
+	s.text += line
+	s.cb(agent.Event{Type: agent.EventDelta, Text: line})
+}
+
+func (s *acpRunState) emitLoadFailureNotice() {
+	line := "\n舊的 agy 對話載入不了，已開新對話並附上最近內容。\n"
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.started {
+		s.started = true
+		s.cb(agent.Event{Type: agent.EventStreamStart})
+	}
+	s.text += line
+	s.cb(agent.Event{Type: agent.EventDelta, Text: line})
+}
+
+func resumeAfterLoadFailure(opts agent.RunOptions) string {
+	excerpt := ""
+	if opts.ExtraArgs != nil {
+		excerpt = strings.TrimSpace(opts.ExtraArgs["agy_resume_excerpt"])
+	}
+	notice := "先前的 agy 對話無法用 ACP 載入，已改開新對話繼續。"
+	if excerpt == "" {
+		return notice + "\n\n" + opts.Prompt
+	}
+	return excerpt + opts.Prompt
 }

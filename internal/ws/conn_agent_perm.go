@@ -5,6 +5,7 @@ package ws
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -59,6 +60,10 @@ func (h *wsConn) requestACPPermission(rctx context.Context, req agent.Permission
 		title = "工具授權請求"
 	}
 	allow := h.askUser(rctx, []map[string]string{{"tool_name": title}})
+	if !allow && errors.Is(rctx.Err(), context.DeadlineExceeded) && taskIsActive(h.sessionID) {
+		_ = h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusRunning)
+		h.broadcast(serverMsg{Type: "status", Value: StateStreaming})
+	}
 
 	wantKinds := []string{"reject_once", "reject_always"}
 	if allow {

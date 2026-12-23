@@ -65,30 +65,62 @@ func TestInstructionTransportSelection(t *testing.T) {
 			t.Fatal("instruction did not use ACP")
 		}
 	})
-	for _, mode := range []string{"text", "stream"} {
-		t.Run("empty instruction "+mode, func(t *testing.T) {
-			bin, err := os.Executable()
-			if err != nil {
-				t.Fatal(err)
+	t.Run("empty instruction defaults to ACP", func(t *testing.T) {
+		log := setupACPRunnerTest(t, "session")
+		done := 0
+		if err := (&Runner{}).Run(context.Background(), agent.RunOptions{Prompt: "user"}, func(e agent.Event) {
+			if e.Type == agent.EventDone {
+				done++
 			}
-			t.Setenv("CC_AGY_BIN", bin)
-			t.Setenv("FAKE_AGY_PRINT", mode)
-			force := "0"
-			if mode == "text" {
-				force = "1"
+		}); err != nil || done != 1 {
+			t.Fatalf("default ACP path err=%v done=%d", err, done)
+		}
+		found := false
+		for _, req := range readACPSessionLog(t, log) {
+			if req.Method == "session/prompt" {
+				found = true
 			}
-			t.Setenv("CC_AGY_FORCE_PRINT_TEXT", force)
-			done := 0
-			err = (&Runner{}).Run(context.Background(), agent.RunOptions{Prompt: "user"}, func(e agent.Event) {
-				if e.Type == agent.EventDone {
-					done++
-				}
-			})
-			if err != nil || done != 1 {
-				t.Fatalf("legacy path err=%v done=%d", err, done)
+		}
+		if !found {
+			t.Fatal("empty instruction did not use ACP")
+		}
+	})
+	t.Run("print fallback without instruction", func(t *testing.T) {
+		bin, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("CC_AGY_BIN", bin)
+		t.Setenv("FAKE_AGY_PRINT", "text")
+		t.Setenv("CC_AGY_FORCE_PRINT_TEXT", "1")
+		done := 0
+		err = (&Runner{}).Run(context.Background(), agent.RunOptions{Prompt: "user"}, func(e agent.Event) {
+			if e.Type == agent.EventDone {
+				done++
 			}
 		})
-	}
+		if err != nil || done != 1 {
+			t.Fatalf("print path err=%v done=%d", err, done)
+		}
+	})
+	t.Run("legacy stream-json switch", func(t *testing.T) {
+		bin, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("CC_AGY_BIN", bin)
+		t.Setenv("FAKE_AGY_PRINT", "stream")
+		t.Setenv(EnvLegacyStreamJSON, "1")
+		done := 0
+		err = (&Runner{}).Run(context.Background(), agent.RunOptions{Prompt: "user"}, func(e agent.Event) {
+			if e.Type == agent.EventDone {
+				done++
+			}
+		})
+		if err != nil || done != 1 {
+			t.Fatalf("legacy path err=%v done=%d", err, done)
+		}
+	})
 }
 
 func TestACPReplayAndTerminalEvents(t *testing.T) {
@@ -229,5 +261,179 @@ func TestACPCancellation(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("session/cancel notification not sent before cleanup")
+	}
+}
+
+func TestACPPermissionTimeoutRejectsAndContinues(t *testing.T) {
+	prevWait, prevPrompt := acpPermissionWait, acpPromptTimeout
+	acpPermissionWait = 80 * time.Millisecond
+	acpPromptTimeout = 2 * time.Second
+	t.Cleanup(func() {
+		acpPermissionWait, acpPromptTimeout = prevWait, prevPrompt
+	})
+	log := setupACPRunnerTest(t, "session-permission")
+	var notices []string
+	done := 0
+	opts := agent.RunOptions{
+		Prompt: "user",
+		RequestPermission: func(ctx context.Context, req agent.PermissionRequest) string {
+			<-ctx.Done()
+			return ""
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := (&Runner{}).Run(ctx, opts, func(e agent.Event) {
+		if e.Type == agent.EventDelta {
+			notices = append(notices, e.Text)
+		}
+		if e.Type == agent.EventDone {
+			done++
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if done != 1 {
+		t.Fatalf("timeout cancelled the turn, done=%d", done)
+	}
+	if !strings.Contains(strings.Join(notices, ""), "已拒絕：Write file") {
+		t.Fatalf("missing timeout notice: %q", notices)
+	}
+	var outcome map[string]any
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var msg struct {
+			ID     any `json:"id"`
+			Result struct {
+				Outcome map[string]any `json:"outcome"`
+			} `json:"result"`
+		}
+		if json.Unmarshal([]byte(line), &msg) == nil && msg.ID == "permission-1" {
+			outcome = msg.Result.Outcome
+		}
+	}
+	if outcome["outcome"] != "selected" || outcome["optionId"] != "deny-one" {
+		t.Fatalf("timeout did not reject: %#v", outcome)
+	}
+}
+
+func TestACPPromptTimeoutPausedDuringPermission(t *testing.T) {
+	prevWait, prevPrompt := acpPermissionWait, acpPromptTimeout
+	acpPermissionWait = 2 * time.Second
+	acpPromptTimeout = 250 * time.Millisecond
+	t.Cleanup(func() {
+		acpPermissionWait, acpPromptTimeout = prevWait, prevPrompt
+	})
+	setupACPRunnerTest(t, "session-permission")
+	opts := agent.RunOptions{
+		Prompt: "user",
+		RequestPermission: func(ctx context.Context, req agent.PermissionRequest) string {
+			time.Sleep(500 * time.Millisecond)
+			return "allow-one"
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	done := 0
+	if err := (&Runner{}).Run(ctx, opts, func(e agent.Event) {
+		if e.Type == agent.EventDone {
+			done++
+		}
+	}); err != nil || done != 1 {
+		t.Fatalf("permission wait counted toward prompt timeout: err=%v done=%d", err, done)
+	}
+}
+
+func TestACPLoadFailureOpensNewSession(t *testing.T) {
+	log := setupACPRunnerTest(t, "session-loadfail")
+	var sessionID, promptSeen, notice string
+	err := (&Runner{}).Run(context.Background(), agent.RunOptions{
+		Prompt:    "continue please",
+		SessionID: "stream-json-id",
+		ExtraArgs: map[string]string{"agy_resume_excerpt": "先前摘錄\n"},
+	}, func(e agent.Event) {
+		if e.Type == agent.EventSessionInit {
+			sessionID = e.SessionID
+		}
+		if e.Type == agent.EventDelta {
+			notice += e.Text
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sessionID != "new-id" {
+		t.Fatalf("fallback session=%q", sessionID)
+	}
+	for _, req := range readACPSessionLog(t, log) {
+		if req.Method == "session/prompt" {
+			raw, _ := json.Marshal(req.Params["prompt"])
+			promptSeen = string(raw)
+		}
+	}
+	if !strings.Contains(promptSeen, "先前摘錄") || !strings.Contains(promptSeen, "continue please") {
+		t.Fatalf("fallback prompt=%s", promptSeen)
+	}
+	if !strings.Contains(notice, "舊的 agy 對話載入不了") {
+		t.Fatalf("missing user-facing load failure notice: %q", notice)
+	}
+}
+
+func TestACPPermissionTimeoutKeepsUserSelection(t *testing.T) {
+	prevWait := acpPermissionWait
+	acpPermissionWait = 40 * time.Millisecond
+	t.Cleanup(func() { acpPermissionWait = prevWait })
+	log := setupACPRunnerTest(t, "session-permission")
+	opts := agent.RunOptions{
+		Prompt: "user",
+		RequestPermission: func(ctx context.Context, req agent.PermissionRequest) string {
+			time.Sleep(80 * time.Millisecond)
+			return "allow-one"
+		},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := (&Runner{}).Run(ctx, opts, func(agent.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var outcome map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var msg struct {
+			ID     any `json:"id"`
+			Result struct {
+				Outcome map[string]any `json:"outcome"`
+			} `json:"result"`
+		}
+		if json.Unmarshal([]byte(line), &msg) == nil && msg.ID == "permission-1" {
+			outcome = msg.Result.Outcome
+		}
+	}
+	if outcome["outcome"] != "selected" || outcome["optionId"] != "allow-one" {
+		t.Fatalf("late allow was overwritten: %#v", outcome)
+	}
+}
+
+func TestCompactKeepsStreamJSON(t *testing.T) {
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CC_AGY_BIN", bin)
+	t.Setenv("FAKE_AGY_PRINT", "stream")
+	done := 0
+	err = (&Runner{}).Run(context.Background(), agent.RunOptions{Prompt: "/compact", SessionID: "c1"}, func(e agent.Event) {
+		if e.Type == agent.EventDone {
+			done++
+		}
+	})
+	if err != nil || done != 1 {
+		t.Fatalf("compact path err=%v done=%d", err, done)
 	}
 }

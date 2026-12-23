@@ -30,15 +30,25 @@ type Runner struct{}
 // Name 實作 agent.Runner。
 func (r *Runner) Name() string { return agent.TypeAntigravity }
 
-// Run 實作 agent.Runner。預設使用 stream-json 模式。
+// Run 實作 agent.Runner。預設走 ACP；舊 stream-json 暫定再留兩個版本。
 func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
 	if opts.SystemInstruction != "" {
 		return r.runACP(ctx, opts, cb)
 	}
-	if os.Getenv("CC_AGY_FORCE_PRINT_TEXT") == "1" {
+	if compactPrompt(opts.Prompt) {
+		// ACP 沒有已驗證的原生 /compact；這一輪仍走 stream-json。
+		return r.runStreamJSON(ctx, opts, cb)
+	}
+	if legacyStreamJSON() {
+		if forcePrintText() {
+			return r.runPrintText(ctx, opts, cb)
+		}
+		return r.runStreamJSON(ctx, opts, cb)
+	}
+	if forcePrintText() {
 		return r.runPrintText(ctx, opts, cb)
 	}
-	return r.runStreamJSON(ctx, opts, cb)
+	return r.runACP(ctx, opts, cb)
 }
 
 func (r *Runner) runStreamJSON(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {

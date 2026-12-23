@@ -12,7 +12,8 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 )
 
-const acpPromptTimeout = 30 * time.Minute
+// ErrACPSessionLoad 表示既有 session/load 失敗；呼叫端可改開新 ACP 會話。
+var ErrACPSessionLoad = errors.New("antigravity ACP session/load failed")
 
 type acpConfigOption struct {
 	ID           string `json:"id"`
@@ -49,13 +50,20 @@ func (c *acpClient) setupRequest(ctx context.Context, method string, params any)
 }
 
 func (c *acpClient) prepareSession(ctx context.Context, opts agent.RunOptions) (*acpSession, error) {
+	if err := c.initializeACP(ctx, opts); err != nil {
+		return nil, err
+	}
+	return c.openACPSession(ctx, opts)
+}
+
+func (c *acpClient) initializeACP(ctx context.Context, opts agent.RunOptions) error {
 	raw, err := c.setupRequest(ctx, "initialize", map[string]any{
 		"protocolVersion":    1,
 		"clientCapabilities": map[string]any{},
 		"clientInfo":         map[string]any{"name": "claude-miniapp", "version": "0.1.0"},
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var initialized struct {
 		ProtocolVersion   int `json:"protocolVersion"`
@@ -71,34 +79,43 @@ func (c *acpClient) prepareSession(ctx context.Context, opts agent.RunOptions) (
 		} `json:"agentCapabilities"`
 	}
 	if json.Unmarshal(raw, &initialized) != nil || initialized.ProtocolVersion != 1 {
-		return nil, errors.New("antigravity ACP initialize response is unsupported; update agy")
+		return errors.New("antigravity ACP initialize response is unsupported; update agy")
 	}
-	if !initialized.AgentCapabilities.Meta.Antigravity.SystemPrompt.Append {
-		return nil, errors.New("antigravity ACP lacks system instruction append support; update agy")
+	if opts.SystemInstruction != "" && !initialized.AgentCapabilities.Meta.Antigravity.SystemPrompt.Append {
+		return errors.New("antigravity ACP lacks system instruction append support; update agy")
 	}
 	if opts.SessionID != "" && !initialized.AgentCapabilities.LoadSession {
-		return nil, errors.New("antigravity ACP lacks session/load support; update agy")
+		return errors.New("antigravity ACP lacks session/load support; update agy")
 	}
+	return nil
+}
+
+func (c *acpClient) openACPSession(ctx context.Context, opts agent.RunOptions) (*acpSession, error) {
 	cwd := opts.WorkDir
 	if cwd == "" {
 		cwd = "."
 	}
-	cwd, err = filepath.Abs(cwd)
+	cwd, err := filepath.Abs(cwd)
 	if err != nil {
 		return nil, errors.New("antigravity ACP cannot resolve working directory")
 	}
 	params := map[string]any{
 		"cwd":        cwd,
 		"mcpServers": []any{},
-		"_meta":      map[string]any{"antigravity": map[string]any{"systemPrompt": map[string]any{"append": opts.SystemInstruction}}},
+	}
+	if opts.SystemInstruction != "" {
+		params["_meta"] = map[string]any{"antigravity": map[string]any{"systemPrompt": map[string]any{"append": opts.SystemInstruction}}}
 	}
 	method := "session/new"
 	if opts.SessionID != "" {
 		method = "session/load"
 		params["sessionId"] = opts.SessionID
 	}
-	raw, err = c.setupRequest(ctx, method, params)
+	raw, err := c.setupRequest(ctx, method, params)
 	if err != nil {
+		if method == "session/load" {
+			return nil, fmt.Errorf("%w: %v", ErrACPSessionLoad, err)
+		}
 		return nil, err
 	}
 	var sess acpSession
@@ -164,7 +181,7 @@ func (c *acpClient) applySessionOptions(ctx context.Context, sess *acpSession, e
 				}
 			}
 			if !found {
-				return errors.New("antigravity ACP does not advertise the requested model")
+				return errors.New("這個會話存的模型目前的 agy 沒有提供，請在輸入列改選其他模型後再送")
 			}
 			if _, err := c.setupRequest(ctx, "session/set_model", map[string]any{"sessionId": sess.SessionID, "modelId": model}); err != nil {
 				return err
@@ -174,7 +191,7 @@ func (c *acpClient) applySessionOptions(ctx context.Context, sess *acpSession, e
 	if effort := strings.TrimSpace(extra[agent.ArgEffort]); effort != "" {
 		optionID, ok := sess.configValue("thought_level", effort)
 		if !ok {
-			return errors.New("antigravity ACP does not advertise the requested effort")
+			return errors.New("這個會話存的推理強度目前的 agy 沒有提供，請改選其他 effort 後再送")
 		}
 		if err := c.setConfigOption(ctx, sess, optionID, effort); err != nil {
 			return err
@@ -215,8 +232,48 @@ func (c *acpClient) setConfigOption(ctx context.Context, sess *acpSession, id, v
 }
 
 func (c *acpClient) prompt(ctx context.Context, sessionID, text string) (json.RawMessage, error) {
-	return c.request(ctx, "session/prompt", map[string]any{
-		"sessionId": sessionID,
-		"prompt":    []any{map[string]any{"type": "text", "text": text}},
-	}, acpPromptTimeout)
+	type outcome struct {
+		raw json.RawMessage
+		err error
+	}
+	done := make(chan outcome, 1)
+	reqCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		// 實際上限由下面的暫停計時決定；這裡給一個遠大於單輪的上限，避免 request 自己先 abort。
+		raw, err := c.request(reqCtx, "session/prompt", map[string]any{
+			"sessionId": sessionID,
+			"prompt":    []any{map[string]any{"type": "text", "text": text}},
+		}, 24*time.Hour)
+		done <- outcome{raw: raw, err: err}
+	}()
+	remaining := promptTimeout()
+	last := time.Now()
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case o := <-done:
+			return o.raw, o.err
+		case <-ctx.Done():
+			// 先 abort 送 session/cancel，再等 request 收尾。若這裡直接 return，
+			// runACP 的 close() 會搶在取消通知之前把傳輸關掉。
+			cancel()
+			c.abort(ctx.Err())
+			<-done
+			return nil, ctx.Err()
+		case <-tick.C:
+			now := time.Now()
+			if !c.permWaiting.Load() {
+				remaining -= now.Sub(last)
+			}
+			last = now
+			if remaining <= 0 {
+				cancel()
+				c.abort(context.DeadlineExceeded)
+				<-done
+				return nil, context.DeadlineExceeded
+			}
+		}
+	}
 }
