@@ -5,6 +5,8 @@
  *    這裡讓 .ra-dialog／.ra-quick-switcher 的 close() 先加 data-closing 播 120ms 退場，再真的關閉；
  *    Esc 走 cancel 事件，同樣改走這條路。使用者要求減少動畫時直接關閉，行為與原生相同。
  * 2. 第一次互動前不播換頁滑入，避免一開啟 App 畫面就在滑動。
+ *    啟用時機是 click／keydown，不是 pointerdown：若按下當下就加上 class，
+ *    清單會立刻滑入，按鈕在 pointerup 前移開，這一次 click 落不到按鈕上。
  */
 const RA_DIALOG_MOTION_SELECTOR = '.ra-dialog, .ra-quick-switcher';
 const RA_DIALOG_EXIT_MS = 120;
@@ -60,7 +62,8 @@ function raInstallDialogExitMotion() {
 function raInstallMotionReady() {
   const root = document.documentElement;
   const ready = () => root.classList.add('ra-motion-ready');
-  for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, ready, { once: true, capture: true });
+  // click 在 pointerup 之後才發生，這一次點擊已經打在原本的按鈕上；之後換頁才播滑入。
+  for (const type of ['click', 'keydown']) document.addEventListener(type, ready, { once: true, capture: true });
 }
 
 if (typeof document !== 'undefined') {
