@@ -29,13 +29,20 @@ SESSION = {
     "permission_mode": "default", "model": "", "effort": "",
     "pinned": False, "category_id": None, "last_active": "2026-12-22 08:00:00",
 }
+MANAGER = {
+    "id": "s-pm", "name": "總管", "status": "idle", "unread_count": 0,
+    "agent_type": "claude", "work_dir": "/tmp/app", "git_branch": "",
+    "permission_mode": "default", "model": "opus", "effort": "",
+    "pinned": False, "category_id": None, "last_active": "2026-12-22 08:00:00",
+}
 WORKROOM = {
     "id": "rw", "name": "舊工作室", "created_at": "2026-12-22T08:00:00Z",
     "member_count": 1, "status": "idle", "member_ids": ["s-room"],
 }
 TASK_ROOM = {
     "id": "r1", "name": "任務空間", "created_at": "2026-12-22T08:00:00Z",
-    "member_count": 0, "status": "idle", "member_ids": [], "mode": "tasks",
+    "member_count": 1, "status": "awaiting_confirm", "member_ids": ["s-pm"], "mode": "tasks",
+    "needs_you": 1, "unread": 1, "pm_id": "s-pm",
 }
 TASKS = [
     {
@@ -45,6 +52,7 @@ TASKS = [
         "permission_mode": "default", "work_dir": "/tmp/app", "parallel_ok": False,
         "unread_count": 0, "revision": 2, "created_at": "2026-12-22T08:00:00Z",
         "started_at": "", "ended_at": "", "result_text": "",
+        "agents": [{"session_id": "s1", "agent_type": "claude", "model": "sonnet", "joined_at": "2026-12-22T08:00:00Z", "status": "running"}],
     },
     {
         "id": "t-need", "room_id": "r1", "parent_id": "", "title": "等你批准",
@@ -53,6 +61,7 @@ TASKS = [
         "permission_mode": "default", "work_dir": "/tmp/app", "parallel_ok": False,
         "unread_count": 1, "revision": 3, "created_at": "2026-12-22T08:01:00Z",
         "started_at": "", "ended_at": "", "result_text": "",
+        "agents": [{"session_id": "s1", "agent_type": "claude", "model": "opus", "joined_at": "2026-12-22T08:01:00Z", "status": "awaiting_confirm"}],
     },
     {
         "id": "t-done", "room_id": "r1", "parent_id": "", "title": "已完成的任務",
@@ -61,6 +70,7 @@ TASKS = [
         "permission_mode": "default", "work_dir": "/tmp/app", "parallel_ok": False,
         "unread_count": 0, "revision": 4, "created_at": "2026-12-22T07:00:00Z",
         "started_at": "", "ended_at": "", "result_text": "好了",
+        "agents": [{"session_id": "s0", "agent_type": "codex", "model": "", "joined_at": "2026-12-22T07:00:00Z", "left_at": "2026-12-22T08:00:00Z"}],
     },
 ]
 SYNC = {"type": "sync", "value": "IDLE", "messages": [], "model": {"display_text": "預設"}, "quota": {"display_text": ""}}
@@ -185,7 +195,13 @@ class Handler(BaseHTTPRequestHandler):
             json_response(self, 200, {"messages": [], "has_more": False, "next_cursor": ""})
             return
         if path == "/rooms/r1" and method == "GET":
-            json_response(self, 200, {**TASK_ROOM, "members": [], "task_defaults": {"work_dir": "/tmp/app"}})
+            json_response(self, 200, {
+                **TASK_ROOM,
+                "members": [{"session_id": "s-pm", "role": "pm", "position": 0, "session_name": "總管",
+                             "agent_type": "claude", "status": "idle", "queue_length": 0, "queue_paused": False}],
+                "task_defaults": {"work_dir": "/tmp/app"},
+                "manager_session": MANAGER,
+            })
             return
         if path == "/rooms/r1/tasks" and method == "GET":
             tasks = live_tasks()
@@ -208,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
             json_response(self, 200, [])
             return
         if path == "/sessions" and method == "GET":
-            json_response(self, 200, [SESSION])
+            json_response(self, 200, [])
             return
         if path == "/session-categories":
             json_response(self, 200, [])
@@ -224,7 +240,7 @@ class Handler(BaseHTTPRequestHandler):
 
 MEASURE = """() => {
   const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-  const buttons = [...document.querySelectorAll('.task-header button, .task-list button, [data-task-list] button, .task-members button, .task-drawer button, dialog.ra-dialog-room button')]
+  const buttons = [...document.querySelectorAll('.task-header button, .task-list button, [data-task-list] button, .task-members button, .task-side-pane button, dialog.ra-dialog-room button')]
     .filter((el) => {
       const r = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
@@ -273,30 +289,23 @@ def wait_events(page, events):
 
 def assert_task_layout(page, width):
     screen_width = page.locator("[data-task-screen='r1']").evaluate("el => el.clientWidth")
-    sidebar = width >= 1024
-    if sidebar:
-        expect(page.locator(".task-screen .task-drawer")).to_have_count(0)
-        expect(page.locator("[data-task-list='r1']")).to_be_visible()
-        expect(page.locator("[data-task-list='r1']:visible")).to_have_count(1)
-    elif screen_width < 960:
-        expect(page.get_by_role("button", name="開啟任務列表")).to_be_visible()
-        page.get_by_role("button", name="開啟任務列表").click()
-        expect(page.locator(".task-drawer.is-open")).to_be_visible()
-        page.get_by_role("button", name="關閉任務列表").first.click()
-    else:
-        expect(page.locator(".task-drawer")).to_be_visible()
-        expect(page.locator("[data-task-list='r1']:visible")).to_have_count(1)
+    expect(page.locator(".task-drawer")).to_have_count(0)
+    expect(page.locator("section[aria-label='工作室'] [data-task-list]")).to_have_count(0)
     if screen_width < 960:
-        expect(page.get_by_role("button", name="開啟成員")).to_be_visible()
+        expect(page.get_by_role("button", name="開啟任務與成員")).to_be_visible()
         expect(page.locator(".task-members")).to_be_hidden()
-        page.get_by_role("button", name="開啟成員").click()
+        page.get_by_role("button", name="開啟任務與成員").click()
         expect(page.locator(".task-members-pane.is-open")).to_be_visible()
-        expect(page.get_by_role("heading", name="已離開")).to_be_visible()
-        page.get_by_role("button", name="關閉成員").first.click()
+        expect(page.locator("[data-task-list='r1']")).to_be_visible()
+        expect(page.locator(".task-members")).to_contain_text("總管")
+        expect(page.get_by_role("button", name="已離開 1")).to_be_visible()
+        page.get_by_role("button", name="關閉任務與成員").first.click()
     else:
         expect(page.locator(".task-members")).to_be_visible()
-        expect(page.get_by_role("heading", name="已離開")).to_be_visible()
-        expect(page.get_by_role("button", name="開啟成員")).to_have_count(0)
+        expect(page.locator("[data-task-list='r1']")).to_be_visible()
+        expect(page.get_by_role("button", name="已離開 1")).to_be_visible()
+        expect(page.get_by_role("button", name="開啟任務與成員")).to_have_count(0)
+        expect(page.locator(".task-members")).to_contain_text("總管")
     main_width = page.locator(".task-main").evaluate("el => el.clientWidth")
     assert main_width >= 280, f"width {width}: 聊天區太窄 {main_width}（主區 {screen_width}）"
     return screen_width
@@ -368,30 +377,42 @@ def main():
                             ],
                         })
                     open_app(page, origin)
-                    expect(page.locator("[data-task-list='r1']")).to_be_visible()
-                    titles = page.locator("[data-task-list='r1'] .task-list-item span.truncate")
-                    expect(titles.first).to_have_text("總管")
-                    expect(titles.nth(1)).to_have_text("等你批准")
-                    expect(page.get_by_text("已完成的任務")).to_have_count(0)
+                    expect(page.locator("section[aria-label='工作室'] [data-task-list]")).to_have_count(0)
+                    expect(page.get_by_text("總管", exact=True)).to_have_count(0)
+                    expect(page.locator("button.room-list-open", has_text="任務空間")).to_contain_text("等你")
                     page.locator("button.room-list-open", has_text="任務空間").click()
                     expect(page.locator("[data-task-screen='r1']")).to_be_visible(timeout=10000)
-                    expect(page.locator(".task-screen h1")).to_contain_text("等你批准")
+                    expect(page.locator(".task-screen h1")).to_contain_text("任務空間")
                     title_box = page.locator(".task-screen h1").bounding_box()
                     assert title_box and title_box["width"] >= 72, f"width {width}: 任務標題被擠得太窄 {title_box}"
                     wait_events(page, events)
-                    assert_task_layout(page, width)
-                    if width >= 1024:
+                    screen_width = assert_task_layout(page, width)
+                    if screen_width >= 960:
+                        expect(page.get_by_text("已完成的任務")).to_have_count(0)
                         page.locator("[data-task-list='r1'] .task-list-item", has_text="執行中的長標題").click()
                         current = page.locator("[data-task-list='r1'] .task-list-item[aria-current='true']")
                         expect(current).to_contain_text("執行中的長標題")
-                    elif page.get_by_role("button", name="開啟任務列表").count():
-                        page.get_by_role("button", name="開啟任務列表").click()
-                        page.locator(".task-drawer .task-list-item", has_text="執行中的長標題").click()
                     else:
-                        page.locator(".task-screen .task-list-item", has_text="執行中的長標題").click()
+                        page.get_by_role("button", name="開啟任務與成員").click()
+                        page.locator(".task-members-pane .task-list-item", has_text="執行中的長標題").click()
+                        expect(page.locator(".task-members-pane.is-open")).to_have_count(0)
                     expect(page.locator(".task-screen h1")).to_contain_text("執行中的長標題")
+                    if screen_width >= 960:
+                        page.locator(".task-members button", has_text="執行中的長標題").click()
+                        expect(page.locator(".task-screen h1")).to_contain_text("執行中的長標題")
                     expect(page.get_by_role("button", name="停止", exact=True)).to_be_visible()
                     expect(page.get_by_role("button", name="完成", exact=True)).to_be_visible()
+                    if width >= 1024:
+                        page.locator("button.room-list-open", has_text="任務空間").click()
+                    else:
+                        page.locator("[data-task-screen='r1']").get_by_role("button", name="任務空間", exact=True).click()
+                    expect(page.locator(".task-screen h1")).to_contain_text("任務空間")
+                    if screen_width >= 960:
+                        page.locator("[data-task-list='r1'] .task-list-item", has_text="執行中的長標題").click()
+                    else:
+                        page.get_by_role("button", name="開啟任務與成員").click()
+                        page.locator(".task-members-pane .task-list-item", has_text="執行中的長標題").click()
+                    expect(page.locator(".task-screen h1")).to_contain_text("執行中的長標題")
                     page.locator("[data-task-screen='r1']").get_by_role("button", name="新增任務", exact=True).click()
                     dialog = page.locator("dialog.ra-dialog-room")
                     expect(dialog).to_be_visible()
@@ -426,6 +447,9 @@ def main():
                 open_app(page, origin)
                 page.locator("button.room-list-open", has_text="任務空間").click()
                 expect(page.locator("[data-task-screen='r1']")).to_be_visible(timeout=10000)
+                expect(page.locator(".task-screen h1")).to_contain_text("任務空間")
+                page.get_by_role("button", name="開啟任務與成員").click()
+                page.locator(".task-members-pane .task-list-item", has_text="等你批准").click()
                 expect(page.locator(".task-screen h1")).to_contain_text("等你批准")
                 ws = wait_events(page, events)
                 TASKS_LIVE[1]["title"] = "已更新的任務"
@@ -433,6 +457,8 @@ def main():
                 ws.send(json.dumps({"type": "tasks_changed", "room_id": "r1", "task_id": "t-need"}))
                 expect(page.locator(".task-screen h1")).to_contain_text("已更新的任務")
                 expect(page.locator(".task-screen")).to_contain_text("執行中")
+                page.locator("[data-task-screen='r1']").get_by_role("button", name="任務空間", exact=True).click()
+                expect(page.locator(".task-screen h1")).to_contain_text("任務空間")
                 ctx.close()
             finally:
                 browser.close()

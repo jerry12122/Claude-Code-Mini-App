@@ -1,9 +1,10 @@
 // 按鈕用共用的 .ra-btn（index.html）。下列 token 仍留在產生的樣式檔裡，等之後重產樣式檔時再一起清。
 // tailwind-keep: bg-red-600 hover:bg-red-500
 /** 側欄的「工作室」區塊：列表、新增、更多操作（編輯／刪除）。訪客看不到（也打不到 /rooms，後端一律 403）。
- *  刪除工作室只移除分組與工作室資料，不會刪除成員 session。 */
+ *  刪除工作室只移除分組與工作室資料，不會刪除成員 session。任務空間則會刪任務對話，總管會話保留。 */
 
 function RoomDeleteDialog({ room, onClose, onDeleted }) {
+  const tasksMode = roomIsTasksMode(room);
   const confirmDelete = async () => {
     try {
       const res = await apiFetch(roomUrl(room.id), { method: 'DELETE' });
@@ -17,7 +18,9 @@ function RoomDeleteDialog({ room, onClose, onDeleted }) {
   return (
     <ConfirmDialog
       title={`刪除工作室「${room.name}」？`}
-      description={<>只會移除這個工作室與成員分組，<strong className="text-ra-t1">不會刪除</strong>其中任何會話或對話紀錄。此動作無法復原。</>}
+      description={tasksMode
+        ? <>會刪除這個任務空間裡的<strong className="text-ra-t1">任務和任務對話</strong>。總管的對話會保留，並回到左側會話列表。此動作無法復原。</>
+        : <>只會移除這個工作室與成員分組，<strong className="text-ra-t1">不會刪除</strong>其中任何會話或對話紀錄。此動作無法復原。</>}
       confirmLabel="確認刪除"
       busyLabel="刪除中…"
       onConfirm={confirmDelete}
@@ -35,17 +38,6 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
   const [deleting, setDeleting] = useState(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const generation = useRef(0);
-  const [openTask, setOpenTask] = useState(() => ({ roomId: '', taskId: '' }));
-
-  useEffect(() => {
-    const sync = (event) => {
-      const detail = event && event.detail;
-      if (!detail) return;
-      setOpenTask({ roomId: String(detail.roomId || ''), taskId: String(detail.taskId || '') });
-    };
-    window.addEventListener(TASK_OPEN_EVENT, sync);
-    return () => window.removeEventListener(TASK_OPEN_EVENT, sync);
-  }, []);
 
   const load = useCallback(async () => {
     const mine = ++generation.current;
@@ -67,8 +59,21 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
   useEffect(() => {
     if (isGuestMode) return undefined;
     load();
-    window.addEventListener(ROOMS_CHANGED_EVENT, load);
-    return () => { ++generation.current; window.removeEventListener(ROOMS_CHANGED_EVENT, load); };
+    let debounce = null;
+    const schedule = () => {
+      clearTimeout(debounce);
+      debounce = setTimeout(load, 150);
+    };
+    window.addEventListener(ROOMS_CHANGED_EVENT, schedule);
+    window.addEventListener(TASKS_CHANGED_EVENT, schedule);
+    window.addEventListener('miniapp:sessions-changed', schedule);
+    return () => {
+      ++generation.current;
+      clearTimeout(debounce);
+      window.removeEventListener(ROOMS_CHANGED_EVENT, schedule);
+      window.removeEventListener(TASKS_CHANGED_EVENT, schedule);
+      window.removeEventListener('miniapp:sessions-changed', schedule);
+    };
   }, [load]);
 
   // session 被刪除會連帶移除成員，成員數要跟著更新。
@@ -114,18 +119,29 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
       <ul className="ml-[18px] border-l border-ra-line-soft pl-2.5">
         {rooms.map((r) => {
           const active = r.id === activeRoomId;
-          const roomStatus = roomAggregateStatus(r, sessionMap);
+          const tasksMode = roomIsTasksMode(r);
+          const roomStatus = tasksMode ? (r.status || '') : roomAggregateStatus(r, sessionMap);
           const statusProxy = { status: roomStatus };
           const statusClass = sessionStatusDotClass(statusProxy);
           const statusLabel = sessionStatusLabel(statusProxy);
+          const needsYou = Number(r.needs_you) || 0;
+          const unread = Number(r.unread) || 0;
           return (
             <li key={r.id} className={'ra-session-card room-list-card group/card' + (active ? ' active' : '')}>
               <div className="flex min-w-0 items-center">
                 <button type="button" onClick={() => onOpenRoom(r.id)} aria-current={active ? 'true' : undefined}
-                  title={`${r.name}（${r.member_count} 位成員${statusLabel ? ' · ' + statusLabel : ''}）`}
+                  title={`${r.name}（${tasksMode ? '' : r.member_count + ' 位成員'}${statusLabel ? (tasksMode ? '' : ' · ') + statusLabel : ''}${needsYou ? ' · 等你 ' + needsYou : ''}${unread ? ' · 新結果' : ''}）`}
                   className="room-list-open flex min-w-0 flex-1 items-center gap-2 px-2.5 py-[7px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400 rounded-lg">
-                  <span className="inline-flex h-[22px] shrink-0 items-center justify-center gap-0.5 px-1 text-[11px] tabular-nums text-ra-t4" aria-label={`${r.member_count} 位成員`}><RaIcon name="users" className="w-3 h-3" />{r.member_count}</span>
+                  {tasksMode ? null : (
+                    <span className="inline-flex h-[22px] shrink-0 items-center justify-center gap-0.5 px-1 text-[11px] tabular-nums text-ra-t4" aria-label={`${r.member_count} 位成員`}><RaIcon name="users" className="w-3 h-3" />{r.member_count}</span>
+                  )}
                   <span className="room-list-name min-w-0 flex-1 truncate text-[13.5px] font-medium leading-snug text-ra-t3">{r.name}</span>
+                  {needsYou > 0 ? (
+                    <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 text-[11px] font-semibold text-amber-300" aria-label={`等你 ${needsYou}`}>等你 {needsYou}</span>
+                  ) : null}
+                  {unread > 0 ? (
+                    <span className="ra-status-dot unread" title="有新結果" aria-label="有新結果" />
+                  ) : null}
                   {statusClass ? (
                     <span
                       className={statusClass}
@@ -138,10 +154,6 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
                   className="room-list-menu shrink-0 min-w-[32px] rounded-lg text-ra-t4 hover:bg-ra-raised hover:text-ra-t1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400"
                   onClick={(e) => { e.stopPropagation(); setMenu(openContextPayload(e, { roomId: r.id }, touch)); }}>⋯</button>
               </div>
-              {roomIsTasksMode(r) ? (
-                <TasksSection room={r} activeTaskId={openTask.roomId === r.id ? openTask.taskId : ''} touch={touch}
-                  onOpenTask={(roomId) => onOpenRoom(roomId)} />
-              ) : null}
             </li>
           );
         })}
@@ -152,7 +164,11 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
       ) : null}
       {deleting ? (
         <RoomDeleteDialog room={deleting} onClose={() => setDeleting(null)}
-          onDeleted={(r) => { notify(); onRoomDeleted(r.id); showToast('已刪除工作室，會話未受影響'); }} />
+          onDeleted={(r) => {
+            notify();
+            onRoomDeleted(r.id);
+            showToast(roomIsTasksMode(r) ? '已刪除任務空間，總管對話已保留' : '已刪除工作室，會話未受影響');
+          }} />
       ) : null}
     </section>
   );

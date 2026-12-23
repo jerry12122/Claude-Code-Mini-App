@@ -168,8 +168,31 @@ function App() {
     setCreating(true);
   }, []);
   const closeComposer = useCallback(() => setCreating(false), []);
-  const openRoom = useCallback((id) => { setCreating(false); setMobileSessionList(false); setOpenRoomId(id); }, []);
-  const closeRoom = useCallback(() => { setOpenRoomId(null); setMobileSessionList(true); }, []);
+  const openRoomIdRef = useRef(null);
+  const isWideScreenRef = useRef(isWideScreen);
+  openRoomIdRef.current = openRoomId;
+  isWideScreenRef.current = isWideScreen;
+  const openRoom = useCallback((id) => {
+    setCreating(false);
+    setMobileSessionList(false);
+    if (roomIsTasksModeId(id)) rememberOpenTask(id, TASK_MANAGER_VIEW);
+    setOpenRoomId(id);
+  }, []);
+  const closeRoom = useCallback(() => {
+    const roomId = openRoomIdRef.current;
+    if (roomId && roomIsTasksModeId(roomId)) {
+      const current = readOpenTask(roomId);
+      if (current && current !== TASK_MANAGER_VIEW) {
+        rememberOpenTask(roomId, TASK_MANAGER_VIEW);
+        if (!isWideScreenRef.current && !history.state?.miniappNav) {
+          history.pushState({ ...(history.state || {}), miniappNav: true }, '', location.href);
+        }
+        return;
+      }
+    }
+    setOpenRoomId(null);
+    setMobileSessionList(true);
+  }, []);
   const mobileView = creating ? 'composer' : openRoomId ? 'room' : (session && !mobileSessionList) ? 'chat' : 'list'; useMobileBackNav(mobileView, { composer: closeComposer, room: closeRoom, chat: () => selectSession(null) }, authed && !isWideScreen); // 手機返回鍵回上一層；畫面判斷同 renderAuthedLayout 窄螢幕分支
   const handleCreated = useCallback((s) => {
     setCreating(false);

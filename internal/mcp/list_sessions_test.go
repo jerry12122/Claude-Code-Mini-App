@@ -186,3 +186,28 @@ func TestListSessions_FailedAfterFilter(t *testing.T) {
 		t.Fatal("非法 failed_after 應回錯誤")
 	}
 }
+
+func TestListSessions_KeepsTaskRoomManager(t *testing.T) {
+	database := setupTestDB(t)
+	room, err := database.CreateRoom("任務空間", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SetRoomMode(room.ID, db.RoomModeTasks, `{"work_dir":"/tmp"}`); err != nil {
+		t.Fatal(err)
+	}
+	pm, err := database.CreateSession("總管", "", t.TempDir(), "default", "claude", nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.UpdateRoom(room.ID, nil, &[]db.RoomMember{{SessionID: pm.ID, Role: db.RoomRolePM}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := listSessionsCaller(t, database)(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["總管"] == nil {
+		t.Fatalf("MCP list_sessions 仍應看得到總管：%v", got)
+	}
+}

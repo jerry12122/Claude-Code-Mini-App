@@ -217,5 +217,12 @@ func DeleteRoomApproved(database *db.DB, roomID, pmID, approval string) error {
 			return fmt.Errorf("成員待授權，未刪除工作室")
 		}
 	}
-	return database.DeleteRoomAsPM(roomID, pmID, approval)
+	if err := database.DeleteRoomAsPM(roomID, pmID, approval); err != nil {
+		return err
+	}
+	if room.Mode == db.RoomModeTasks {
+		database.ReleaseAutoTaskManager(pmID, room.Name)
+		NotifySessionsChanged()
+	}
+	return nil
 }

@@ -168,6 +168,26 @@ func (db *DB) TaskSessionIDs() (map[string]struct{}, error) {
 	return out, rows.Err()
 }
 
+// TaskRoomManagerIDs 是目前擔任任務空間 pm 的會話。即時查成員表，不另存旗標。
+func (db *DB) TaskRoomManagerIDs() (map[string]struct{}, error) {
+	rows, err := db.Query(`SELECT rm.session_id FROM room_members rm
+		JOIN rooms r ON r.id = rm.room_id
+		WHERE rm.role = ? AND COALESCE(r.mode, 'workroom') = ?`, RoomRolePM, RoomModeTasks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]struct{})
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = struct{}{}
+	}
+	return out, rows.Err()
+}
+
 func (db *DB) NextTaskSessionName(roomID, agentType string) (string, error) {
 	var n int
 	err := db.QueryRow(`SELECT COUNT(*) FROM tasks WHERE room_id = ? AND agent_type = ?`, roomID, agentType).Scan(&n)

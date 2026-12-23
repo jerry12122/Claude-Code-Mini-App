@@ -5,6 +5,8 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
   const dialogRef = useRef(null);
   const [form, setForm] = useState(() => {
     const init = roomFormInit(room);
+    // 任務空間的總管不在一般會話列表，編輯時仍要保留後端回的成員。
+    if (room && room.mode === 'tasks') return init;
     // 成員的 session 已不存在時不帶進表單，否則存檔會被後端以「session 不存在」擋下。
     return { ...init, members: init.members.filter((m) => sessions.some((s) => s.id === m.session_id)) };
   });
@@ -51,7 +53,10 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
       const res = await apiFetch(room ? roomUrl(room.id) : roomsUrl(), {
         method: room ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...roomFormBody(form), previous_pm_id: room ? previousPM?.session_id || '' : undefined }),
+        body: JSON.stringify({
+          ...roomFormBody(form, { omitMembers: !!(room && form.mode === 'tasks') }),
+          previous_pm_id: room ? previousPM?.session_id || '' : undefined,
+        }),
       });
       if (!res.ok) { setError(await readApiError(res, room ? '儲存工作室失敗' : '建立工作室失敗')); setSaving(false); return; }
       const saved = await res.json();
