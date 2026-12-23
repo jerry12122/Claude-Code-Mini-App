@@ -44,7 +44,8 @@ func (o handlerOptions) writeClaudeMCPConfig(sessionID string, args map[string]s
 	path, cleanup, err := writePermMCPConfig(sessionID, roomURL, roomToken)
 	if err == nil && roomURL != "" {
 		const roomTools = "mcp__miniapp_room__get_board,mcp__miniapp_room__get_history,mcp__miniapp_room__get_quota," +
-			"mcp__miniapp_room__save_memo,mcp__miniapp_room__create_worker,mcp__miniapp_room__dispatch,mcp__miniapp_room__rename_session"
+			"mcp__miniapp_room__save_memo,mcp__miniapp_room__create_worker,mcp__miniapp_room__dispatch,mcp__miniapp_room__rename_session," +
+			"mcp__miniapp_room__create_task,mcp__miniapp_room__list_tasks,mcp__miniapp_room__get_task"
 		args[agent.ArgAllowedTools] = strings.Trim(args[agent.ArgAllowedTools]+","+roomTools, ",")
 	}
 	return path, cleanup, err

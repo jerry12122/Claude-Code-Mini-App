@@ -8,7 +8,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
   const [roomError, setRoomError] = useState('');
   const { tasks, loaded } = useRoomTasks(roomId);
   const [taskId, setTaskId] = useState(() => readOpenTask(roomId));
-  const { task, error: taskError, reload } = useTaskDetail(taskId);
+  const { task, error: taskError, reload } = useTaskDetail(taskId === TASK_MANAGER_VIEW ? '' : taskId);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -54,7 +54,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
     if (!loaded) return;
     const preferred = taskId || readOpenTask(roomId);
     // 剛建立的任務可能還沒出現在列表裡，先留在該 id，避免被預設任務蓋回去。
-    if (preferred && !tasks.some((item) => item.id === preferred)) return;
+    if (preferred && preferred !== TASK_MANAGER_VIEW && !tasks.some((item) => item.id === preferred)) return;
     const next = pickDefaultTaskId(tasks, preferred);
     if (next && next !== taskId) {
       rememberOpenTask(roomId, next);
@@ -62,7 +62,9 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
     }
   }, [loaded, tasks, taskId, roomId]);
 
-  const session = taskChatSession(task);
+  const viewingManager = taskId === TASK_MANAGER_VIEW;
+  const managerSession = taskManagerSession(room, sessions);
+  const session = viewingManager ? managerSession : taskChatSession(task);
   const chatSessions = useMemo(() => {
     const list = Array.isArray(sessions) ? sessions.slice() : [];
     if (session && !list.some((item) => item.id === session.id)) list.unshift(session);
@@ -113,10 +115,12 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
           ) : null}
           {compact ? <div className="min-w-0 flex-1" /> : (
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-base font-bold text-ra-t1" title={task ? task.title : (room && room.name) || '任務'}>
-                {task ? task.title : (room && room.name) || '任務'}
+              <h1 className="truncate text-base font-bold text-ra-t1" title={viewingManager ? '總管' : (task ? task.title : (room && room.name) || '任務')}>
+                {viewingManager ? '總管' : (task ? task.title : (room && room.name) || '任務')}
               </h1>
-              {task ? (
+              {viewingManager ? (
+                <p className="truncate text-xs text-ra-t3">派完工就結束，結果回來再叫醒</p>
+              ) : task ? (
                 <p className="truncate text-xs text-ra-t3">
                   {taskStateLabel(task.state)}
                   {' · '}{taskAgentLabel(task.agent_type)}
@@ -130,19 +134,21 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
           )}
           {compact ? null : (
             <>
-              {task ? (
+              <button type="button" onClick={() => openTask(roomId, TASK_MANAGER_VIEW)}
+                className="ra-btn shrink-0">總管</button>
+              {task && !viewingManager ? (
                 <button type="button" onClick={openContinueForm}
                   className="ra-btn shrink-0">接續這個任務</button>
               ) : null}
-              {task && taskCanCancel(task) ? (
+              {task && !viewingManager && taskCanCancel(task) ? (
                 <button type="button" disabled={!!busy} onClick={() => runAction('cancel')}
                   className="ra-btn ra-btn-danger shrink-0">{busy === 'cancel' ? '停止中…' : '停止'}</button>
               ) : null}
-              {task && taskCanDone(task) ? (
+              {task && !viewingManager && taskCanDone(task) ? (
                 <button type="button" disabled={!!busy} onClick={() => runAction('done')}
                   className="ra-btn ra-btn-primary shrink-0">{busy === 'done' ? '完成中…' : '完成'}</button>
               ) : null}
-              {task && taskCanReopen(task) ? (
+              {task && !viewingManager && taskCanReopen(task) ? (
                 <button type="button" disabled={!!busy} onClick={() => runAction('reopen')}
                   className="ra-btn shrink-0">{busy === 'reopen' ? '打開中…' : '重新打開'}</button>
               ) : null}
@@ -158,10 +164,12 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
         {compact ? (
           <div className="flex w-full min-w-0 items-center gap-2 px-1">
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-base font-bold text-ra-t1" title={task ? task.title : (room && room.name) || '任務'}>
-                {task ? task.title : (room && room.name) || '任務'}
+              <h1 className="truncate text-base font-bold text-ra-t1" title={viewingManager ? '總管' : (task ? task.title : (room && room.name) || '任務')}>
+                {viewingManager ? '總管' : (task ? task.title : (room && room.name) || '任務')}
               </h1>
-              {task ? (
+              {viewingManager ? (
+                <p className="truncate text-xs text-ra-t3">派完工就結束，結果回來再叫醒</p>
+              ) : task ? (
                 <p className="truncate text-xs text-ra-t3">
                   {taskStateLabel(task.state)}
                   {' · '}{taskAgentLabel(task.agent_type)}
@@ -172,19 +180,19 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
                 <p className="truncate text-xs text-ra-t4">{room ? room.name : '載入中…'}</p>
               )}
             </div>
-            {task ? (
+            {task && !viewingManager ? (
               <button type="button" onClick={openContinueForm} aria-label="接續這個任務"
                 className="ra-btn shrink-0">接續</button>
             ) : null}
-            {task && taskCanCancel(task) ? (
+            {task && !viewingManager && taskCanCancel(task) ? (
               <button type="button" disabled={!!busy} onClick={() => runAction('cancel')}
                 className="ra-btn ra-btn-danger shrink-0">{busy === 'cancel' ? '停止中…' : '停止'}</button>
             ) : null}
-            {task && taskCanDone(task) ? (
+            {task && !viewingManager && taskCanDone(task) ? (
               <button type="button" disabled={!!busy} onClick={() => runAction('done')}
                 className="ra-btn ra-btn-primary shrink-0">{busy === 'done' ? '完成中…' : '完成'}</button>
             ) : null}
-            {task && taskCanReopen(task) ? (
+            {task && !viewingManager && taskCanReopen(task) ? (
               <button type="button" disabled={!!busy} onClick={() => runAction('reopen')}
                 className="ra-btn shrink-0">{busy === 'reopen' ? '打開中…' : '重新打開'}</button>
             ) : null}
@@ -226,7 +234,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
             />
           ) : (
             <div className="flex h-full items-center justify-center px-4 text-center text-sm text-ra-t4">
-              {loaded ? (showOwnList ? '選擇左側任務，或按 ＋ 建立' : '從側欄選擇任務，或按 ＋ 建立') : '載入任務…'}
+              {loaded ? (showOwnList ? '跟總管說話，或選擇任務' : '跟總管說話，或從側欄選擇任務') : '載入任務…'}
             </div>
           )}
         </div>
@@ -237,7 +245,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible })
                 className="task-icon-btn flex h-11 w-11 items-center justify-center rounded-lg text-ra-t2 hover:bg-ra-raised">✕</button>
             </div>
           ) : null}
-          <TaskMembers agents={task && task.agents} />
+          <TaskMembers agents={viewingManager ? [] : (task && task.agents)} />
         </div>
         {compact && membersOpen ? (
           <button type="button" className="task-members-backdrop" aria-label="關閉成員" onClick={() => setMembersOpen(false)} />

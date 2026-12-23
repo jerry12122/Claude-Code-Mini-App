@@ -38,6 +38,7 @@ var migrations = []migration{
 	{name: "message_kind", upTx: func(tx *sql.Tx) error {
 		return addMessageColumn(tx, "kind", "TEXT NOT NULL DEFAULT ''")
 	}},
+	{name: "task_reported", upTx: migrateTaskReported},
 }
 
 func migrateCodexMode(tx *sql.Tx) error {

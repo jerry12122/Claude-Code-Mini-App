@@ -20,7 +20,7 @@ vm.runInContext(read('hooks/useTasks.js'), ctx, { filename: 'hooks/useTasks.js' 
 const g = vm.runInContext(`({
   roomTasksUrl, taskUrl, taskActionUrl, roomIsTasksMode, rememberRoomModes, roomIsTasksModeId,
   splitTasksForList, pickDefaultTaskId, taskStateLabel, taskFormInit, taskFormInitFromParent, taskFormError, taskFormBody,
-  taskChatSession, taskCanCancel, taskCanDone, taskCanReopen, TASKS_CHANGED_EVENT,
+  taskChatSession, taskCanCancel, taskCanDone, taskCanReopen, TASKS_CHANGED_EVENT, TASK_MANAGER_VIEW, taskManagerSession,
 })`, ctx);
 
 test('任務網址會編碼識別碼', () => {
@@ -50,6 +50,9 @@ test('需要你排最上面，完成的另外收合', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(done.map((t) => t.id))), ['a']);
   assert.equal(g.pickDefaultTaskId(tasks, ''), 'c');
   assert.equal(g.pickDefaultTaskId(tasks, 'b'), 'b');
+  assert.equal(g.pickDefaultTaskId([], ''), g.TASK_MANAGER_VIEW);
+  assert.equal(g.pickDefaultTaskId(tasks, g.TASK_MANAGER_VIEW), g.TASK_MANAGER_VIEW);
+  assert.equal(g.taskManagerSession({ pm_id: 'pm1', members: [{ session_id: 'pm1', session_name: '總管', role: 'pm' }] }, []).id, 'pm1');
   assert.equal(g.taskStateLabel('needs_you'), '等你');
 });
 
@@ -155,6 +158,9 @@ test('SessionView 只轉發 tasks_changed，app 依模式切換畫面', () => {
   assert.match(view, /showOwnList = !sidebarVisible/);
   assert.match(view, /ra-btn-danger/);
   assert.match(view, /接續這個任務/);
+  assert.match(view, /TASK_MANAGER_VIEW/);
+  assert.match(view, /總管/);
+  assert.match(read('session/TasksSection.js'), /總管/);
   assert.match(view, /!tasks\.some\(\(item\) => item\.id === preferred\)/);
   assert.match(read('session/TaskFormModal.js'), /taskFormInitFromParent/);
   assert.doesNotMatch(view, /new WebSocket/);

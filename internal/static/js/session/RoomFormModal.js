@@ -132,14 +132,36 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
                 </label>
                 <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-ra-line-soft px-3 py-2 text-sm text-ra-t2">
                   <input type="radio" name="room-mode" checked={form.mode === 'tasks'}
-                    onChange={() => setForm((f) => ({ ...f, mode: 'tasks', members: [] }))} />
+                    onChange={() => setForm((f) => ({ ...f, mode: 'tasks', members: f.members.filter((m) => m.role === 'pm').slice(0, 1) }))} />
                   任務空間
                 </label>
               </div>
             </fieldset>
           ) : null}
           {form.mode === 'tasks' && !room ? (
-            <p className="mt-4 text-xs text-ra-t4">任務空間用任務列表管理，建立後不必先指定 PM。</p>
+            <p className="mt-4 text-xs text-ra-t4">任務空間由總管派工。可不指定，建立後會自動開一位總管。</p>
+          ) : null}
+          {form.mode === 'tasks' && !room ? (
+          <fieldset className="mt-4 min-w-0">
+            <legend className="text-xs font-semibold text-ra-t3">總管（選填）</legend>
+            <p className="mt-0.5 text-xs text-ra-t4">總管是普通會話。派完工就結束，不會被任務卡住。</p>
+            <ul className="mt-2 space-y-1">
+              {allSessions.filter((s) => s.agent_type !== 'telegram' && s.input_mode !== 'shell').map((s) => {
+                const on = form.members.some((m) => m.session_id === s.id && m.role === 'pm');
+                return (
+                  <li key={s.id} className={'flex items-center gap-2 rounded-lg border px-2 py-1.5 ' + (on ? 'border-violet-500/40 bg-violet-500/10' : 'border-ra-line-soft')}>
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                      <input type="checkbox" checked={on} className="h-4 w-4 shrink-0 accent-violet-500"
+                        onChange={() => setForm((f) => ({ ...f, members: on ? [] : [{ session_id: s.id, role: 'pm' }] }))} />
+                      <span className="min-w-0 truncate text-[13px] text-ra-t2">{s.name || '未命名'}</span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </fieldset>
+          ) : form.mode === 'tasks' ? (
+            <p className="mt-4 text-xs text-ra-t4">任務空間的總管沿用目前的 PM 會話。</p>
           ) : (
           <fieldset className="mt-4 min-w-0">
             <legend className="text-xs font-semibold text-ra-t3">成員（已選 {form.members.length}）</legend>

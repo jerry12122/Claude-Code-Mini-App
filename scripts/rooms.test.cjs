@@ -279,7 +279,7 @@ assert.equal(g.roomIsNearBottom({ scrollHeight: 300, scrollTop: 0, clientHeight:
   assert.equal(g.roomFormError({ name: ' ok ', members: [] }), '');
 
   assert.deepEqual(plain(g.roomFormBody({ name: '  新  ', members: [{ session_id: 'a', role: 'pm', extra: 1 }] })), { name: '新', mode: 'workroom', members: [{ session_id: 'a', role: 'pm' }] });
-  assert.deepEqual(plain(g.roomFormBody({ name: '任務', mode: 'tasks', members: [{ session_id: 'a', role: 'pm' }] })), { name: '任務', mode: 'tasks', members: [] });
+  assert.deepEqual(plain(g.roomFormBody({ name: '任務', mode: 'tasks', members: [{ session_id: 'a', role: 'pm' }] })), { name: '任務', mode: 'tasks', members: [{ session_id: 'a', role: 'pm' }] });
 }
 
 // ── 輪詢：可見時每 3 秒一次；不可見就停；回到可見立刻補一次 ──────────────

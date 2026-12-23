@@ -303,6 +303,15 @@ func (h *RoomsHandler) Create(c *fiber.Ctx) error {
 			return h.writeErr(c, "create", err)
 		}
 	}
+	if mode == db.RoomModeTasks {
+		if _, err := ws.EnsureTaskRoomManager(h.db, room.ID); err != nil {
+			return h.writeErr(c, "create", err)
+		}
+		room, err = h.db.GetRoom(room.ID)
+		if err != nil {
+			return h.writeErr(c, "create", err)
+		}
+	}
 	return c.Status(201).JSON(h.detail(room))
 }
 

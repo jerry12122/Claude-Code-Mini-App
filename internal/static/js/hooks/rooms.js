@@ -437,7 +437,9 @@ function roomFormBody(form) {
   return {
     name: form.name.trim(),
     mode,
-    members: mode === 'tasks' ? [] : form.members.map((m) => ({ session_id: m.session_id, role: m.role })),
+    members: mode === 'tasks'
+      ? form.members.filter((m) => m.role === 'pm').slice(0, 1).map((m) => ({ session_id: m.session_id, role: 'pm' }))
+      : form.members.map((m) => ({ session_id: m.session_id, role: m.role })),
   };
 }
 

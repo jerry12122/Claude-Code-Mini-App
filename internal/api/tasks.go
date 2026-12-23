@@ -5,19 +5,12 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/gitinfo"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/taskrules"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/ws"
-)
-
-const (
-	taskTitleMaxRunes = 100
-	taskGoalMaxRunes  = 4000
 )
 
 // TasksHandler 提供任務空間的列表、建立與狀態操作。
@@ -90,125 +83,17 @@ func (h *TasksHandler) Create(c *fiber.Ctx) error {
 	if err := c.BodyParser(&body); err != nil {
 		return jsonErr(c, 400, "無效的任務資料")
 	}
-	title := strings.TrimSpace(body.Title)
-	if title == "" {
-		return jsonErr(c, 400, "請輸入任務標題")
-	}
-	if utf8.RuneCountInString(title) > taskTitleMaxRunes {
-		return jsonErr(c, 400, "任務標題最多 100 個字")
-	}
-	goal := strings.TrimSpace(body.Goal)
-	if utf8.RuneCountInString(goal) > taskGoalMaxRunes {
-		return jsonErr(c, 400, "目標最多 4000 個字")
-	}
-	parent, err := h.parentTaskForCreate(roomID, body.ParentID)
-	if err != nil {
-		return taskParentErr(c, err)
-	}
-	live := h.parentLiveSettings(parent)
-	keys := jsonObjectKeys(c.Body())
-	agentType := inheritCreateField(parent, keys, "agent_type", body.AgentType, live.AgentType)
-	if agentType == "" {
-		agentType = agent.TypeClaude
-	}
-	if !agent.CanCreate(agentType) {
-		reason := agent.CreateDisabledReason(agentType)
-		if reason == "" {
-			reason = "不支援的 agent_type"
-		}
-		return jsonErr(c, 400, reason)
-	}
-	agentChanged := parent != nil && agentType != strings.TrimSpace(live.AgentType)
-	workDir := inheritCreateField(parent, keys, "work_dir", body.WorkDir, live.WorkDir)
-	if workDir == "" {
-		return jsonErr(c, 400, "請選擇資料夾")
-	}
-	workDirChanged := parent != nil && workDir != strings.TrimSpace(live.WorkDir)
-	perm := inheritCreateField(parent, keys, "permission_mode", body.PermissionMode, live.PermissionMode)
-	if perm == "" {
-		perm = "default"
-	}
-	if _, specified := keys["permission_mode"]; !specified {
-		perm = agent.NormalizePermissionMode(agentType, perm)
-	}
-	effort := inheritCreateField(parent, keys, "effort", body.Effort, live.Effort)
-	model := inheritCreateField(parent, keys, "model", body.Model, live.Model)
-	if agentChanged {
-		if _, specified := keys["effort"]; !specified {
-			effort = ""
-		}
-		if _, specified := keys["model"]; !specified {
-			model = ""
-		}
-	}
-	if agentType == agent.TypeCursor {
-		effort = ""
-	}
-	userText := strings.TrimSpace(body.UserText)
-	if userText == "" {
-		userText = goal
-	}
-	branch := inheritCreateField(parent, keys, "branch", body.Branch, live.Branch)
-	if workDirChanged {
-		if _, specified := keys["branch"]; !specified {
-			branch = ""
-		}
-	}
-	if branch == "" {
-		if b, ok := gitinfo.Branch(workDir); ok {
-			branch = b
-		}
-	}
-	name, err := h.db.NextTaskSessionName(roomID, agentType)
-	if err != nil {
-		return tasksInternal(c, "create", err)
-	}
-	session, err := ws.CreateSession(h.db, db.Session{
-		Name: name, WorkDir: workDir, PermissionMode: perm, AgentType: agentType,
+	task, err := ws.CreateRoomTask(h.db, roomID, ws.CreateRoomTaskInput{
+		Title: body.Title, Goal: body.Goal, UserText: body.UserText, AgentType: body.AgentType,
+		Model: body.Model, Effort: body.Effort, PermissionMode: body.PermissionMode,
+		WorkDir: body.WorkDir, Branch: body.Branch, ParentID: body.ParentID, ParallelOK: body.ParallelOK,
+		CreatedBy: db.TaskCreatedByUser, Specified: jsonObjectKeys(c.Body()),
 	})
 	if err != nil {
-		return jsonErr(c, 400, err.Error())
+		return taskCreateErr(c, err)
 	}
-	if model != "" {
-		if err := h.db.UpdateModel(session.ID, model); err != nil {
-			_ = h.db.DeleteSession(session.ID)
-			return tasksInternal(c, "create", err)
-		}
-	}
-	if effort := strings.TrimSpace(effort); effort != "" {
-		if err := h.db.UpdateEffort(session.ID, effort); err != nil {
-			_ = h.db.DeleteSession(session.ID)
-			return tasksInternal(c, "create", err)
-		}
-	}
-	parentID := ""
-	if parent != nil {
-		parentID = parent.ID
-	}
-	task, err := h.db.CreateTask(db.Task{
-		RoomID: roomID, ParentID: parentID, SessionID: session.ID,
-		Title: title, Goal: goal, UserText: userText, AgentType: agentType,
-		Model: model, Effort: strings.TrimSpace(effort),
-		PermissionMode: perm, WorkDir: workDir, Branch: branch, ParallelOK: body.ParallelOK,
-		Phase: taskrules.PhaseQueued, CreatedBy: db.TaskCreatedByUser,
-	})
-	if err != nil {
-		_ = h.db.DeleteSession(session.ID)
-		return tasksInternal(c, "create", err)
-	}
-	if err := h.db.SetSessionTaskID(session.ID, task.ID); err != nil {
-		return tasksInternal(c, "create", err)
-	}
-	if err := h.db.AddTaskMember(task.ID, session.ID, agentType, task.Model); err != nil {
-		return tasksInternal(c, "create", err)
-	}
-	ws.NotifyTasksChanged(roomID, task.ID)
 	h.kick()
-	fresh, err := h.db.GetTask(task.ID)
-	if err != nil {
-		return tasksInternal(c, "create", err)
-	}
-	item, err := h.taskJSON(fresh, true)
+	item, err := h.taskJSON(task, true)
 	if err != nil {
 		return tasksInternal(c, "create", err)
 	}
@@ -367,27 +252,6 @@ func (h *TasksHandler) kick() {
 	}
 }
 
-var errTaskParentMissing = errors.New("父任務不存在")
-var errTaskParentRoom = errors.New("父任務不在這個空間")
-
-func (h *TasksHandler) parentTaskForCreate(roomID, parentID string) (*db.Task, error) {
-	parentID = strings.TrimSpace(parentID)
-	if parentID == "" {
-		return nil, nil
-	}
-	parent, err := h.db.GetTask(parentID)
-	if errors.Is(err, db.ErrTaskNotFound) {
-		return nil, errTaskParentMissing
-	}
-	if err != nil {
-		return nil, err
-	}
-	if parent.RoomID != roomID {
-		return nil, errTaskParentRoom
-	}
-	return parent, nil
-}
-
 func jsonObjectKeys(body []byte) map[string]struct{} {
 	out := map[string]struct{}{}
 	if len(body) == 0 {
@@ -403,60 +267,20 @@ func jsonObjectKeys(body []byte) map[string]struct{} {
 	return out
 }
 
-// inheritCreateField：有 parent 且請求沒帶這個欄位時，沿用父任務；有帶就用請求值（含空字串）。
-func inheritCreateField(parent *db.Task, keys map[string]struct{}, key, value, parentValue string) string {
-	value = strings.TrimSpace(value)
-	if parent == nil {
-		return value
-	}
-	if _, ok := keys[key]; ok {
-		return value
-	}
-	return strings.TrimSpace(parentValue)
-}
-
-type parentLiveSettings struct {
-	AgentType      string
-	Model          string
-	Effort         string
-	PermissionMode string
-	WorkDir        string
-	Branch         string
-}
-
-// parentLiveSettings 以父任務建立時的設定為底，模型／思考強度／權限優先用會話目前值。
-func (h *TasksHandler) parentLiveSettings(parent *db.Task) parentLiveSettings {
-	if parent == nil {
-		return parentLiveSettings{}
-	}
-	out := parentLiveSettings{
-		AgentType: parent.AgentType, Model: parent.Model, Effort: parent.Effort,
-		PermissionMode: parent.PermissionMode, WorkDir: parent.WorkDir, Branch: parent.Branch,
-	}
-	if parent.SessionID == "" {
-		return out
-	}
-	session, err := h.db.GetSession(parent.SessionID)
-	if err != nil || session == nil {
-		return out
-	}
-	if session.AgentType != "" {
-		out.AgentType = session.AgentType
-	}
-	out.Model = session.Model
-	out.Effort = session.Effort
-	if session.PermissionMode != "" {
-		out.PermissionMode = session.PermissionMode
-	}
-	return out
-}
-
-func taskParentErr(c *fiber.Ctx, err error) error {
+func taskCreateErr(c *fiber.Ctx, err error) error {
 	switch {
-	case errors.Is(err, errTaskParentMissing), errors.Is(err, errTaskParentRoom):
+	case errors.Is(err, ws.ErrTaskTitleEmpty), errors.Is(err, ws.ErrTaskTitleLong), errors.Is(err, ws.ErrTaskGoalLong),
+		errors.Is(err, ws.ErrTaskNeedWorkDir), errors.Is(err, ws.ErrTaskNeedAgent), errors.Is(err, ws.ErrTaskParentMiss),
+		errors.Is(err, ws.ErrTaskParentRoom), errors.Is(err, ws.ErrTaskManagerAgent):
 		return jsonErr(c, 400, err.Error())
 	}
-	return tasksInternal(c, "parent", err)
+	if err != nil && (strings.Contains(err.Error(), "不支援") || strings.Contains(err.Error(), "停用")) {
+		return jsonErr(c, 400, err.Error())
+	}
+	if err != nil {
+		return jsonErr(c, 400, err.Error())
+	}
+	return tasksInternal(c, "create", err)
 }
 
 func taskRoomErr(c *fiber.Ctx, err error) error {

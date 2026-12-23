@@ -56,6 +56,9 @@ func TestCloseoutToolsStayOnRoomServer(t *testing.T) {
 	if !room["room_delete"] || !room["reset_session"] {
 		t.Fatalf("工作室 MCP 工具 = %v", room)
 	}
+	if !room["create_task"] || !room["list_tasks"] || !room["get_task"] {
+		t.Fatalf("任務工具應掛在工作室 MCP：%v", room)
+	}
 	if room["delete_session"] {
 		t.Fatal("工作室 MCP 不該提供全域 delete_session")
 	}

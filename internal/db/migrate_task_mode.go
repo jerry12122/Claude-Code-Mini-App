@@ -55,6 +55,23 @@ func migrateTaskMode(tx *sql.Tx) error {
 	return err
 }
 
+// migrateTaskReported 記下任務結果是否已送回總管，重啟後才不會重複投遞。
+func migrateTaskReported(tx *sql.Tx) error {
+	return addTaskColumn(tx, "reported", "INTEGER NOT NULL DEFAULT 0")
+}
+
+func addTaskColumn(tx *sql.Tx, name, decl string) error {
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('tasks') WHERE name = ?`, name).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err := tx.Exec(`ALTER TABLE tasks ADD COLUMN ` + name + ` ` + decl)
+	return err
+}
+
 func addRoomColumn(tx *sql.Tx, name, decl string) error {
 	var n int
 	if err := tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('rooms') WHERE name = ?`, name).Scan(&n); err != nil {
