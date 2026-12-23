@@ -18,6 +18,8 @@ type TasksHandler struct {
 	db *db.DB
 	// Kick 在任務建立或狀態改變後排程並喚醒會話；未接線時只寫資料庫。
 	Kick func()
+	// OnSharesRevoked 在刪除任務會話而撤銷其分享後呼叫（用來踢掉訪客連線）；可為 nil。
+	OnSharesRevoked func(shareIDs []int64)
 }
 
 func NewTasksHandler(database *db.DB) *TasksHandler {
@@ -121,6 +123,33 @@ func (h *TasksHandler) Done(c *fiber.Ctx) error {
 
 func (h *TasksHandler) Reopen(c *fiber.Ctx) error {
 	return h.changePhase(c, "reopen")
+}
+
+// Delete DELETE /tasks/:id：刪任務與任務對話。工作資料夾裡的檔案不動。
+func (h *TasksHandler) Delete(c *fiber.Ctx) error {
+	if agent, _ := c.Locals("mcp_agent").(bool); agent {
+		return c.Status(403).JSON(fiber.Map{"error": "agent 不可借一般刪除 API 放行；請用 delete_session 並取得使用者確認"})
+	}
+	task, err := h.db.GetTask(c.Params("id"))
+	if err != nil {
+		return taskErr(c, err)
+	}
+	// 排隊中的先改成停止，避免等收尾時排程把它啟動。若剛好已被排程啟動，改讀最新 session 再中斷。
+	task, err = ws.StopQueuedTaskForDelete(h.db, task)
+	if err != nil {
+		return taskErr(c, err)
+	}
+	if err := ws.InterruptTaskSessionAndWait(c.UserContext(), h.db, task.SessionID); err != nil {
+		return jsonErr(c, 409, err.Error())
+	}
+	revokeTaskSessionShares(h.db, task.SessionID, h.OnSharesRevoked)
+	if err := h.db.DeleteTask(task.ID); err != nil {
+		return taskErr(c, err)
+	}
+	ws.NotifyTasksChanged(task.RoomID, task.ID)
+	ws.NotifySessionsChanged()
+	h.kick()
+	return c.SendStatus(204)
 }
 
 func (h *TasksHandler) changePhase(c *fiber.Ctx, action string) error {
@@ -263,6 +292,23 @@ func (h *TasksHandler) taskJSON(task *db.Task, detail bool) (fiber.Map, error) {
 func (h *TasksHandler) kick() {
 	if h.Kick != nil {
 		h.Kick()
+	}
+}
+
+func revokeTaskSessionShares(database *db.DB, sessionID string, onRevoked func([]int64)) {
+	if database == nil || sessionID == "" {
+		return
+	}
+	shareIDs, err := database.RevokeSharesBySession(sessionID)
+	if err != nil || len(shareIDs) == 0 {
+		return
+	}
+	if onRevoked != nil {
+		onRevoked(shareIDs)
+		return
+	}
+	for _, id := range shareIDs {
+		ws.KickShare(id)
 	}
 }
 

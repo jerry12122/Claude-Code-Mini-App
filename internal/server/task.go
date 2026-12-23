@@ -45,12 +45,18 @@ func applyStoredTaskLimits(database *db.DB, cfg *config.Config) {
 func (r roomRuntime) registerTaskRoutes(app *fiber.App, auth fiber.Handler) {
 	h := api.NewTasksHandler(r.db)
 	h.Kick = r.kickTasks
+	h.OnSharesRevoked = func(ids []int64) {
+		for _, id := range ids {
+			ws.KickShare(id)
+		}
+	}
 	app.Get("/rooms/:id/tasks", auth, h.List)
 	app.Post("/rooms/:id/tasks", auth, h.Create)
 	app.Get("/tasks/:id", auth, h.Get)
 	app.Post("/tasks/:id/cancel", auth, h.Cancel)
 	app.Post("/tasks/:id/done", auth, h.Done)
 	app.Post("/tasks/:id/reopen", auth, h.Reopen)
+	app.Delete("/tasks/:id", auth, h.Delete)
 }
 
 func (r roomRuntime) kickTasks() {

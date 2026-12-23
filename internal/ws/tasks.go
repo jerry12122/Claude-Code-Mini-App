@@ -1,9 +1,12 @@
 package ws
 
 import (
+	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/gitinfo"
@@ -67,8 +70,14 @@ func NotifyTasksChanged(roomID, taskID string) {
 
 // InterruptTaskSession 中斷任務會話並暫停佇列，避免停止後又自動接著跑。
 func InterruptTaskSession(database *db.DB, sessionID string) {
+	_ = interruptTaskSession(database, sessionID)
+}
+
+// interruptTaskSession 送出中斷，並回傳這一輪的 done；沒有進行中或收尾中的回合時回 nil。
+// 先暫停佇列再取消，與 #99 相同，避免停止後又自動接著跑。
+func interruptTaskSession(database *db.DB, sessionID string) <-chan struct{} {
 	if sessionID == "" {
-		return
+		return nil
 	}
 	if database != nil {
 		_ = database.SetQueuePaused(sessionID, true)
@@ -78,9 +87,125 @@ func InterruptTaskSession(database *db.DB, sessionID string) {
 		if !dropStalePrompts(sessionID) {
 			taskCancel(sessionID)
 		}
-		return
+	} else {
+		taskInterrupt(sessionID)
 	}
-	taskInterrupt(sessionID)
+	return taskTurnDone(sessionID)
+}
+
+func taskTurnDone(sessionID string) <-chan struct{} {
+	taskManager.mu.Lock()
+	defer taskManager.mu.Unlock()
+	if e := taskManager.tasks[sessionID]; e != nil {
+		return e.done
+	}
+	if done := taskManager.finishing[sessionID]; done != nil {
+		select {
+		case <-done:
+			delete(taskManager.finishing, sessionID)
+			return nil
+		default:
+			return done
+		}
+	}
+	return nil
+}
+
+const taskStopWait = 30 * time.Second
+
+// InterruptTaskSessionAndWait 中斷任務會話，並等到這一輪真正收尾後才返回。
+// 只送取消就刪會話，收尾中的回合會寫回已刪資料。先停止或上次等待逾時後再呼叫，仍會等到收尾。
+func InterruptTaskSessionAndWait(ctx context.Context, database *db.DB, sessionID string) error {
+	if sessionID == "" {
+		return nil
+	}
+	return waitTaskTurns(ctx, []<-chan struct{}{interruptTaskSession(database, sessionID)})
+}
+
+func waitTaskTurns(ctx context.Context, dones []<-chan struct{}) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, taskStopWait)
+		defer cancel()
+	}
+	for _, done := range dones {
+		if done == nil {
+			continue
+		}
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return fmt.Errorf("任務仍在停止，請稍後再試")
+		}
+	}
+	return nil
+}
+
+// InterruptRoomTaskSessionsAndWait 先停掉仍在排隊的任務，再對所有任務送中斷，最後一起等收尾。
+func InterruptRoomTaskSessionsAndWait(ctx context.Context, database *db.DB, roomID string) error {
+	if database == nil || roomID == "" {
+		return nil
+	}
+	tasks, err := database.ListRoomTasks(roomID)
+	if err != nil {
+		return err
+	}
+	var dones []<-chan struct{}
+	for _, task := range tasks {
+		fresh, err := StopQueuedTaskForDelete(database, task)
+		if err != nil {
+			return err
+		}
+		if fresh == nil {
+			continue
+		}
+		dones = append(dones, interruptTaskSession(database, fresh.SessionID))
+	}
+	return waitTaskTurns(ctx, dones)
+}
+
+// StopQueuedTaskForDelete 只在任務仍是 queued 時改成 stopped。
+// 若排程已把它改成 active，就重新讀一次，讓呼叫端用最新的 session_id 中斷。
+func StopQueuedTaskForDelete(database *db.DB, task *db.Task) (*db.Task, error) {
+	if database == nil || task == nil {
+		return task, nil
+	}
+	if task.Phase != taskrules.PhaseQueued {
+		return task, nil
+	}
+	stopped, ok, err := database.StopQueuedTask(task.ID)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		return stopped, nil
+	}
+	fresh, err := database.GetTask(task.ID)
+	if err != nil {
+		return nil, err
+	}
+	return fresh, nil
+}
+
+// HoldTaskTurn 登記一輪尚未收尾的任務，回傳結束該輪的函式。測試用來確認刪除會等到收尾。
+func HoldTaskTurn(sessionID string) func() {
+	_, cancel := context.WithCancel(context.Background())
+	done := taskStartWithDone(sessionID, cancel, 1)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			taskFinish(sessionID, 1)
+			select {
+			case <-done:
+			default:
+				close(done)
+			}
+			cancel()
+		})
+	}
 }
 
 func noteTaskSessionAttention(database *db.DB, sessionID string) {

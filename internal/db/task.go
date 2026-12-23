@@ -334,6 +334,24 @@ func (db *DB) StartQueuedTask(id string) (*Task, bool, error) {
 	return task, true, err
 }
 
+// StopQueuedTask 只把仍在排隊的任務改成 stopped。沒改到表示排程已啟動或狀態已變。
+func (db *DB) StopQueuedTask(id string) (*Task, bool, error) {
+	res, err := db.Exec(`UPDATE tasks SET phase = ?, revision = revision + 1, updated_at = datetime('now')
+		WHERE id = ? AND phase = ?`, "stopped", id, "queued")
+	if err != nil {
+		return nil, false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return nil, false, err
+	}
+	if n == 0 {
+		return nil, false, nil
+	}
+	task, err := db.GetTask(id)
+	return task, true, err
+}
+
 // RequeueActiveTask 在啟動失敗時把仍是 active 的任務退回 queued，避免空佔資料夾。
 func (db *DB) RequeueActiveTask(id string) error {
 	_, err := db.Exec(`UPDATE tasks SET phase = ?, revision = revision + 1, updated_at = datetime('now')

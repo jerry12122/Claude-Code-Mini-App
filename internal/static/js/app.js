@@ -470,7 +470,7 @@ function App() {
   const roomScreen = openRoomId
     ? (roomIsTasksModeId(openRoomId)
       ? <TaskView key={openRoomId} roomId={openRoomId} sessions={sidebarSortedSessions} onClose={closeRoom} onOpenComposer={openComposer}
-          sidebarVisible={isWideScreen && !sidebarCollapsed} />
+          sidebarVisible={isWideScreen && !sidebarCollapsed} touch={!isWideScreen} />
       : <RoomView key={openRoomId} roomId={openRoomId} sessions={sidebarSortedSessions} onClose={closeRoom} onOpenSession={openRoomMember} />)
     : null;
   const roomListProps = { activeRoomId: openRoomId, onOpenRoom: openRoom, onRoomDeleted: (id) => { if (id === openRoomId) setOpenRoomId(null); } };

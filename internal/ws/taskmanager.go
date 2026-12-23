@@ -17,14 +17,16 @@ type taskEntry struct {
 }
 
 var taskManager struct {
-	mu    sync.Mutex
-	tasks map[string]*taskEntry
+	mu        sync.Mutex
+	tasks     map[string]*taskEntry
+	finishing map[string]chan struct{} // 已取消、尚未 close(done) 的回合
 }
 
 var interjectedTasks sync.Map // msgID → struct{}；收尾以 LoadAndDelete 一次消耗。
 
 func init() {
 	taskManager.tasks = make(map[string]*taskEntry)
+	taskManager.finishing = make(map[string]chan struct{})
 	pendingPerms.m = make(map[string]*pendingPermEntry)
 }
 
@@ -175,10 +177,27 @@ func taskCancel(sessionID string) {
 		return
 	}
 	delete(taskManager.tasks, sessionID)
+	rememberFinishingTurnLocked(sessionID, e.done)
 	taskManager.mu.Unlock()
 	if e != nil && e.cancel != nil {
 		e.cancel()
 	}
+}
+
+// rememberFinishingTurnLocked 在取消後仍保留 done，讓刪除可以等到這一輪真正收尾。
+func rememberFinishingTurnLocked(sessionID string, done chan struct{}) {
+	if sessionID == "" || done == nil {
+		return
+	}
+	taskManager.finishing[sessionID] = done
+	go func() {
+		<-done
+		taskManager.mu.Lock()
+		if taskManager.finishing[sessionID] == done {
+			delete(taskManager.finishing, sessionID)
+		}
+		taskManager.mu.Unlock()
+	}()
 }
 
 // taskInterruptForRunNow 保留舊回合的完成通知；取消只代表開始收尾，不能代替 done。
@@ -192,6 +211,7 @@ func taskInterruptForRunNow(sessionID string) (<-chan struct{}, bool) {
 	done := e.done
 	interjectedTasks.Store(e.msgID, struct{}{})
 	delete(taskManager.tasks, sessionID)
+	rememberFinishingTurnLocked(sessionID, e.done)
 	taskManager.mu.Unlock()
 	// 取消回呼可能重取任務鎖或登記新任務，須在解鎖及移除舊登記後執行。
 	if e.cancel != nil {
