@@ -119,6 +119,14 @@ func (msg serverMsg) withTaskTiming(sessionID string) serverMsg {
 
 // taskSetPid 記錄任務對應子進程的 PID，供 taskInterrupt 第一階段送優雅停止信號用。
 // 僅在目前登記的任務仍是呼叫者自己（msgID 相同）時才寫入，避免舊任務污染新任務。
+func taskSetMsgID(sessionID string, oldID, newID int64) {
+	taskManager.mu.Lock()
+	if e, ok := taskManager.tasks[sessionID]; ok && e.msgID == oldID {
+		e.msgID = newID
+	}
+	taskManager.mu.Unlock()
+}
+
 func taskSetPid(sessionID string, msgID int64, pid int) {
 	taskManager.mu.Lock()
 	if e, ok := taskManager.tasks[sessionID]; ok && e.msgID == msgID {

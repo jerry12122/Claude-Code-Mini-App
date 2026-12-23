@@ -137,10 +137,14 @@ def test_real_batch_waits_for_turn_and_excludes_later(page, login, kind):
         page.locator('.ra-session-card').filter(has_text=name).click()
         screen = page
         draft = page.locator('textarea[data-chat-input]')
-        send = lambda: page.get_by_role('button', name=re.compile('^(送出|排入佇列)$')).click()
+        send = lambda: page.get_by_role('button', name=re.compile('^(送出|插話|排入佇列)$')).click()
     draft.fill('QUEUE_RUN_NOW_UI_A')
     send()
     expect(screen.get_by_text('queue-run-now partial A', exact=False)).to_be_visible(timeout=15000)
+    if kind != 'room':
+        prefer_queue = page.get_by_role('button', name='改為排隊', exact=True)
+        if prefer_queue.count():
+            prefer_queue.click()
     for text in ('快照甲', '快照乙'):
         draft.fill(text)
         send()

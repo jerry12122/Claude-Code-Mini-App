@@ -153,6 +153,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   const [queueDelivery, setQueueDelivery] = useState('each');
   // 回覆選項保底：伺服器說這個會話適用（sync 帶 reply_options）且設定開著，才補「好／先不要」。設定頁存檔時跟著更新。
   const [replyFallback, setReplyFallback] = useState(false);
+  const [steerSupported, setSteerSupported] = useState(false);
   const replyEligibleRef = useRef(false);
   useEffect(() => {
     const onGeneral = (e) => {
@@ -211,6 +212,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     quotaTimerRef.current = null;
     setQuotaRefreshing(false);
     setState('IDLE');
+    setSteerSupported(false);
     setOnline([]);
     setPermTools([]);
     setQuestion(null);
@@ -601,6 +603,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
 
         if (msg.type === 'sync') {
  if (msg.max_message_bytes > 0) socketMessageLimit = msg.max_message_bytes;
+          setSteerSupported(!!msg.steer_supported);
           receivedSync = true;
           clearTimeout(syncTimer);
           setSyncedSessionId(session.id);
@@ -798,6 +801,10 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           // 送達狀態／錯誤呈現在原待傳項目上。
           setMessages((prev) => tgApplyDelivery(prev, { clientMessageId: msg.client_message_id, delivery: msg.delivery, error: msg.error }));
           return;
+        }
+
+        if (msg.type === 'steer_result' && msg.value === 'queue') {
+          showToast('這一輪無法插話，已改為排隊');
         }
 
         if (msg.type === 'user_message') {
@@ -1200,9 +1207,10 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     } catch (_) { if (queueBatchRef.current?.ws === ws) finishBatch(queueBatchRef.current); return false; }
   }, [session.id]);
 
-  const submitInput = useCallback((data, attachmentIds, requestId = newInputRequestID()) => new Promise((resolve, reject) => {
+  const submitInput = useCallback((data, attachmentIds, requestId = newInputRequestID(), route = 'input') => new Promise((resolve, reject) => {
+    const type = route === 'steer' ? 'steer' : 'input';
     if (typeof socketPayloadError === 'function') {
-      const error = socketPayloadError({ type:'input', data, attachment_ids:attachmentIds, request_id:requestId });
+      const error = socketPayloadError({ type, data, attachment_ids:attachmentIds, request_id:requestId });
       if (error) { reject(new Error(error)); return; }
     }
     const ws = wsRef.current;
@@ -1211,7 +1219,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
       reject(new Error('尚未收到送出確認，可使用原訊息重試確認'));
     }, 15000);
     inputRequestsRef.current.set(requestId, { ws, resolve, reject, timer });
-    if (!send({ type: 'input', data, attachment_ids: attachmentIds, request_id: requestId })) {
+    if (!send({ type, data, attachment_ids: attachmentIds, request_id: requestId })) {
       clearTimeout(timer);
       inputRequestsRef.current.delete(requestId);
       // notSent：訊息根本沒送到伺服器，重新連上後可以安全地自動補送。
@@ -1346,7 +1354,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     sessionModel,
     liveActivity,
     runStartedAt,
-    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback,
+    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback, steerSupported,
     send,
     submitInput,
     editQueuedMessage, changeQueueBatch, queueBatching, queueOperationPending,

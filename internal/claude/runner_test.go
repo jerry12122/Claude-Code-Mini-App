@@ -32,7 +32,7 @@ func TestBuildClaudeArgsSystemInstruction(t *testing.T) {
 			}
 			want := []string{
 				"--system-prompt-snapshot", "on",
-				"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+				"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages",
 			}
 			if sessionID != "" {
 				want = append(want, "--resume", "saved-session")
@@ -369,7 +369,7 @@ func TestBuildClaudeArgs(t *testing.T) {
 			name: "僅內建旗標與預設 permission_mode",
 			opts: agent.RunOptions{},
 			want: []string{
-				"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+				"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages",
 				"--permission-mode", "default",
 			},
 		},
@@ -382,7 +382,7 @@ func TestBuildClaudeArgs(t *testing.T) {
 				},
 			},
 			want: []string{
-				"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+				"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages",
 				"--resume", "sess-uuid",
 				"--permission-mode", "acceptEdits",
 			},
@@ -402,7 +402,7 @@ func TestBuildClaudeArgs(t *testing.T) {
 			want: []string{
 				"--plugin-dir", "./.claude/plugins/crm",
 				"--plugin-dir", "./.claude/plugins/crm2",
-				"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+				"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages",
 				"--resume", "abc",
 				"--permission-mode", "default",
 			},
@@ -414,7 +414,7 @@ func TestBuildClaudeArgs(t *testing.T) {
 			},
 			want: []string{
 				"--plugin-dir", "./.claude/plugins/my project",
-				"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+				"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages",
 				"--permission-mode", "default",
 			},
 		},
@@ -427,7 +427,7 @@ func TestBuildClaudeArgs(t *testing.T) {
 				},
 			},
 			want: []string{
-				"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+				"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages",
 				"--permission-mode", "default",
 				"--allowedTools", "Write",
 				"--allowedTools", "Edit",
@@ -443,7 +443,7 @@ func TestBuildClaudeArgs(t *testing.T) {
 				},
 			},
 			want: []string{
-				"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+				"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages",
 				"--permission-mode", "default",
 				"--model", "sonnet",
 				"--effort", "high",

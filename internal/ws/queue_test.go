@@ -61,7 +61,23 @@ type fakeClaude struct{}
 
 func (fakeClaude) Name() string { return "claude" }
 
-func (fakeClaude) Run(_ context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
+func (fakeClaude) SupportsSteer() bool { return true }
+
+func (fakeClaude) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
+	if strings.Contains(opts.Prompt, "blocksteer") {
+		cb(agent.Event{Type: agent.EventDelta, Text: "working"})
+		if opts.Steer == nil {
+			return errors.New("blocksteer 需要 Steer 通道")
+		}
+		select {
+		case text := <-opts.Steer:
+			cb(agent.Event{Type: agent.EventDelta, Text: "steer:" + text})
+			cb(agent.Event{Type: agent.EventDone})
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	if strings.Contains(opts.Prompt, "needperm") {
 		cb(agent.Event{Type: agent.EventPermDenied, Denials: []agent.PermissionDenial{{ToolName: "Write"}}})
 		cb(agent.Event{Type: agent.EventDone})

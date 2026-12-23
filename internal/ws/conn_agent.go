@@ -136,6 +136,12 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		return
 	}
 	t.runner = runner
+	if agent.SupportsSteer(runner) {
+		ch := make(chan string, 8)
+		t.opts.Steer = ch
+		t.steerBox = &steerInbox{ch: ch, turn: t}
+		registerSteerInbox(h.sessionID, t.steerBox)
+	}
 	slog.Info(fmt.Sprintf("[ws] start %s.Run agentSessionID=%q mode=%s msgID=%d", runner.Name(), opts.SessionID, pm, msgID))
 	h.resumeLaunched = true
 
@@ -174,6 +180,13 @@ func (h *wsConn) composeRunnerPrompt(s *db.Session, prompt string, userMsgID int
 	runnerPrompt = withPMCore(h.database, h.sessionID, userMsgID, runnerPrompt)
 	if interrupted {
 		runnerPrompt = runNowNotice + "\n" + runnerPrompt
+	}
+	if userMsgID > 0 {
+		if recap, err := h.database.SteerRecapBefore(h.sessionID, userMsgID); err != nil {
+			slog.Info(fmt.Sprintf("[ws] SteerRecapBefore: %v", err))
+		} else if strings.TrimSpace(recap) != "" {
+			runnerPrompt = "上一輪中途使用者說了：\n" + recap + "\n\n" + runnerPrompt
+		}
 	}
 	return runnerPrompt, firstInstruction, true
 }

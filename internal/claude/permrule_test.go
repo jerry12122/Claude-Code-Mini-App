@@ -87,7 +87,7 @@ func TestBuildClaudeArgs_permPromptConfig(t *testing.T) {
 		agent.ArgPermPromptConfig: `C:\tmp\mcp.json`,
 	}})
 	want := []string{
-		"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages",
 		"--permission-mode", "bypassPermissions",
 		"--mcp-config", `C:\tmp\mcp.json`,
 		"--permission-prompt-tool", "mcp__miniapp_perm__claude_permission",

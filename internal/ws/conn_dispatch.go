@@ -28,6 +28,8 @@ func (h *wsConn) handleMsg(msg clientMsg) {
 		h.onQuotaResumeCancel(msg)
 	case "input":
 		h.onInput(msg)
+	case "steer":
+		h.onSteer(msg)
 	case "queue_remove":
 		h.onQueueRemove(msg)
 	case "queue_resume":

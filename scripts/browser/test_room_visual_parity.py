@@ -124,7 +124,7 @@ def _get_styles(page, is_room=False):
         composer: g(prefix ? '.room-composer' : '.ra-chat-composer'),
         cmdBar: g('.ra-cmd-bar'),
         textarea: g(prefix ? 'textarea[name="text"]' : 'textarea[data-chat-input]'),
-        sendBtn: g(prefix ? '.room-send' : 'button[aria-label="送出"], button[aria-label="排入佇列"]'),
+        sendBtn: g(prefix ? '.room-send' : 'button[aria-label="送出"], button[aria-label="插話"], button[aria-label="排入佇列"]'),
       };
     }""", prefix)
 

@@ -1,3 +1,9 @@
+## 本專案的插話輸入（2026-12-23）
+
+Claude runner 改用 `-p --input-format stream-json --output-format stream-json --replay-user-messages`。第一則 prompt 與回合中的插話都寫成一行 `{"type":"user","message":{"role":"user","content":"..."}}`。回合期間 stdin 保持開著，收到可判定為最後一次的 `result` 後才關。`--resume`、`--permission-mode`、`--allowedTools`、`--mcp-config`、`--permission-prompt-tool`、`--append-system-prompt` 照舊。
+
+官方說明：回合中寫入的訊息會在目前工具批次結束後讀入。這個環境裝了 Claude Code 2.1.357，但未登入，沒有做成真實對話實測。下次 `--resume` 是否看得到插話也還沒實測，所以下一輪 prompt 會補上「上一輪中途使用者說了：…」。
+
 ## 本專案的會話專屬指令（2026-11-12）
 
 建立 Claude session 時，可在「專屬指令（選填）」設定角色、回覆風格與工作規則，轉發新建與接手也會沿用。指令與第一則訊息分開，建立後固定；調整請另建會話。`system_instruction` 修剪外圍空白，最多 16384 UTF-8 bytes，拒絕 U+0000 與非字串；PATCH 出現此欄位會在其他欄位寫入前拒絕。

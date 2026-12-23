@@ -45,6 +45,9 @@ type RunOptions struct {
 	// OnStart 在子進程 cmd.Start() 成功後立即呼叫，帶入 PID。
 	// 供呼叫端記錄 PID 以便日後送出優雅停止信號（第一次按停止時使用）。nil 表示不需要。
 	OnStart func(pid int)
+	// Steer 在回合進行中接收追加的使用者訊息。nil 表示本輪不接受插話。
+	// runner 應在回合結束前持續讀取；通道關閉代表不會再有新的插話。
+	Steer <-chan string
 }
 
 const QuestionMaxBytes = 16000

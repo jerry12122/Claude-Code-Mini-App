@@ -124,7 +124,12 @@ func hydrateAttachments(ids []string, all map[string]Attachment) []Attachment {
 
 // AddUserMessageWithAttachments 寫入 user 訊息；author 為說話者暱稱，空字串代表擁有者。
 func (db *DB) AddUserMessageWithAttachments(sessionID, content, author string, ids []string) (*Message, error) {
-	return db.saveUserMessage(sessionID, content, author, "", ids, 0)
+	return db.saveUserMessage(sessionID, content, author, "", ids, 0, "")
+}
+
+// AddSteerMessage 寫入一則插話 user 訊息，kind 為 steer。
+func (db *DB) AddSteerMessage(sessionID, content, author string, ids []string) (*Message, error) {
+	return db.saveUserMessage(sessionID, content, author, "", ids, 0, MessageKindSteer)
 }
 
 // AddUserMessageFromSession 寫入使用者訊息，並只在 source 是既存 session 時留下可信來源。
@@ -133,7 +138,7 @@ func (db *DB) AddUserMessageFromSession(sessionID, content, author, source strin
 	if err := db.QueryRow(`SELECT 1 FROM sessions WHERE id = ?`, source).Scan(&one); err != nil {
 		return nil, fmt.Errorf("來源 session 不存在")
 	}
-	return db.saveUserMessage(sessionID, content, author, source, ids, 0)
+	return db.saveUserMessage(sessionID, content, author, source, ids, 0, "")
 }
 
 // PromoteQueuedMessage moves a queue item into history in one transaction.
@@ -141,10 +146,10 @@ func (db *DB) PromoteQueuedMessage(sessionID string, q QueuedMessage) (*Message,
 	if q.BatchID != "" {
 		return nil, ErrQueueBatchConflict
 	}
-	return db.saveUserMessage(sessionID, q.Content, q.Author, q.SourceSessionID, q.AttachmentIDs, q.ID)
+	return db.saveUserMessage(sessionID, q.Content, q.Author, q.SourceSessionID, q.AttachmentIDs, q.ID, "")
 }
 
-func (db *DB) saveUserMessage(sessionID, content, author, source string, ids []string, queueID int64) (*Message, error) {
+func (db *DB) saveUserMessage(sessionID, content, author, source string, ids []string, queueID int64, kind string) (*Message, error) {
 	attachments, err := db.ResolveAttachments(sessionID, ids)
 	if err != nil {
 		return nil, err
@@ -169,8 +174,8 @@ func (db *DB) saveUserMessage(sessionID, content, author, source string, ids []s
 			return nil, fmt.Errorf("排隊訊息已變更或不存在")
 		}
 	}
-	res, err := tx.Exec(`INSERT INTO messages (session_id, role, content, status, attachment_ids, author, source_session_id, input_request_id) VALUES (?, 'user', ?, ?, ?, ?, ?, ?)`,
-		sessionID, content, MessageStatusDone, attachmentIDsJSON(ids), author, source, requestID)
+	res, err := tx.Exec(`INSERT INTO messages (session_id, role, content, status, attachment_ids, author, source_session_id, input_request_id, kind) VALUES (?, 'user', ?, ?, ?, ?, ?, ?, ?)`,
+		sessionID, content, MessageStatusDone, attachmentIDsJSON(ids), author, source, requestID, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +183,7 @@ func (db *DB) saveUserMessage(sessionID, content, author, source string, ids []s
 	if err != nil {
 		return nil, err
 	}
-	m := &Message{ID: id, SessionID: sessionID, Role: "user", Content: content, Status: MessageStatusDone, Author: author, AttachmentIDs: ids, Attachments: attachments}
+	m := &Message{ID: id, SessionID: sessionID, Role: "user", Content: content, Status: MessageStatusDone, Author: author, Kind: kind, AttachmentIDs: ids, Attachments: attachments}
 	if err := tx.QueryRow(`SELECT created_at FROM messages WHERE id = ?`, id).Scan(&m.CreatedAt); err != nil {
 		return nil, err
 	}

@@ -33,7 +33,7 @@ def test_chat_stream_and_history(page, login):
     page.locator("textarea[data-chat-input]").fill("BrowserStack 串流測試")
     page.get_by_role("button", name="送出", exact=True).click()
     expect(page.get_by_text(re.compile("第 6 段："))).to_be_visible(timeout=30000)
-    expect(page.get_by_role("button", name="送出", exact=True)).to_be_disabled()
+    expect(page.get_by_role("button", name=re.compile(r"^(送出|插話|排入佇列)$"))).to_be_disabled()
     page.reload()
     expect(page.locator("textarea[data-chat-input]")).to_be_enabled()
     expect(page.get_by_text(re.compile("第 6 段："))).to_be_visible()

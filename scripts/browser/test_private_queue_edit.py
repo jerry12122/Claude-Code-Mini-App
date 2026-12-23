@@ -104,6 +104,9 @@ def test_private_queue_edit_dom(page, login):
         # 排入 B 與 C
         for text in ["排隊 B 原文", "排隊 C 原文"]:
             draft.fill(text)
+            prefer_queue = page.get_by_role("button", name="改為排隊", exact=True)
+            if prefer_queue.count():
+                prefer_queue.click()
             page.get_by_role("button", name="排入佇列", exact=True).click()
             expect(draft).to_have_value("")
 
@@ -213,6 +216,9 @@ def test_private_queue_edit_sync_lock_and_conflict(page, login):
         expect(page.get_by_text("queue-run-now partial A", exact=False)).to_be_visible(timeout=15000)
 
         draft.fill("待測試防重複與衝突項目")
+        prefer_queue = page.get_by_role("button", name="改為排隊", exact=True)
+        if prefer_queue.count():
+            prefer_queue.click()
         page.get_by_role("button", name="排入佇列", exact=True).click()
         expect(draft).to_have_value("")
 
@@ -331,6 +337,9 @@ def test_private_queue_edit_dequeued_retention(page, login):
         expect(page.get_by_text("queue-run-now partial A", exact=False)).to_be_visible(timeout=15000)
 
         draft.fill("即將被移除的排隊項目")
+        prefer_queue = page.get_by_role("button", name="改為排隊", exact=True)
+        if prefer_queue.count():
+            prefer_queue.click()
         page.get_by_role("button", name="排入佇列", exact=True).click()
         expect(draft).to_have_value("")
 

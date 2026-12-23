@@ -1,0 +1,128 @@
+package claude
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"sync"
+)
+
+// userStdinMsg 是 --input-format stream-json 寫進 stdin 的一則使用者訊息。
+// Priority next：回合中寫入時，CLI 在目前工具批次結束後讀入，不必等整輪結束。
+type userStdinMsg struct {
+	Type     string        `json:"type"`
+	UUID     string        `json:"uuid,omitempty"`
+	Priority string        `json:"priority,omitempty"`
+	Message  userStdinBody `json:"message"`
+}
+
+type userStdinBody struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+func encodeUserStdin(text, uuid, priority string) ([]byte, error) {
+	msg := userStdinMsg{
+		Type: "user",
+		UUID: uuid,
+		Message: userStdinBody{
+			Role:    "user",
+			Content: text,
+		},
+	}
+	if priority != "" {
+		msg.Priority = priority
+	}
+	b, err := json.Marshal(msg)
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
+// stdinSession 在一輪 Claude 執行期間保持 stdin 可寫，並追蹤已寫入與已確認的使用者訊息。
+type stdinSession struct {
+	mu       sync.Mutex
+	w        io.WriteCloser
+	closed   bool
+	written  int
+	replayed int
+	results  int
+	seq      int
+}
+
+func newStdinSession(w io.WriteCloser) *stdinSession {
+	return &stdinSession{w: w}
+}
+
+func (s *stdinSession) writeUser(text, priority string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return fmt.Errorf("stdin 已關閉")
+	}
+	s.seq++
+	uuid := fmt.Sprintf("miniapp-%d", s.seq)
+	line, err := encodeUserStdin(text, uuid, priority)
+	if err != nil {
+		return err
+	}
+	if _, err := s.w.Write(line); err != nil {
+		return err
+	}
+	s.written++
+	return nil
+}
+
+func (s *stdinSession) noteReplay() {
+	s.mu.Lock()
+	s.replayed++
+	s.mu.Unlock()
+}
+
+func (s *stdinSession) noteResult() {
+	s.mu.Lock()
+	s.results++
+	s.mu.Unlock()
+}
+
+// readyToClose：已寫入的使用者訊息都看到 replay（或 CLI 沒開 replay 時至少收到同樣次數的 result），
+// 且至少有一次 result，就可以關 stdin 讓程序結束。
+func (s *stdinSession) readyToClose() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.results == 0 {
+		return false
+	}
+	if s.replayed >= s.written {
+		return true
+	}
+	// 沒有 replay 時，用 result 次數對上已寫入則數；插話若被併進同一輪，可能只有一次 result。
+	return s.results >= s.written
+}
+
+func (s *stdinSession) close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+	if s.w == nil {
+		return nil
+	}
+	return s.w.Close()
+}
+
+// isUserPromptReplay 判斷這行是 CLI 重播的使用者提示，不是 tool_result。
+func isUserPromptReplay(e *StreamEvent) bool {
+	if e == nil || e.Type != "user" || e.Message == nil {
+		return false
+	}
+	for _, block := range e.Message.Content {
+		if block.Type == "tool_result" {
+			return false
+		}
+	}
+	return true
+}

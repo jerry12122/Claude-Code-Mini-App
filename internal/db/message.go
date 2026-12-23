@@ -13,6 +13,8 @@ const (
 	MessageStatusInterrupted = "interrupted"
 	// RoleShell 為直連 shell 輸出訊息（非 agent）。
 	RoleShell = "shell"
+	// MessageKindSteer 標示這則 user 訊息是回合進行中插進去的。
+	MessageKindSteer = "steer"
 )
 
 type Message struct {
@@ -24,6 +26,7 @@ type Message struct {
 	Status        string       `json:"status"`
 	CreatedAt     string       `json:"created_at"`
 	Author        string       `json:"author,omitempty"` // 說話者；空字串＝擁有者
+	Kind          string       `json:"kind,omitempty"`   // steer＝回合中插話；空字串＝一般訊息
 	AttachmentIDs []string     `json:"-"`
 	Attachments   []Attachment `json:"attachments,omitempty"`
 	Telegram      *TelegramRef `json:"telegram,omitempty"`
@@ -66,8 +69,8 @@ func (db *DB) AddMessageWithID(sessionID, role, content, author string) (int64, 
 func (db *DB) MessageByID(sessionID string, id int64) (*Message, error) {
 	var m Message
 	var ids string
-	err := db.QueryRow(`SELECT id, session_id, role, content, status, created_at, attachment_ids, author FROM messages WHERE session_id = ? AND id = ?`, sessionID, id).
-		Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &m.Status, &m.CreatedAt, &ids, &m.Author)
+	err := db.QueryRow(`SELECT id, session_id, role, content, status, created_at, attachment_ids, author, COALESCE(kind, '') FROM messages WHERE session_id = ? AND id = ?`, sessionID, id).
+		Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &m.Status, &m.CreatedAt, &ids, &m.Author, &m.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +359,7 @@ func (db *DB) ListMessagesQuery(q MessageQuery) ([]*Message, error) {
 	if q.IncludeResult {
 		resultCol = `COALESCE(result_text, '')`
 	}
-	inner := `SELECT id, session_id, role, content, status, created_at, ` + resultCol + ` AS result_text, attachment_ids, author FROM messages WHERE session_id = ?`
+	inner := `SELECT id, session_id, role, content, status, created_at, ` + resultCol + ` AS result_text, attachment_ids, author, COALESCE(kind, '') FROM messages WHERE session_id = ?`
 	args := []any{q.SessionID}
 	if q.MaxID != nil {
 		inner += ` AND id <= ?`
@@ -399,7 +402,7 @@ func (db *DB) ListMessagesQuery(q MessageQuery) ([]*Message, error) {
 	for rows.Next() {
 		var m Message
 		var ids string
-		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &m.Status, &m.CreatedAt, &m.ResultText, &ids, &m.Author); err != nil {
+		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &m.Status, &m.CreatedAt, &m.ResultText, &ids, &m.Author, &m.Kind); err != nil {
 			return nil, err
 		}
 		m.AttachmentIDs, err = decodeAttachmentIDs(ids)

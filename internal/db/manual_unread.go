@@ -12,6 +12,18 @@ func migrateManualUnread(tx *sql.Tx) error {
 	return addSessionColumn(tx, "manual_unread_revision", "INTEGER NOT NULL DEFAULT 0")
 }
 
+func addMessageColumn(tx *sql.Tx, name, decl string) error {
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('messages') WHERE name = ?`, name).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err := tx.Exec(`ALTER TABLE messages ADD COLUMN ` + name + ` ` + decl)
+	return err
+}
+
 func addSessionColumn(tx *sql.Tx, name, decl string) error {
 	var n int
 	if err := tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('sessions') WHERE name = ?`, name).Scan(&n); err != nil {

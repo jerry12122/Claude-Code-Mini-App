@@ -60,6 +60,9 @@ type runTurn struct {
 	// 但 status 已是 IDLE（MCP 的 ask_session 靠它判斷回合結束，不能改）。另發 lingering 讓前端顯示中斷鈕。
 	lingerMu sync.Mutex
 	runEnded bool
+
+	steerMu  sync.Mutex
+	steerBox *steerInbox
 }
 
 // failToStart：建不出 runner 時，本輪直接以失敗收尾並暫停佇列。
@@ -94,11 +97,19 @@ func (t *runTurn) execute(goRelease func()) {
 	h := t.h
 	defer goRelease()
 	defer t.permCleanup()
+	defer t.closeSteer()
 	// run 結束一定要取消 ctx：卡在授權／提問的請求靠它解除，否則 claude 子進程先結束時項目會永遠殘留。
 	defer t.cancel()
 
 	t.content = &messageBuffer{write: func(text string) error { return h.database.AppendMessageContent(t.msgID, text) }, send: h.broadcast}
-	defer t.content.Flush()
+	defer func() {
+		t.steerMu.Lock()
+		buf := t.content
+		t.steerMu.Unlock()
+		if buf != nil {
+			_ = buf.Flush()
+		}
+	}()
 	// 晚於授權通道註冊才綁定；尚未綁定時稽核只寫 log，允許行為不丟。
 	if t.askAudit != nil {
 		t.askAudit.bindNotice(t.appendNotice)
@@ -212,7 +223,18 @@ func (t *runTurn) runRunner() error {
 }
 
 // applyRunEvent 套用 runner 送來的一則事件：改狀態、寫庫、廣播。新的回合行為優先放在這條路徑。
+func (t *runTurn) closeSteer() {
+	if t.steerBox == nil {
+		return
+	}
+	unregisterSteerInbox(t.h.sessionID, t.steerBox)
+	close(t.steerBox.ch)
+	t.steerBox = nil
+}
+
 func (t *runTurn) applyRunEvent(e agent.Event) {
+	t.steerMu.Lock()
+	defer t.steerMu.Unlock()
 	h := t.h
 	if t.firstInstruction && !t.runFailed {
 		// A model response confirms receipt. Starting the CLI alone does not.
@@ -416,8 +438,13 @@ func (t *runTurn) onDone(e agent.Event) {
 // finish：runner 結束後收尾，判定成功／失敗／中斷／交接，寫回狀態並通知。
 func (t *runTurn) finish(err error) {
 	h := t.h
-	if flushErr := t.content.Flush(); flushErr != nil {
-		err = errors.Join(err, flushErr)
+	t.steerMu.Lock()
+	buf := t.content
+	t.steerMu.Unlock()
+	if buf != nil {
+		if flushErr := buf.Flush(); flushErr != nil {
+			err = errors.Join(err, flushErr)
+		}
 	}
 	t.cleanupUnconfirmed = t.questions && errors.Is(err, agent.ErrProcessCleanupUnconfirmed)
 	if t.cleanupUnconfirmed {
