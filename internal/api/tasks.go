@@ -105,8 +105,9 @@ func (h *TasksHandler) Create(c *fiber.Ctx) error {
 	if err != nil {
 		return taskParentErr(c, err)
 	}
+	live := h.parentLiveSettings(parent)
 	keys := jsonObjectKeys(c.Body())
-	agentType := inheritCreateField(parent, keys, "agent_type", body.AgentType, parentAgentType(parent))
+	agentType := inheritCreateField(parent, keys, "agent_type", body.AgentType, live.AgentType)
 	if agentType == "" {
 		agentType = agent.TypeClaude
 	}
@@ -117,24 +118,42 @@ func (h *TasksHandler) Create(c *fiber.Ctx) error {
 		}
 		return jsonErr(c, 400, reason)
 	}
-	workDir := inheritCreateField(parent, keys, "work_dir", body.WorkDir, parentWorkDir(parent))
+	agentChanged := parent != nil && agentType != strings.TrimSpace(live.AgentType)
+	workDir := inheritCreateField(parent, keys, "work_dir", body.WorkDir, live.WorkDir)
 	if workDir == "" {
 		return jsonErr(c, 400, "請選擇資料夾")
 	}
-	perm := inheritCreateField(parent, keys, "permission_mode", body.PermissionMode, parentPermission(parent))
+	workDirChanged := parent != nil && workDir != strings.TrimSpace(live.WorkDir)
+	perm := inheritCreateField(parent, keys, "permission_mode", body.PermissionMode, live.PermissionMode)
 	if perm == "" {
 		perm = "default"
 	}
-	effort := inheritCreateField(parent, keys, "effort", body.Effort, parentEffort(parent))
+	if _, specified := keys["permission_mode"]; !specified {
+		perm = agent.NormalizePermissionMode(agentType, perm)
+	}
+	effort := inheritCreateField(parent, keys, "effort", body.Effort, live.Effort)
+	model := inheritCreateField(parent, keys, "model", body.Model, live.Model)
+	if agentChanged {
+		if _, specified := keys["effort"]; !specified {
+			effort = ""
+		}
+		if _, specified := keys["model"]; !specified {
+			model = ""
+		}
+	}
 	if agentType == agent.TypeCursor {
 		effort = ""
 	}
-	model := inheritCreateField(parent, keys, "model", body.Model, parentModel(parent))
 	userText := strings.TrimSpace(body.UserText)
 	if userText == "" {
 		userText = goal
 	}
-	branch := inheritCreateField(parent, keys, "branch", body.Branch, parentBranch(parent))
+	branch := inheritCreateField(parent, keys, "branch", body.Branch, live.Branch)
+	if workDirChanged {
+		if _, specified := keys["branch"]; !specified {
+			branch = ""
+		}
+	}
 	if branch == "" {
 		if b, ok := gitinfo.Branch(workDir); ok {
 			branch = b
@@ -396,46 +415,40 @@ func inheritCreateField(parent *db.Task, keys map[string]struct{}, key, value, p
 	return strings.TrimSpace(parentValue)
 }
 
-func parentAgentType(parent *db.Task) string {
-	if parent == nil {
-		return ""
-	}
-	return parent.AgentType
+type parentLiveSettings struct {
+	AgentType      string
+	Model          string
+	Effort         string
+	PermissionMode string
+	WorkDir        string
+	Branch         string
 }
 
-func parentWorkDir(parent *db.Task) string {
+// parentLiveSettings 以父任務建立時的設定為底，模型／思考強度／權限優先用會話目前值。
+func (h *TasksHandler) parentLiveSettings(parent *db.Task) parentLiveSettings {
 	if parent == nil {
-		return ""
+		return parentLiveSettings{}
 	}
-	return parent.WorkDir
-}
-
-func parentPermission(parent *db.Task) string {
-	if parent == nil {
-		return ""
+	out := parentLiveSettings{
+		AgentType: parent.AgentType, Model: parent.Model, Effort: parent.Effort,
+		PermissionMode: parent.PermissionMode, WorkDir: parent.WorkDir, Branch: parent.Branch,
 	}
-	return parent.PermissionMode
-}
-
-func parentEffort(parent *db.Task) string {
-	if parent == nil {
-		return ""
+	if parent.SessionID == "" {
+		return out
 	}
-	return parent.Effort
-}
-
-func parentModel(parent *db.Task) string {
-	if parent == nil {
-		return ""
+	session, err := h.db.GetSession(parent.SessionID)
+	if err != nil || session == nil {
+		return out
 	}
-	return parent.Model
-}
-
-func parentBranch(parent *db.Task) string {
-	if parent == nil {
-		return ""
+	if session.AgentType != "" {
+		out.AgentType = session.AgentType
 	}
-	return parent.Branch
+	out.Model = session.Model
+	out.Effort = session.Effort
+	if session.PermissionMode != "" {
+		out.PermissionMode = session.PermissionMode
+	}
+	return out
 }
 
 func taskParentErr(c *fiber.Ctx, err error) error {

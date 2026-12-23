@@ -65,7 +65,13 @@ function TaskFormModal({ roomId, defaults, parent, onClose, onCreated }) {
             className="mt-1 w-full rounded-lg border border-ra-line bg-ra-card px-3 py-2 text-sm text-ra-t1 focus:border-violet-500 focus:outline-none" />
           <label htmlFor="task-form-agent" className="mt-3 block text-xs font-semibold text-ra-t3">agent</label>
           <select id="task-form-agent" value={form.agent_type}
-            onChange={(e) => patch({ agent_type: e.target.value, model: '', effort: '' })}
+            onChange={(e) => {
+              const agent_type = e.target.value;
+              patch({
+                agent_type, model: '', effort: '',
+                permission_mode: normalizePermMode(agent_type, form.permission_mode),
+              });
+            }}
             className="mt-1 min-h-11 w-full rounded-lg border border-ra-line bg-ra-card px-3 py-2 text-sm text-ra-t1">
             {NEW_SESSION_AGENT_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
           </select>
@@ -86,7 +92,14 @@ function TaskFormModal({ roomId, defaults, parent, onClose, onCreated }) {
           </div>
           <div className="mt-3">
             <div className="text-xs font-semibold text-ra-t3">資料夾</div>
-            <WorkDirPicker value={form.work_dir} onChange={(work_dir) => patch({ work_dir })} />
+            <WorkDirPicker value={form.work_dir} onChange={(work_dir) => {
+              const next = { work_dir };
+              if (parent) {
+                const sameDir = String(work_dir || '').trim() === String(form.parent_work_dir || '').trim();
+                next.branch = sameDir ? (form.parent_branch || '') : '';
+              }
+              patch(next);
+            }} />
           </div>
         </div>
         <footer className="shrink-0 border-t border-ra-line-soft px-4 py-3">

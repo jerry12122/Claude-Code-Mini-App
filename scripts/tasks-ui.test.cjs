@@ -68,13 +68,14 @@ test('接續任務會預填父任務設定並帶 parent_id', () => {
   const form = g.taskFormInitFromParent({
     id: 't-parent', title: '先查原因', agent_type: 'codex', model: 'gpt',
     effort: 'high', permission_mode: 'acceptEdits', work_dir: '/tmp/app', branch: 'feat',
+    session: { id: 's-parent', agent_type: 'codex', model: 'gpt-live', effort: 'low', permission_mode: 'default' },
   }, { work_dir: '/other' });
   assert.equal(form.title, '');
   assert.equal(form.goal, '');
   assert.equal(form.agent_type, 'codex');
-  assert.equal(form.model, 'gpt');
-  assert.equal(form.effort, 'high');
-  assert.equal(form.permission_mode, 'acceptEdits');
+  assert.equal(form.model, 'gpt-live');
+  assert.equal(form.effort, 'low');
+  assert.equal(form.permission_mode, 'default');
   assert.equal(form.work_dir, '/tmp/app');
   assert.equal(form.parent_id, 't-parent');
   form.title = '接著修';
@@ -82,6 +83,20 @@ test('接續任務會預填父任務設定並帶 parent_id', () => {
   assert.equal(body.parent_id, 't-parent');
   assert.equal(body.branch, 'feat');
   assert.equal(body.agent_type, 'codex');
+});
+
+test('接續時換資料夾不送父任務分支', () => {
+  const form = g.taskFormInitFromParent({
+    id: 't-parent', title: '先查原因', agent_type: 'claude', model: 'opus',
+    effort: 'high', permission_mode: 'acceptEdits', work_dir: '/tmp/app', branch: 'feat',
+  }, {});
+  form.title = '換資料夾';
+  form.work_dir = '/tmp/other';
+  form.branch = '';
+  const body = g.taskFormBody(form);
+  assert.equal(body.parent_id, 't-parent');
+  assert.equal(body.work_dir, '/tmp/other');
+  assert.equal(body.branch, undefined);
 });
 
 test('聊天畫面優先使用任務附上的 session', () => {
