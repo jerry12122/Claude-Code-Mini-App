@@ -216,6 +216,9 @@ func TestRunNowFinish(t *testing.T) {
 			if tc.mode == "success" || tc.mode == "finish-race" || tc.mode == "linger" || tc.mode == "failure" {
 				want = "partial"
 			}
+			if tc.mode == "failure" {
+				want += "\n\n" + failureNotice("finish-test failure")
+			}
 			if msgs[0].Content != want {
 				t.Errorf("取消後 partial 應完整保存：%q，預期 %q", msgs[0].Content, want)
 			}

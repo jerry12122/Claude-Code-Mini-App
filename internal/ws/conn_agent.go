@@ -27,6 +27,10 @@ import (
 func (t *runTurn) failToStart(err error) {
 	h := t.h
 	slog.Info(fmt.Sprintf("[ws] NewRunner %s: %v", h.agentType, err))
+	notice := failureNotice(err.Error())
+	if appendErr := h.database.AppendMessageContent(t.msgID, notice); appendErr == nil {
+		h.broadcast(serverMsg{Type: "delta", Content: notice})
+	}
 	_ = h.database.FinalizeMessage(t.msgID)
 	_ = h.database.FinishRoomJob(h.sessionID, t.msgID, "failed")
 	_ = h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusIdle)
