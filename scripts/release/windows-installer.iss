@@ -242,7 +242,8 @@ end;
 function AutostartPointsAtApp(const Value: String): Boolean;
 var Prefix: String;
 begin
-  { 只認開頭是 "{app}\，避免 ClaudeMiniApp 誤判成 ClaudeMiniApp-portable。 }
+  { 只認開頭是引號加安裝目錄加反斜線，避免 ClaudeMiniApp 誤判成 ClaudeMiniApp-portable。
+    註解裡不能寫大括號常數，右大括號會提早結束註解。 }
   Prefix := Lowercase('"' + ExpandConstant('{app}\'));
   Result := Copy(Lowercase(Trim(Value)), 1, Length(Prefix)) = Prefix;
 end;
