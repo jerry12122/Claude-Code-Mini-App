@@ -1064,7 +1064,6 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
   const taskRunning = state === 'AWAITING_INPUT' || agentRunning || lingering || state === 'SHELL_RUNNING' || state === 'SHELL_EXEC';
   // Agent 執行中／等授權時仍可送出：後端排入佇列，前一輪成功後依序執行。
   const canQueue = inputMode !== 'shell' && (agentRunning || lingering || state === 'AWAITING_CONFIRM' || state === 'AWAITING_INPUT');
-  const steerHint = steerComposerHint({ steerSupported, state, preferQueue, canQueue });
   const sendLabel = steerSendLabel({ canQueue, steerSupported, state, preferQueue });
   useEffect(() => { if (!canQueue) setPreferQueue(false); }, [canQueue]);
   const isDisabled = !canAct || codexModePending || draftRestoring || (!canQueue && (state === 'THINKING' || state === 'STREAMING' || state === 'AWAITING_CONFIRM' || state === 'AWAITING_INPUT' || state === 'SHELL_RUNNING' || state === 'SHELL_AWAITING_APPROVAL' || state === 'SHELL_EXEC' || state === 'AWAITING_SHELL_CONFIRM'));
@@ -1467,8 +1466,6 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             {draftSaveError && <div role="alert" className="mb-2 text-xs text-amber-400">
               {draftSaveError}<button type="button" onClick={draftRestoreFailed ? retryDraftFiles : saveFiles} disabled={draftSaving || draftRestoring} className="ml-2 underline disabled:opacity-40">{draftRestoreFailed ? '重試還原' : '重試保存'}</button>
             </div>}
-            <SteerComposerHint hint={steerHint} canPreferQueue={!!steerSupported && (state === 'THINKING' || state === 'STREAMING')}
-              preferQueue={preferQueue} onPreferQueue={setPreferQueue} />
             {pendingInput && <div role="status" className="mb-2 rounded-lg border border-amber-700/50 px-3 py-2 text-xs text-ra-t3">
               <div>{sending ? '訊息確認中…可繼續輸入下一則' : pendingInput.notSent ? '尚未連線，連上後會自動送出' : '上一則訊息尚未確認，已保留原內容'}</div>
               <div className="mt-1 line-clamp-2 whitespace-pre-wrap break-words">{pendingInput.text || '附件訊息'}</div>
