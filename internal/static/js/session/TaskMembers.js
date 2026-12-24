@@ -1,8 +1,10 @@
 /** 任務成員欄：整個主題的總管與任務 agent。已離開預設收合。寬螢幕在右側任務列表下方。 */
 
-function TaskMembers({ managerSession, tasks, onOpenTask }) {
+function TaskMembers({ managerSession, tasks, onOpenTask, collapsible }) {
   const { current, left } = collectRoomMembers(managerSession, tasks);
   const [leftOpen, setLeftOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  const expanded = !collapsible || open;
 
   const renderMember = (member, gone) => {
     const label = taskAgentLabel(member.agent_type);
@@ -47,10 +49,25 @@ function TaskMembers({ managerSession, tasks, onOpenTask }) {
 
   return (
     <aside className="task-members flex min-h-0 min-w-0 flex-col bg-ra-card" aria-label="任務成員">
-      <div className="shrink-0 border-b border-ra-line-soft px-3 py-2">
-        <h2 className="text-sm font-semibold text-ra-t1">成員</h2>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto app-scroll px-3 py-2">
+      {collapsible ? (
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+          className="task-list-item flex min-h-11 w-full shrink-0 items-center gap-2 px-3 text-left hover:bg-ra-raised">
+          <span className="text-sm font-semibold text-ra-t1">成員 {current.length}</span>
+          <span className="flex min-w-0 flex-1 items-center justify-end -space-x-1.5 overflow-hidden" aria-hidden="true">
+            {current.slice(0, 5).map((member, i) => (
+              <span key={i} className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ring-2 ring-ra-card ${getAgentBadgeClass(member.agent_type)}`}>
+                <AgentBadgeIcon agentType={member.agent_type} />
+              </span>
+            ))}
+          </span>
+          <span className="ra-chevron text-ra-t4" aria-hidden="true">{open ? '▾' : '▸'}</span>
+        </button>
+      ) : (
+        <div className="shrink-0 border-b border-ra-line-soft px-3 py-2">
+          <h2 className="text-sm font-semibold text-ra-t1">成員</h2>
+        </div>
+      )}
+      <div hidden={!expanded} className="min-h-0 flex-1 overflow-y-auto app-scroll px-3 py-2">
         {current.length ? (
           <ul className="space-y-1.5">{current.map((member) => renderMember(member, false))}</ul>
         ) : (

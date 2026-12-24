@@ -124,7 +124,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     sessionModel,
     liveActivity,
     runStartedAt,
-    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback, steerSupported, taskReportWaiting,
+    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback, steerSupported, taskReportWaiting, pauseReason,
     send,
     submitInput,
     editQueuedMessage, changeQueueBatch, queueBatching, queueOperationPending,
@@ -1477,6 +1477,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
               items={queue}
               paused={queuePaused || taskReportWaiting}
               taskReportWaiting={taskReportWaiting}
+              pauseReason={pauseReason}
               delivery={(!isGuest && inputMode !== 'shell' && agentType !== 'telegram' && !agentReadOnly) ? queueDelivery : 'each'}
               canResume={queueCanResume({ count: queue.length + (taskReportWaiting ? 1 : 0), paused: queuePaused || taskReportWaiting, state })}
               canRunNow={queueCanRunNow({ canAct, shareOver, inputMode, agentType, state, lingering, nativeQuestion: planAwaitingInput })}
@@ -1830,7 +1831,7 @@ function QueuedMessageEditor({ edit, isDequeued, api }) {
 }
 
 /** 排隊中的訊息：每則可原地編輯或移除；暫停（前一輪失敗／中斷／拒絕授權）時需手動繼續。 */
-function QueuedMessages({ items, paused, taskReportWaiting = false, delivery = 'each', canResume, canRunNow, pendingId, connected, onRunNow, onRemove, onResume, sessionId, edit, editApi, isGuest, onBatch, onCancelBatch, batching }) {
+function QueuedMessages({ items, paused, taskReportWaiting = false, pauseReason = '', delivery = 'each', canResume, canRunNow, pendingId, connected, onRunNow, onRemove, onResume, sessionId, edit, editApi, isGuest, onBatch, onCancelBatch, batching }) {
   const queueItems = Array.isArray(items) ? items : [];
   const isEditing = !!edit;
   const batchItems = queueItems.slice(0, Math.min(queueIdleBatchPrefixCount(queueItems), 100));
@@ -1861,6 +1862,11 @@ function QueuedMessages({ items, paused, taskReportWaiting = false, delivery = '
           )}
         </div>
       </div>
+      {paused && (
+        <p className={'mb-1 line-clamp-2 break-words ' + (pauseReason ? 'text-amber-300' : 'text-ra-t4')} title={pauseReason || undefined}>
+          {pauseReason ? '原因：' + pauseReason : '上一輪停止了，按「繼續」才會接著送。'}
+        </p>
+      )}
       {activeBatchId && (
         <div className="mb-1 flex items-center justify-between text-violet-400">
           <span>已安排批次</span>
