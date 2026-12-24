@@ -150,7 +150,7 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
               <div className="mt-2">
                 <WorkDirPicker value={form.task_work_dir} onChange={(task_work_dir) => setForm((f) => ({ ...f, task_work_dir }))} />
               </div>
-              <label htmlFor="room-task-agent" className="mt-3 block text-xs font-semibold text-ra-t3">預設 agent</label>
+              <label htmlFor="room-task-agent" className="mt-3 block text-xs font-semibold text-ra-t3">預設 subagent</label>
               <select id="room-task-agent" value={form.task_agent_type || 'claude'}
                 onChange={(e) => setForm((f) => ({ ...f, task_agent_type: e.target.value, task_model: '' }))}
                 className="mt-1 min-h-11 w-full rounded-lg border border-ra-line bg-ra-card px-3 py-2 text-sm text-ra-t1">
