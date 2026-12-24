@@ -51,4 +51,9 @@ func TestPromoteQueuedBatchKeepsTaskReportStamps(t *testing.T) {
 	if len(stamps) != 1 || stamps[0].ID != "task-a" {
 		t.Fatalf("合併後最後一則應帶著回報紀錄: %+v", stamps)
 	}
+	// 前面各列若也帶紀錄，收尾會當成沒讀到的插話而重送。
+	rows, err := database.ListMessageReportStamps(session.ID)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("只有最後一則該帶回報紀錄: %+v err=%v", rows, err)
+	}
 }
