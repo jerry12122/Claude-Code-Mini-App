@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/ws"
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -90,6 +92,18 @@ func TestRoomDeleteRefusesPMHandedOffAfterScope(t *testing.T) {
 		}
 		if _, err := database.DispatchRoomJob(room.ID, oldPM, worker, "job-keep"); err != nil {
 			t.Fatal(err)
+		}
+		if !handoff {
+			// 代替使用者按「取消」；沒人回答會乾等到批准卡的 5 分鐘 TTL。
+			go func() {
+				for range 500 {
+					if a := ws.PendingOperationApproval(room.ID); a != nil {
+						_ = ws.AnswerOperationApproval(room.ID, a.ID, false)
+						return
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}()
 		}
 		server := gomcp.NewServer(&gomcp.Implementation{Name: "delete-race", Version: "1"}, nil)
 		scope := func(_ *gomcp.CallToolRequest, _ string) (string, string, error) {

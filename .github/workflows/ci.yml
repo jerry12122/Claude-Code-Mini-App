@@ -24,18 +24,10 @@ jobs:
         with:
           node-version: '22'
 
+      # 快的檢查排前面，錯了一分鐘內就知道
       # .gitattributes 已固定 eol=lf，檢出後 gofmt 不應有差異
       - name: gofmt
         run: test -z "$(gofmt -l internal cmd)"
-
-      - name: Windows 版本資源
-        run: |
-          export PATH="/c/mingw64/bin:$PATH"
-          go generate ./cmd/desktop
-
-      # docs/spec/backend-architecture.md 第 7 節的驗證清單
-      - name: go vet
-        run: go vet ./internal/... ./cmd/...
 
       - name: 前端分層檢查
         run: node scripts/frontend-layering.test.cjs
@@ -47,10 +39,21 @@ jobs:
       - name: 前端單元測試
         run: node --test scripts/*.test.cjs
 
-      - name: 後端測試（含 internal/arch 分層檢查）
-        run: go test ./internal/... ./cmd/...
+      - name: Windows 版本資源
+        run: |
+          export PATH="/c/mingw64/bin:$PATH"
+          go generate ./cmd/desktop
 
+      # docs/spec/backend-architecture.md 第 7 節的驗證清單
+      - name: go vet
+        run: go vet ./internal/... ./cmd/...
+
+      # -timeout 是每個套件的上限：擋住「沒人回答就乾等 TTL」這類測試
+      - name: 後端測試（含 internal/arch 分層檢查）
+        run: go test -timeout 3m ./internal/... ./cmd/...
+
+      # production 標籤只換掉 internal/static 的資產來源，只重跑直接用到它的套件
       - name: 後端測試（production 標籤，前端嵌入）
-        run: go test -tags production ./internal/...
+        run: go test -timeout 3m -tags production ./internal/static ./internal/server ./internal/api ./internal/media
 
       # scripts/*.test.py 需要 Playwright 與本機瀏覽器，不在 CI 跑（見 CONTRIBUTING.md）
