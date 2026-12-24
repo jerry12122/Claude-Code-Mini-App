@@ -181,7 +181,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
                 <button type="button" onClick={openContinueForm}
                   className="ra-btn shrink-0">接續這個任務</button>
               ) : null}
-              {task && !viewingManager && taskCanCancel(task) ? (
+              {task && !viewingManager && taskCanCancel(task) && task.state !== 'result' ? (
                 <button type="button" disabled={!!busy} onClick={() => runAction('cancel')}
                   className="ra-btn ra-btn-danger shrink-0">{busy === 'cancel' ? '停止中…' : '停止'}</button>
               ) : null}
@@ -234,11 +234,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
                 <p className="truncate text-xs text-ra-t4">{room ? room.name : '載入中…'}</p>
               )}
             </div>
-            {task && !viewingManager ? (
-              <button type="button" onClick={openContinueForm} aria-label="接續這個任務"
-                className="ra-btn shrink-0">接續</button>
-            ) : null}
-            {task && !viewingManager && taskCanCancel(task) ? (
+            {task && !viewingManager && taskCanCancel(task) && task.state !== 'result' ? (
               <button type="button" disabled={!!busy} onClick={() => runAction('cancel')}
                 className="ra-btn ra-btn-danger shrink-0">{busy === 'cancel' ? '停止中…' : '停止'}</button>
             ) : null}

@@ -53,12 +53,21 @@ func (h *TasksHandler) List(c *fiber.Ctx) error {
 	if err != nil {
 		return tasksInternal(c, "list", err)
 	}
+	open, err := h.db.ListOpenTaskRoomSessions(roomID)
+	if err != nil {
+		return tasksInternal(c, "list", err)
+	}
+	unread := make(map[string]int, len(open))
+	for _, row := range open {
+		unread[row.TaskID] = row.UnreadCount
+	}
 	out := make([]fiber.Map, 0, len(tasks))
 	for _, task := range tasks {
 		item, err := h.taskJSON(task, false)
 		if err != nil {
 			return tasksInternal(c, "list", err)
 		}
+		item["unread_count"] = unread[task.ID]
 		out = append(out, item)
 	}
 	stats, err := taskRoomStatsByID(h.db, roomID)

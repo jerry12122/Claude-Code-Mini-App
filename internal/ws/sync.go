@@ -168,7 +168,19 @@ func queueUpdate(database *db.DB, sessionID string) (serverMsg, error) {
 		QuotaResumeState:  stringPtr(state),
 		QuotaResumeAt:     stringPtr(at),
 		TaskReportWaiting: waiting,
+		PauseReason:       queuePauseReason(database, sessionID, paused || waiting),
 	}, nil
+}
+
+func queuePauseReason(database *db.DB, sessionID string, paused bool) string {
+	if !paused {
+		return ""
+	}
+	s, err := database.GetSession(sessionID)
+	if err != nil {
+		return ""
+	}
+	return s.LastErrorText
 }
 
 func taskReportWaiting(database *db.DB, sessionID string, queued []db.QueuedMessage) bool {

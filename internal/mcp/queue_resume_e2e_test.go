@@ -130,6 +130,6 @@ func TestQueueResumeEndToEndAfterRestart(t *testing.T) {
 				replies = append(replies, m.Content)
 			}
 		}
-		return got != nil && got.LastErrorText == "" && got.LastErrorAt == "" && n == 0 && strings.Join(replies, "|") == "reply-to:Q:244|reply-to:Q:248"
+		return got != nil && got.LastErrorText == "" && got.LastErrorAt == "" && n == 0 && strings.Join(replies, "|") == "⚠️ 執行失敗：You've hit your usage limit, try again at 4:42 PM|reply-to:Q:244|reply-to:Q:248"
 	})
 }

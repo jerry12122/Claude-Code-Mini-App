@@ -62,6 +62,11 @@ func TestFailureRecord_FailedRunStoresErrorAndSuccessClearsIt(t *testing.T) {
 		return !taskIsActive(s.ID) && strings.Contains(text, "usage limit") && at != ""
 	})
 
+	// 廣播的 error 畫面不顯示，對話裡要留得住。
+	if got := lastReply(database, s.ID); !strings.Contains(got, "⚠️ 執行失敗：") || !strings.Contains(got, "usage limit") {
+		t.Fatalf("失敗原因應寫進對話: %q", got)
+	}
+
 	input("hello")
 	waitFor(t, "success clears failure", func() bool {
 		text, at := lastError(database, s.ID)
@@ -81,6 +86,10 @@ func TestFailureRecord_CancelNeitherWritesNorClears(t *testing.T) {
 	waitFor(t, "block-cancel running", func() bool { return taskIsActive(s.ID) })
 	raw(map[string]string{"type": "interrupt"})
 	waitFor(t, "cancelled", func() bool { return !taskIsActive(s.ID) })
+
+	if got := lastReply(database, s.ID); strings.Contains(got, "執行失敗") {
+		t.Fatalf("使用者停止不該寫失敗訊息: %q", got)
+	}
 
 	after, afterAt := lastError(database, s.ID)
 	if after != before || afterAt != beforeAt {

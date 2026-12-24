@@ -171,10 +171,10 @@ function App() {
   const isWideScreenRef = useRef(isWideScreen);
   openRoomIdRef.current = openRoomId;
   isWideScreenRef.current = isWideScreen;
-  const openRoom = useCallback((id) => {
+  const openRoom = useCallback((id, taskId) => {
     setCreating(false);
     setMobileSessionList(false);
-    if (roomIsTasksModeId(id)) rememberOpenTask(id, TASK_MANAGER_VIEW);
+    if (roomIsTasksModeId(id)) rememberOpenTask(id, taskId || TASK_MANAGER_VIEW);
     setOpenRoomId(id);
   }, []);
   const closeRoom = useCallback(() => {

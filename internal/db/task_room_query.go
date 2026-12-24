@@ -4,6 +4,7 @@ import "strings"
 
 // TaskRoomOpenSession 是尚未完成或停止的任務，連同會話狀態與未讀數。
 type TaskRoomOpenSession struct {
+	TaskID      string
 	RoomID      string
 	Phase       string
 	ResultText  string
@@ -24,7 +25,7 @@ const sessionUnreadCountSQL = `(SELECT COUNT(*) FROM messages m WHERE m.session_
 // ListOpenTaskRoomSessions 一次查出未完成任務與會話。roomID 空白表示全部任務空間。
 // 已完成與停止的任務不查，畫面狀態只看 phase。
 func (db *DB) ListOpenTaskRoomSessions(roomID string) ([]TaskRoomOpenSession, error) {
-	query := `SELECT t.room_id, t.phase, t.result_text, COALESCE(s.status, 'idle'),
+	query := `SELECT t.id, t.room_id, t.phase, t.result_text, COALESCE(s.status, 'idle'),
 		CASE WHEN s.id IS NULL THEN 0 ELSE ` + sessionUnreadCountSQL + ` END
 		FROM tasks t
 		LEFT JOIN sessions s ON s.id = t.session_id
@@ -42,7 +43,7 @@ func (db *DB) ListOpenTaskRoomSessions(roomID string) ([]TaskRoomOpenSession, er
 	out := []TaskRoomOpenSession{}
 	for rows.Next() {
 		var row TaskRoomOpenSession
-		if err := rows.Scan(&row.RoomID, &row.Phase, &row.ResultText, &row.Status, &row.UnreadCount); err != nil {
+		if err := rows.Scan(&row.TaskID, &row.RoomID, &row.Phase, &row.ResultText, &row.Status, &row.UnreadCount); err != nil {
 			return nil, err
 		}
 		out = append(out, row)

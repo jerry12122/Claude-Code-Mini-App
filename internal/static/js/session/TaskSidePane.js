@@ -19,8 +19,8 @@ function TaskSidePane({ room, tasks, managerSession, activeTaskId, onOpenTask, c
           同時執行上限
         </button>
       </div>
-      <div className="min-h-0 max-h-[46%] shrink-0 overflow-hidden border-t border-ra-line-soft">
-        <TaskMembers managerSession={managerSession} tasks={tasks} onOpenTask={(taskId) => onOpenTask(room.id, taskId)} />
+      <div className="flex min-h-0 max-h-[46%] shrink-0 flex-col overflow-hidden border-t border-ra-line-soft">
+        <TaskMembers collapsible={compact} managerSession={managerSession} tasks={tasks} onOpenTask={(taskId) => onOpenTask(room.id, taskId)} />
       </div>
     </div>
   );

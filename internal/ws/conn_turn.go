@@ -475,6 +475,9 @@ func (t *runTurn) finish(err error) {
 
 	handedOff := t.tryHandoff(err)
 	t.reportRunError(err, handedOff)
+	if t.runFailed && !t.cancelled && !handedOff && !t.permDenied {
+		t.noteFailure()
+	}
 
 	if (err != nil || t.cancelled || (t.runFailed && err == nil)) && !t.permDenied {
 		if h.agentType == agent.TypeTelegram && !t.runFailed {

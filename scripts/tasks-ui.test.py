@@ -330,6 +330,9 @@ def assert_task_layout(page, width):
         expect(page.locator(".task-members-pane.is-open")).to_be_visible()
         expect(page.locator("[data-task-list='r1']")).to_be_visible()
         expect(page.locator(".task-members")).to_contain_text("總管")
+        # 窄螢幕成員預設收合，把高度留給任務清單。
+        expect(page.get_by_role("button", name="已離開 1")).to_be_hidden()
+        page.locator(".task-members button[aria-expanded]").first.click()
         expect(page.get_by_role("button", name="已離開 1")).to_be_visible()
         page.get_by_role("button", name="關閉任務與成員").first.click()
     else:
@@ -453,7 +456,14 @@ def main():
                     expect(dialog.get_by_label("目標")).to_be_visible()
                     page.keyboard.press("Escape")
                     expect(dialog).to_have_count(0)
-                    page.locator("[data-task-screen='r1']").get_by_role("button", name="接續這個任務").click()
+                    # 窄螢幕頂列只留主要動作，接續收在「⋯」裡。
+                    screen = page.locator("[data-task-screen='r1']")
+                    direct = screen.get_by_role("button", name="接續這個任務")
+                    if direct.count():
+                        direct.click()
+                    else:
+                        screen.locator("button[aria-haspopup='menu'][aria-label^='更多操作']").first.click()
+                        page.get_by_role("menuitem", name="接續這個任務").click()
                     expect(dialog).to_be_visible()
                     expect(dialog.get_by_role("heading", name="接續這個任務")).to_be_visible()
                     expect(dialog.get_by_text("不複製對話")).to_be_visible()

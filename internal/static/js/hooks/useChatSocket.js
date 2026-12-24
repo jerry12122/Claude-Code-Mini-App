@@ -160,6 +160,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   useEffect(() => () => { clearQueueRunNow(); }, []);
   const [queuePaused, setQueuePaused] = useState(false);
   const [taskReportWaiting, setTaskReportWaiting] = useState(false);
+  const [pauseReason, setPauseReason] = useState('');
   const [queueDelivery, setQueueDelivery] = useState('each');
   // 回覆選項保底：伺服器說這個會話適用（sync 帶 reply_options）且設定開著，才補「好／先不要」。設定頁存檔時跟著更新。
   const [replyFallback, setReplyFallback] = useState(false);
@@ -242,6 +243,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     }
     setQueuePaused(false);
     setTaskReportWaiting(false);
+    setPauseReason('');
     setQueueDelivery('each');
     setQuotaResume(emptyQuotaResume());
     setLingering(false);
@@ -673,6 +675,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           setQueue((msg.queue || []).filter((q) => !isTaskReportAuthor(q && q.author)));
           setQueuePaused(!!msg.queue_paused);
           setTaskReportWaiting(!!msg.task_report_waiting);
+          setPauseReason(msg.pause_reason || '');
           setQueueDelivery(msg.queue_delivery === 'batch' ? 'batch' : 'each');
           setQuotaResume((prev) => reduceQuotaResume(prev, msg));
           setLingering(!!msg.lingering);
@@ -694,6 +697,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           setQueue((msg.queue || []).filter((q) => !isTaskReportAuthor(q && q.author)));
           setQueuePaused(!!msg.queue_paused);
           setTaskReportWaiting(!!msg.task_report_waiting);
+          setPauseReason(msg.pause_reason || '');
           setQueueDelivery(msg.queue_delivery === 'batch' ? 'batch' : 'each');
           setQuotaResume((prev) => reduceQuotaResume(prev, msg));
           return;
@@ -1408,7 +1412,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     sessionModel,
     liveActivity,
     runStartedAt,
-    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback, steerSupported, taskReportWaiting,
+    queue, queuePaused, queueDelivery, queueRunNowId, quotaResume, lingering, replyFallback, steerSupported, taskReportWaiting, pauseReason,
     send,
     submitInput,
     editQueuedMessage, changeQueueBatch, queueBatching, queueOperationPending,

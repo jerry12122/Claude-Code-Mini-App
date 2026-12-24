@@ -229,7 +229,7 @@ test('SessionView 只轉發 tasks_changed，app 依模式切換畫面', () => {
   assert.match(members, /aria-expanded=\{leftOpen\}/);
   const form = read('session/RoomFormModal.js');
   assert.match(form, /omitMembers/);
-  assert.match(app, /rememberOpenTask\(id, TASK_MANAGER_VIEW\)/);
+  assert.match(app, /rememberOpenTask\(id, taskId \|\| TASK_MANAGER_VIEW\)/);
   assert.match(app, /readOpenTask\(roomId\)/);
   assert.match(app, /!history\.state\?\.miniappNav/);
   const html = readRoot('internal/static/index.html');
