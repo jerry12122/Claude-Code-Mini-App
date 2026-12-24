@@ -336,7 +336,7 @@ func (db *DB) PromoteQueuedBatch(ctx context.Context, sessionID string, q Queued
 			return nil, err
 		}
 		stampParts = append(stampParts, stamps)
-		res, err := tx.ExecContext(ctx, `INSERT INTO messages(session_id,role,content,status,attachment_ids,author,source_session_id,input_request_id,report_stamps) VALUES(?,'user',?,?,?,?,?,?,?)`, sessionID, r.Content, MessageStatusDone, r.RawIDs, r.Author, r.Source, r.RequestID, stamps)
+		res, err := tx.ExecContext(ctx, `INSERT INTO messages(session_id,role,content,status,attachment_ids,author,source_session_id,input_request_id,report_stamps) VALUES(?,'user',?,?,?,?,?,?,?)`, sessionID, r.Content, MessageStatusDone, r.RawIDs, r.Author, r.Source, r.RequestID, "")
 		if err != nil {
 			return nil, err
 		}
