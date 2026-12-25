@@ -17,6 +17,12 @@ from test_workroom_polish import _open
 OUT = Path(os.environ.get("ROOM_FILTER_ARTIFACTS", "test-results/room-member-filter"))
 
 
+@pytest.fixture(autouse=True)
+def _no_slide_animation(page):
+    # 手機換頁有 0.2 秒滑入動畫，中途量 scrollWidth 會誤判成水平溢出。
+    page.emulate_media(reduced_motion="reduce")
+
+
 @pytest.fixture
 def browser_context_args(browser_context_args):
     # 攔截要直接作用在頁面請求上，不能由 Service Worker 代發。
