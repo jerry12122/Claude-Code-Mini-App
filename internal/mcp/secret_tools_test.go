@@ -462,3 +462,20 @@ func TestSecretRequestRejectsDisabledAgentSession(t *testing.T) {
 		t.Fatal("不應建立提示")
 	}
 }
+
+// 打錯執行檔名稱不可燒掉單次密文，也不必先跳核准卡。
+func TestSecretRunMissingExecutableKeepsSingleUse(t *testing.T) {
+	e := newSecretEnv(t, "missing")
+	e.put(t, "once", "hunter2", 300, 1)
+	for _, exe := range []string{"definitely-not-a-command", "./nope", filepath.Join(t.TempDir(), "python")} {
+		if _, err := e.run(runWithSecretIn{SecretID: "once", Executable: exe, EnvVar: "API_TOKEN"}); err == nil {
+			t.Fatalf("%s 應失敗", exe)
+		}
+		if info, ok := ws.SecretVault().Info("once"); !ok || info.UseCount != 0 {
+			t.Fatalf("%s 之後密文應原封不動: %+v ok=%v", exe, info, ok)
+		}
+	}
+	if n := len(ws.PendingCommandApprovals(e.s.ID)); n != 0 {
+		t.Fatalf("不該跳核准卡: %d", n)
+	}
+}

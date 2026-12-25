@@ -1,8 +1,10 @@
+# secret-prompt-transport Specification
+
 ## Purpose
 
 The secret-prompt-transport capability lets the user hand a secret to the server through a chat card, encrypted with a one-time key, without the secret entering chat history, the database, or logs. It also defines a full mode for secure contexts and a clearly labelled degraded mode for plain HTTP.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Secret input card
 
@@ -17,13 +19,27 @@ When an agent requests a secret, the owner's chat view for the requesting sessio
 
 - **GIVEN** the input card is pending
 - **WHEN** the user enters a value, chooses a 5 minute lifetime, and submits
-- **THEN** the secret SHALL be stored with `ttl_seconds` of 300 and the card SHALL show status stored
+- **THEN** the secret SHALL be stored with `ttl_seconds` of 300 and the card SHALL close
 
 #### Scenario: Cancel
 
 - **WHEN** the user cancels the card
 - **THEN** no secret SHALL be stored and the request status SHALL become cancelled
 
+
+<!-- @trace
+source: temporary-secret-transfer
+updated: 2026-12-25
+code:
+  - CHANGELOG.md
+  - cmd/desktop/desktop_windows_amd64.syso
+  - internal/mcp/secret_tools.go
+tests:
+  - internal/mcp/secret_tools_test.go
+  - docs/spec/secret-transfer.md
+-->
+
+---
 ### Requirement: Prompt lifetime and reconnection
 
 A pending prompt SHALL expire after a fixed timeout and then report status expired. A pending prompt SHALL be shown again when the owner's client reconnects or loads the session while it is still pending. Prompts SHALL exist only in memory and SHALL be lost on server restart.
@@ -40,6 +56,20 @@ A pending prompt SHALL expire after a fixed timeout and then report status expir
 - **WHEN** the client reconnects to the session before the prompt expires
 - **THEN** the pending card SHALL be shown again
 
+
+<!-- @trace
+source: temporary-secret-transfer
+updated: 2026-12-25
+code:
+  - CHANGELOG.md
+  - cmd/desktop/desktop_windows_amd64.syso
+  - internal/mcp/secret_tools.go
+tests:
+  - internal/mcp/secret_tools_test.go
+  - docs/spec/secret-transfer.md
+-->
+
+---
 ### Requirement: One-time key encryption
 
 For every prompt the server SHALL generate a new X25519 key pair, keep the private key only in memory, and send only the public key to the client. The client SHALL encrypt the secret with that public key before sending it, and the plaintext SHALL NOT be sent over the WebSocket or HTTP. The server SHALL accept at most one submission per prompt and SHALL discard the private key after the submission is accepted, cancelled, or expired.
@@ -65,6 +95,20 @@ For every prompt the server SHALL generate a new X25519 key pair, keep the priva
 - **WHEN** a submission names a prompt id that does not exist or has expired
 - **THEN** the server SHALL reject it
 
+
+<!-- @trace
+source: temporary-secret-transfer
+updated: 2026-12-25
+code:
+  - CHANGELOG.md
+  - cmd/desktop/desktop_windows_amd64.syso
+  - internal/mcp/secret_tools.go
+tests:
+  - internal/mcp/secret_tools_test.go
+  - docs/spec/secret-transfer.md
+-->
+
+---
 ### Requirement: Full mode and degraded mode
 
 The client SHALL decide the mode from whether the page is a secure context. In a secure context (HTTPS or localhost) the card SHALL show full mode. In a non-secure context (plain HTTP) the card SHALL show degraded mode, SHALL state that active attacks are not prevented because the public key and the page script are not authenticated, and SHALL keep the submit action disabled until the user explicitly confirms. Encryption SHALL be used in both modes and SHALL NOT depend on `crypto.subtle`.
@@ -79,6 +123,20 @@ The client SHALL decide the mode from whether the page is a secure context. In a
 - **WHEN** the card is shown on a plain HTTP page that is not localhost
 - **THEN** the card SHALL indicate degraded mode with the active-attack warning, and the submit action SHALL stay disabled until the user confirms the warning
 
+
+<!-- @trace
+source: temporary-secret-transfer
+updated: 2026-12-25
+code:
+  - CHANGELOG.md
+  - cmd/desktop/desktop_windows_amd64.syso
+  - internal/mcp/secret_tools.go
+tests:
+  - internal/mcp/secret_tools_test.go
+  - docs/spec/secret-transfer.md
+-->
+
+---
 ### Requirement: Secret never enters history, queue, or logs
 
 Handling a secret submission SHALL NOT create or modify rows in the messages table or the queued messages table, SHALL NOT write the secret, the ciphertext, or the decrypted value to any log, and SHALL NOT include them in any broadcast to other connections. Secret prompts and submissions SHALL use WebSocket message types that are separate from chat input.
@@ -94,6 +152,20 @@ Handling a secret submission SHALL NOT create or modify rows in the messages tab
 - **WHEN** a secret `hunter2` is submitted and the server logs are collected
 - **THEN** the logs SHALL NOT contain `hunter2` or the ciphertext
 
+
+<!-- @trace
+source: temporary-secret-transfer
+updated: 2026-12-25
+code:
+  - CHANGELOG.md
+  - cmd/desktop/desktop_windows_amd64.syso
+  - internal/mcp/secret_tools.go
+tests:
+  - internal/mcp/secret_tools_test.go
+  - docs/spec/secret-transfer.md
+-->
+
+---
 ### Requirement: Owner-only prompts
 
 Secret prompts and submissions SHALL be available only to the owner's authenticated connection. Share-link guests and read-only viewers SHALL NOT receive prompt messages and SHALL NOT be able to submit or cancel a prompt.
@@ -104,6 +176,20 @@ Secret prompts and submissions SHALL be available only to the owner's authentica
 - **WHEN** the prompt is broadcast
 - **THEN** the guest connection SHALL NOT receive it, and a guest submission SHALL be rejected
 
+
+<!-- @trace
+source: temporary-secret-transfer
+updated: 2026-12-25
+code:
+  - CHANGELOG.md
+  - cmd/desktop/desktop_windows_amd64.syso
+  - internal/mcp/secret_tools.go
+tests:
+  - internal/mcp/secret_tools_test.go
+  - docs/spec/secret-transfer.md
+-->
+
+---
 ### Requirement: Command approval card
 
 When a tool call needs the user's approval to run a command, the owner's chat view SHALL show an approval card with the full executable and arguments, the way the secret will be injected, and approve and deny actions. An approval SHALL apply to exactly the command shown and SHALL be consumed by one execution. An unanswered approval SHALL expire after a fixed timeout and count as denied.
@@ -118,3 +204,15 @@ When a tool call needs the user's approval to run a command, the owner's chat vi
 
 - **WHEN** the approval timeout elapses without an answer
 - **THEN** the approval SHALL become denied and the command SHALL NOT run
+
+<!-- @trace
+source: temporary-secret-transfer
+updated: 2026-12-25
+code:
+  - CHANGELOG.md
+  - cmd/desktop/desktop_windows_amd64.syso
+  - internal/mcp/secret_tools.go
+tests:
+  - internal/mcp/secret_tools_test.go
+  - docs/spec/secret-transfer.md
+-->
