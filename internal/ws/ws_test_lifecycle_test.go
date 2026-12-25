@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"net"
 	"sync"
 	"testing"
 	"time"
@@ -39,7 +40,7 @@ func (l *wsTestLifecycle) wrap(handler func(*fiberws.Conn)) func(*fiberws.Conn) 
 	}
 }
 
-func (l *wsTestLifecycle) close(t *testing.T, app *fiber.App, served <-chan struct{}) {
+func (l *wsTestLifecycle) close(t *testing.T, app *fiber.App, ln net.Listener, served <-chan struct{}) {
 	t.Helper()
 	l.mu.Lock()
 	l.closing = true
@@ -51,6 +52,8 @@ func (l *wsTestLifecycle) close(t *testing.T, app *fiber.App, served <-chan stru
 	if err := app.Shutdown(); err != nil {
 		t.Errorf("WS fixture shutdown: %v", err)
 	}
+	// 很短的測試可能在 app.Listener 開始 serve 前就收尾，那時 Shutdown 沒東西可關。
+	_ = ln.Close()
 	handlersDone := make(chan struct{})
 	go func() { l.handlers.Wait(); close(handlersDone) }()
 	select {

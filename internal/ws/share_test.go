@@ -58,7 +58,7 @@ func serveShareTestDB(t *testing.T, database *db.DB, fixtureSources ...string) f
 	}
 	served := make(chan struct{})
 	go func() { defer close(served); _ = app.Listener(ln) }()
-	t.Cleanup(func() { lifecycle.close(t, app, served) })
+	t.Cleanup(func() { lifecycle.close(t, app, ln, served) })
 	port := ln.Addr().(*net.TCPAddr).Port
 	return func(id, tok string) string {
 		u := fmt.Sprintf("ws://127.0.0.1:%d/sessions/%s/ws", port, id)

@@ -279,7 +279,7 @@ func startTestServer(t *testing.T) (*db.DB, func(sessionID string) string) {
 	}
 	served := make(chan struct{})
 	go func() { defer close(served); _ = app.Listener(ln) }()
-	t.Cleanup(func() { lifecycle.close(t, app, served) })
+	t.Cleanup(func() { lifecycle.close(t, app, ln, served) })
 	port := ln.Addr().(*net.TCPAddr).Port
 	return database, func(id string) string { return fmt.Sprintf("ws://127.0.0.1:%d/sessions/%s/ws", port, id) }
 }
