@@ -25,6 +25,17 @@ func TestScheduleCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	telegram, err := database.CreateSession("tg", "", "", "default", "telegram", nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	questions, err := database.CreateSession("問答", "", "", "default", "codex", nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`UPDATE sessions SET codex_mode = ? WHERE id = ?`, db.CodexModeQuestions, questions.ID); err != nil {
+		t.Fatal(err)
+	}
 	app := fiber.New()
 	h := NewSchedulesHandler(database)
 	app.Get("/schedules", h.List)
@@ -34,11 +45,13 @@ func TestScheduleCRUD(t *testing.T) {
 
 	ok := `{"session_id":"` + s.ID + `","prompt":"看 PR","kind":"daily","time_of_day":"09:00"}`
 	for name, body := range map[string]string{
-		"間隔太短":     `{"session_id":"` + s.ID + `","prompt":"x","kind":"interval","interval_minutes":14}`,
-		"單次已過":     `{"session_id":"` + s.ID + `","prompt":"x","kind":"once","run_at":"2020-01-01T09:00"}`,
-		"空白指令":     strings.Replace(ok, "看 PR", "  ", 1),
-		"會話不存在":    strings.Replace(ok, s.ID, "nope", 1),
-		"shell 模式": strings.Replace(ok, s.ID, shell.ID, 1),
+		"間隔太短":       `{"session_id":"` + s.ID + `","prompt":"x","kind":"interval","interval_minutes":14}`,
+		"單次已過":       `{"session_id":"` + s.ID + `","prompt":"x","kind":"once","run_at":"2020-01-01T09:00"}`,
+		"空白指令":       strings.Replace(ok, "看 PR", "  ", 1),
+		"會話不存在":      strings.Replace(ok, s.ID, "nope", 1),
+		"shell 模式":   strings.Replace(ok, s.ID, shell.ID, 1),
+		"telegram 型": strings.Replace(ok, s.ID, telegram.ID, 1),
+		"codex 問答":   strings.Replace(ok, s.ID, questions.ID, 1),
 	} {
 		if code, res := doCategory(t, app, "POST", "/schedules", body); code != 400 {
 			t.Errorf("%s: %d %s", name, code, res)

@@ -49,6 +49,7 @@ function ScheduleForm({ initial, sessions, busy, onCancel, onSubmit }) {
       </label>
       {session && session.permission_mode === 'default'
         ? <p className={settingsHintCls}>這個會話是「預設」權限：遇到寫入或執行會停下來等你授權。</p> : null}
+      <p className={settingsHintCls}>定期工作建議開專用會話，紀錄和上下文不會混在一起。</p>
       <label className="flex flex-col gap-1 text-sm">指令
         <textarea className="ra-set-input w-full" rows={3} required value={draft.prompt} onChange={(e) => set({ prompt: e.target.value })} />
       </label>

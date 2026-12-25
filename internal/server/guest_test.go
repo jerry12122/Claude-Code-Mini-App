@@ -66,6 +66,11 @@ func newGuestEnv(t *testing.T) *guestEnv {
 	app.Patch("/sessions/:id", auth, sh.Patch)
 	app.Delete("/sessions/:id", auth, sh.Delete)
 	app.Get("/sessions", auth, sh.List)
+	schedH := api.NewSchedulesHandler(database)
+	app.Get("/schedules", auth, schedH.List)
+	app.Post("/schedules", auth, schedH.Create)
+	app.Patch("/schedules/:id", auth, schedH.Patch)
+	app.Delete("/schedules/:id", auth, schedH.Delete)
 	app.Get("/model-options/:agentType", auth, sh.ModelOptions)
 	app.Post("/sessions/:id/uploads", auth, uh.Upload)
 	app.Get("/sessions/:id/uploads/:attachmentId/details", auth, uh.Details)
@@ -258,6 +263,10 @@ func TestGuest_InvalidTokenAndOwnerRoutesForbidden(t *testing.T) {
 		{"GET", "/system/stats"},
 		{"GET", "/sessions/" + a.ID + "/files"},
 		{"GET", "/sessions/" + a.ID + "/files/content?path=x"},
+		{"GET", "/schedules"},
+		{"POST", "/schedules"},
+		{"PATCH", "/schedules/1"},
+		{"DELETE", "/schedules/1"},
 		{"GET", "/rooms"},
 		{"POST", "/rooms"},
 		{"GET", "/rooms/x"},

@@ -17,7 +17,7 @@ func TestScheduleRoutesAreOwnerOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, route := range []string{
-		`app.Get("/schedules", authMiddleware,`,
+		`app.Get("/schedules", authMiddleware, settingsOwnerOnly,`,
 		`app.Post("/schedules", authMiddleware, settingsOwnerOnly,`,
 		`app.Patch("/schedules/:id", authMiddleware, settingsOwnerOnly,`,
 		`app.Delete("/schedules/:id", authMiddleware, settingsOwnerOnly,`,
