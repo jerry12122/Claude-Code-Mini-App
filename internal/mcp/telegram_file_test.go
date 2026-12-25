@@ -10,6 +10,7 @@ import (
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/media"
 )
 
 type sentDoc struct {
@@ -152,5 +153,43 @@ func TestSendTelegramFileFailures(t *testing.T) {
 	d.botToken = "tok"
 	if _, err := sendFile(d, kiro.ID, path, ""); err == nil || err.Error() != agent.DisabledReason(agent.TypeKiro) {
 		t.Fatalf("kiro 唯讀：%v", err)
+	}
+}
+
+func TestSendTelegramFileFromUploadArea(t *testing.T) {
+	old := media.WorkspaceDir
+	media.WorkspaceDir = t.TempDir()
+	t.Cleanup(func() { media.WorkspaceDir = old })
+	d, s, sent := telegramFixture(t, 42)
+	saved, err := media.SaveUpload(s.ID, "up.txt", strings.NewReader("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sendFile(d, s.ID, saved, ""); err != nil || len(*sent) != 1 {
+		t.Fatalf("err=%v sent=%+v", err, *sent)
+	}
+}
+
+// 檔案已經送出：紀錄寫不進去也要回成功，免得呼叫端重送。
+func TestSendTelegramFileSucceedsWhenRecordFails(t *testing.T) {
+	d, s, sent := telegramFixture(t, 42)
+	if _, err := d.db.Exec(`CREATE TRIGGER no_msg BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'no'); END`); err != nil {
+		t.Fatal(err)
+	}
+	out, err := sendFile(d, s.ID, writeFile(t, filepath.Join(s.WorkDir, "a"), 1), "")
+	if err != nil || !out.OK || len(*sent) != 1 {
+		t.Fatalf("out=%+v err=%v", out, err)
+	}
+}
+
+// 收到的檔名是呼叫端指定的那個，不是連結指向的目標。
+func TestSendTelegramFileKeepsRequestedName(t *testing.T) {
+	d, s, sent := telegramFixture(t, 42)
+	writeFile(t, filepath.Join(s.WorkDir, "build-123.txt"), 1)
+	if err := os.Symlink("build-123.txt", filepath.Join(s.WorkDir, "latest.txt")); err != nil {
+		t.Skipf("無法建立符號連結：%v", err)
+	}
+	if _, err := sendFile(d, s.ID, "latest.txt", ""); err != nil || (*sent)[0].name != "latest.txt" {
+		t.Fatalf("err=%v sent=%+v", err, *sent)
 	}
 }
