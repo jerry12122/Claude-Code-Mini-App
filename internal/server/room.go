@@ -130,11 +130,17 @@ func (r roomRuntime) listen(ctx context.Context, app *fiber.App, ln net.Listener
 		defer close(quotaDone)
 		r.watchQuota(watchCtx)
 	}()
+	scheduleDone := make(chan struct{})
+	go func() {
+		defer close(scheduleDone)
+		r.watchSchedules(watchCtx)
+	}()
 	defer func() {
 		stop()
 		<-done
 		<-quotaDone
 		<-taskDone
+		<-scheduleDone
 	}()
 	return app.Listener(ln)
 }

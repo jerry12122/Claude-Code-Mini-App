@@ -105,8 +105,9 @@ type clientMsg struct {
 	Mode             string              `json:"mode,omitempty"`
 	Model            string              `json:"model,omitempty"`
 	Effort           string              `json:"effort,omitempty"`
-	ID               int64               `json:"id,omitempty"`         // queue_remove 的目標
-	Generation       int64               `json:"generation,omitempty"` // 僅內部 quota_resume 攜帶，用來對上這一次的世代
+	ID               int64               `json:"id,omitempty"`            // queue_remove 的目標
+	Generation       int64               `json:"generation,omitempty"`    // 僅內部 quota_resume 攜帶，用來對上這一次的世代
+	FreshContext     bool                `json:"fresh_context,omitempty"` // 僅內部 schedule_run 攜帶
 	SourceSessionID  string              `json:"source_session_id,omitempty"`
 	// RequireIdle、RoomID、PMSessionID 只給工作室喚醒連線上的工具重置。
 	// 一般客戶端送出的 reset_context 仍是明確取消，這些欄位不改變那個語意。

@@ -22,6 +22,8 @@ func (h *wsConn) handleMsg(msg clientMsg) {
 	switch msg.Type {
 	case "room_drain":
 		h.onRoomDrain()
+	case "schedule_run":
+		h.onScheduleRun(msg)
 	case "quota_resume":
 		h.onQuotaResume(msg)
 	case "quota_resume_cancel":
