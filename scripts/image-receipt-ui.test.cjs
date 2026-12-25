@@ -164,7 +164,8 @@ function imageEvent(event, fields){
   imageEvents.push({t:Math.round(performance.now()),phase:imagePhase,event,...fields});
 }
 const ImageSocket=window.WebSocket;
-window.WebSocket=class extends ImageSocket{constructor(...args){super(...args);this.addEventListener('message',e=>{
+window.WebSocket=class extends ImageSocket{constructor(...args){super(...args);
+  this.addEventListener('open',()=>imageEvent('ws_open',{}));this.addEventListener('close',e=>imageEvent('ws_close',{code:e.code}));this.addEventListener('message',e=>{
   try{const m=JSON.parse(e.data);if(m.type==='sync')lastImageSync={phase:imagePhase,t:Math.round(performance.now()),rows:(Array.isArray(m.messages)?m.messages:[]).slice(0,4).map(r=>({id:Number.isSafeInteger(r.id)?r.id:null,role:['claude','system','user'].includes(r.role)?r.role:'other',attachments:Array.isArray(r.attachments)?r.attachments.length:0}))};}catch(_){}
 });}};
 function imageFailure(phase,names){
@@ -222,7 +223,8 @@ function mountChat(){root.render(React.createElement(ChatView,{session,onBack(){
 function width(alt){const img=document.querySelector('img[alt="'+alt+'"]');return img&&img.complete?img.naturalWidth:0}
 async function waitFor(alts){
   const start=Date.now();
-  while(Date.now()-start<6000){
+  // 要長過 useChatSocket 的握手逾時（5 秒）加一次重連，否則 CI 上一次握手卡住就必定失敗。
+  while(Date.now()-start<15000){
     // 附件依原生可見性延後讀取；先實際呈現卡片，再驗圖片，不把離屏未載入當遺失。
     for(const alt of alts)document.querySelector('button[aria-label="放大 '+alt+'"]')?.scrollIntoView({behavior:'instant',block:'center'});
     if(alts.every(alt=>width(alt)>0)) return;
