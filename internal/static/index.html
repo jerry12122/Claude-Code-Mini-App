@@ -373,7 +373,8 @@
     .ra-notes-bq { margin: 8px 0; padding: 2px 10px; border-left: 3px solid oklch(0.62 0.19 275 / 60%); color: oklch(var(--ra-t3)); }
     .ra-notes-hr { border: 0; border-top: 1px solid oklch(var(--ra-line)); margin: 10px 0; }
     .ra-display { font-family: 'Manrope', sans-serif; font-weight: 800; letter-spacing: -0.02em; }
-    .h-app { height: var(--tg-viewport-height, 100svh); }
+    /* 在 Telegram 內建瀏覽器開網址（非 Mini App）時，SDK 把這個變數設成 100vh；iOS 的 100vh 不扣底部工具列，所以用 100dvh 封頂。 */
+    .h-app { height: min(var(--tg-viewport-height, 100svh), 100dvh); }
     /* 軟鍵盤開啟：版面釘在 visual viewport（高度與位移由 head 的 script 同步），標題不會被 iOS 捲走。 */
     /* 底部安全距離：Telegram 的 iPad／iPhone 視窗裡 env() 可能是 0，改取 Telegram 回報的值與 env() 較大者。 */
     :root { --ra-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)); }
