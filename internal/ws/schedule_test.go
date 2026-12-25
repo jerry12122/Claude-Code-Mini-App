@@ -26,6 +26,11 @@ func TestScheduledRunSkipsWithoutQueueing(t *testing.T) {
 		{"等待授權", func(t *testing.T, h *guardHarness) {
 			_ = h.db.UpdateSessionStatus(h.id, db.SessionStatusAwaitingConfirm)
 		}, "忙碌", 0},
+		{"等額度恢復", func(t *testing.T, h *guardHarness) {
+			if _, err := h.db.Exec(`UPDATE sessions SET quota_resume_state = ? WHERE id = ?`, db.QuotaResumeWaiting, h.id); err != nil {
+				t.Fatal(err)
+			}
+		}, "額度恢復", 0},
 		{"佇列非空", func(t *testing.T, h *guardHarness) { h.enqueue(t, "先來的") }, "佇列", 1},
 		{"額度守門", func(t *testing.T, h *guardHarness) {
 			h.snap = snapWith(false, quota.Window{Key: "session", Label: "5h", Percent: pct(95)})
@@ -162,5 +167,16 @@ func TestScheduledFreshRunResendsGlobalInstruction(t *testing.T) {
 		if sent, err := h.db.GlobalInstructionSent(h.id); err != nil || sent != step.sent {
 			t.Fatalf("fresh=%v sent=%v err=%v", step.fresh, sent, err)
 		}
+	}
+}
+
+// MCP 喚醒的排程連線沒有 tg_id：等授權的通知要退回白名單唯一使用者。
+func TestScheduledPermissionNotifiesSoleUser(t *testing.T) {
+	h := newGuardHarness(t, idleSnap(), 90)
+	if _, err := h.db.Exec(`INSERT INTO users (tg_id) VALUES (42)`); err != nil {
+		t.Fatal(err)
+	}
+	if got := (&wsConn{database: h.db}).confirmNotifyID(); got != 42 {
+		t.Fatalf("notify id=%d", got)
 	}
 }

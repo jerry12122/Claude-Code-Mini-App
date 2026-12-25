@@ -522,6 +522,8 @@ func (t *runTurn) tryHandoff(err error) (handedOff bool) {
 		return false
 	}
 	slog.Info(fmt.Sprintf("[ws] %s 已自動交接 %s → %s", h.agentType, h.sessionID, ns.ID))
+	// 交接成功不留錯誤紀錄，排程迴圈會誤判成功。
+	failScheduleRuns(h.database, h.sessionID, err.Error())
 	t.appendNotice(fmt.Sprintf("⚠️ %s 這個會話執行失敗（%v）。已自動建立新會話「%s」接手，它會讀取本會話的對話後繼續處理，請到側欄查看。", h.agentType, strings.TrimPrefix(err.Error(), agent.ErrHandoff.Error()+": "), ns.Name))
 	return true
 }

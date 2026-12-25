@@ -68,6 +68,14 @@ func TestHandoff_EndToEnd(t *testing.T) {
 	_ = database.UpdateModel(old.ID, "claude-sonnet-5.5")
 	_ = database.UpdateEffort(old.ID, "high")
 
+	sched, err := database.CreateSchedule(db.Schedule{SessionID: old.ID, Prompt: "p", Kind: "interval", IntervalMinutes: 60, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.StartScheduleRun(sched.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
 	conn, _, err := websocket.DefaultDialer.Dial(wsURL(old.ID), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -94,6 +102,10 @@ func TestHandoff_EndToEnd(t *testing.T) {
 		if !strings.Contains(call.text, want) {
 			t.Errorf("交接訊息缺少 %q:\n%s", want, call.text)
 		}
+	}
+	// 交接走掉的那次不算成功，否則失敗次數一直歸零、永遠不停用。
+	if got, _ := database.GetSchedule(sched.ID); got.FailCount != 1 || got.PendingSince != "" || !strings.HasPrefix(got.LastResult, "失敗") {
+		t.Errorf("交接的排程回合應記為失敗: %+v", got)
 	}
 	got, _ := database.GetSession(old.ID)
 	if got.Status != db.SessionStatusIdle {

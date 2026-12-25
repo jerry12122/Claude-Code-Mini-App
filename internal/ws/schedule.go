@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"log/slog"
 	"strings"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
@@ -86,4 +87,21 @@ func (d *sessionDispatcher) scheduleSkipReason(s *db.Session) (string, error) {
 		return d.quotaGuard(), nil
 	}
 	return "", nil
+}
+
+// failScheduleRuns 把這個會話進行中的排程記為失敗。
+func failScheduleRuns(database *db.DB, sessionID, errText string) {
+	pending, err := database.PendingSchedules()
+	if err != nil {
+		slog.Error("[schedule] pending", "err", err)
+		return
+	}
+	for _, s := range pending {
+		if s.SessionID != sessionID {
+			continue
+		}
+		if err := database.FinishScheduleRun(s.ID, errText); err != nil {
+			slog.Error("[schedule] finish", "schedule", s.ID, "err", err)
+		}
+	}
 }
