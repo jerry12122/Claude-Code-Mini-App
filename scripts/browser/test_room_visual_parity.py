@@ -10,6 +10,12 @@ from playwright.sync_api import expect
 OUT = Path(os.environ.get("WORKROOM_VISUAL_PARITY_ARTIFACTS", r"D:\Temp\miniapp-workroom-visual-parity-20261119\screens"))
 
 
+@pytest.fixture(autouse=True)
+def _no_slide_animation(page):
+    # 手機換頁有 0.2 秒滑入動畫，中途量 scrollWidth 會誤判成水平溢出。
+    page.emulate_media(reduced_motion="reduce")
+
+
 def _create_env(page, login):
     OUT.mkdir(parents=True, exist_ok=True)
     login()
