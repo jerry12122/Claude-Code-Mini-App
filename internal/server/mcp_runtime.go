@@ -34,6 +34,8 @@ type mcpRuntime struct {
 	// internalToken 給 MCP 連回自己 WebSocket 用，每次啟動隨機產生，只接受 loopback。
 	internalToken string
 	reg           *mymcp.Registry
+	// notifyUser 是設定頁的預設通知對象，傳檔到 Telegram 用。
+	notifyUser func() int64
 
 	mu       sync.RWMutex
 	settings db.MCPSettings

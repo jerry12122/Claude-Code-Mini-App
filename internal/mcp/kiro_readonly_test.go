@@ -35,6 +35,10 @@ func TestLegacyKiroToolsReadOnly(t *testing.T) {
 			_, _, err := d.postMessage(ctx, nil, postMessageIn{SessionID: s.ID, Text: "blocked"})
 			return err
 		}},
+		{"telegram_file", func() error {
+			_, _, err := d.sendTelegramFile(ctx, nil, sendTelegramFileIn{SessionID: s.ID, Path: "a"})
+			return err
+		}},
 		{"resume", func() error { _, _, err := d.resumeQueue(ctx, nil, sessionIDIn{SessionID: s.ID}); return err }},
 		{"delete_queue", func() error {
 			_, _, err := d.deleteQueueMessage(ctx, nil, deleteQueueMessageIn{SessionID: s.ID, MessageID: 1})

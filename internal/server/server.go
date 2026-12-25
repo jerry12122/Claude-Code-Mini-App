@@ -213,6 +213,7 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 		database.Close()
 		return nil, fmt.Errorf("讀取 MCP 設定失敗: %w", err)
 	}
+	mcpRT.notifyUser = prefs.defaultNotifyTgID
 	authMiddleware := newAuthMiddleware(cfg, database, sessions, telegramSessions, allowedNets, sessionTTL, lock, mcpRT)
 	lock.register(app, authMiddleware, passwordLimit)
 	sh := registerSessionRoutes(app, authMiddleware, database, assets)

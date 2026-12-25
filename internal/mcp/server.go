@@ -22,8 +22,8 @@ func NewHTTPHandler(database *db.DB, quotaSvc *quota.Service, reg *Registry, max
 }
 
 // NewHTTPHandlerWithHops 與 NewHTTPHandler 相同，但跳數上限每次互問時才向 hops 取值，設定頁改了不必重啟。
-func NewHTTPHandlerWithHops(database *db.DB, quotaSvc *quota.Service, reg *Registry, hops func() int, botToken string) http.Handler {
-	return newHTTPHandler(&deps{db: database, quota: quotaSvc, hopsFn: hops, reg: reg, botToken: botToken})
+func NewHTTPHandlerWithHops(database *db.DB, quotaSvc *quota.Service, reg *Registry, hops func() int, botToken string, notifyUser func() int64) http.Handler {
+	return newHTTPHandler(&deps{db: database, quota: quotaSvc, hopsFn: hops, reg: reg, botToken: botToken, notifyUser: notifyUser})
 }
 
 // hops 回傳目前的互問跳數上限；<=0 由 checkHop 套用 DefaultMaxHops。
