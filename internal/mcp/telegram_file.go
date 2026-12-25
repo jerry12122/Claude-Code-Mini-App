@@ -106,7 +106,8 @@ func readSessionFile(sessionID, workDir, raw string) (string, []byte, error) {
 	if len(data) == 0 || len(data) > maxTelegramFile {
 		return "", nil, errors.New("檔案是空的或超過 50 MB")
 	}
-	return filepath.Base(real), data, nil
+	// 檔名用呼叫端指定的，讀的是解析後的檔案。
+	return filepath.Base(path), data, nil
 }
 
 // fileRecipient 由伺服器決定收件人：預設通知對象，否則白名單唯一使用者。
