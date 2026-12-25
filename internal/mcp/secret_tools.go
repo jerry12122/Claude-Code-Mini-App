@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -178,6 +180,10 @@ func (d *deps) runWithSecret(ctx context.Context, _ *gomcp.CallToolRequest, in r
 	if _, ok := ws.SecretVault().Info(in.SecretID); !ok {
 		return nil, secretRequired(), nil
 	}
+	// 找不到執行檔就在這裡擋掉：往下會扣用單次密文與一次性核准。
+	if err := findExecutable(in.Executable, workdir); err != nil {
+		return nil, runWithSecretOut{}, err
+	}
 
 	if isInterpreter(in.Executable, in.Args) {
 		injection := "stdin"
@@ -198,6 +204,18 @@ func (d *deps) runWithSecret(ctx context.Context, _ *gomcp.CallToolRequest, in r
 		}
 	}
 	return runSecretCommand(ctx, in, workdir)
+}
+
+// findExecutable 依啟動時的規則找執行檔：帶路徑的相對名稱以 workdir 為準，其餘查 PATH。
+func findExecutable(name, workdir string) error {
+	path := name
+	if filepath.Base(name) != name && !filepath.IsAbs(name) {
+		path = filepath.Join(workdir, name)
+	}
+	if _, err := exec.LookPath(path); err != nil {
+		return fmt.Errorf("找不到可執行的 %s", filepath.Base(name))
+	}
+	return nil
 }
 
 func secretRequired() runWithSecretOut {

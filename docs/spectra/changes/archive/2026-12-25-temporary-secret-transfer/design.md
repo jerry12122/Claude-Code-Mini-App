@@ -98,7 +98,7 @@ WebSocket 訊息（名稱供實作時定案，語意固定）：
 - server→client：`secret_prompt`（`prompt_id`、`secret_id`、`description`、`requester_session_id`、`server_public_key`、`default_ttl_seconds`、`expires_at`）、`secret_prompt_done`（`prompt_id`、終態）、`command_approval`（`approval_id`、完整可執行檔與引數、注入方式、工作目錄、`expires_at`）、`command_approval_done`。
 - client→server：`secret_submit`（`prompt_id`、`client_public_key`、`nonce`、`ciphertext`、`ttl_seconds`、`single_use`）、`secret_cancel`（`prompt_id`）、`command_approval_decision`（`approval_id`、`allow`）。
 
-設計取值（未經量測，實作時可調整，改動需同步 spec）：提示逾時 180 秒；核准逾時 60 秒、已核准未使用的核准最長保留 10 分鐘；存活時間上限 24 小時；單一密文長度上限 16 KiB；`run_with_secret` 預設逾時 60 秒、上限 600 秒；每條輸出串流上限 64 KiB。
+設計取值（未經量測，實作時可調整，改動需同步 spec）：提示逾時 180 秒；核准逾時 180 秒、已核准未使用的核准最長保留 10 分鐘；存活時間上限 24 小時；單一密文長度上限 16 KiB；`run_with_secret` 預設逾時 60 秒、上限 600 秒；每條輸出串流上限 64 KiB。
 
 **失敗模式**
 

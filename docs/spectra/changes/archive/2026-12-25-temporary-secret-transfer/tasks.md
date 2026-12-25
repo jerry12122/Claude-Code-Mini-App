@@ -1,6 +1,6 @@
 ## 1. 密文庫
 
-- [x] 1.1 依「密文庫放 L1 `internal/vault`」新增套件並在 `internal/arch/arch_test.go` 的 `layerOf` 登記為 L1：實作 Secrets exist only in memory（僅記憶體，無任何落盤路徑）、Lifetime is mandatory（缺少、0、負數或非整數的 `ttl_seconds` 被拒絕）、Expired secrets are wiped and unusable（背景清理在到期時清零，過期後即使清理未跑也讀不到）、Single-use secrets（`max_uses` 為 1 用完即清）、Revocation wipes immediately（單筆與全部撤銷，回報筆數）。驗證：`go test ./internal/vault/` 涵蓋 spec 中的 lifetime 表格範例、到期、單次使用、重設存活時間與撤銷全部；`go test ./internal/arch/` 通過。
+- [x] 1.1 依「密文庫放 L1 `internal/vault`」新增套件並在 `internal/arch/arch_test.go` 的 `layerOf` 登記為 L1：實作 Secrets exist only in memory（僅記憶體，無任何落盤路徑）、Lifetime is mandatory（缺少、0、負數或非整數的 `ttl_seconds` 被拒絕）、Expired secrets are wiped and unusable（背景清理在到期時清零，過期後即使清理未跑也讀不到）、Single-use secrets（`max_uses` 為 1 用完即清）、Revocation wipes immediately（單筆與全部撤銷，回報筆數）。驗證：`go test ./internal/vault/` 涵蓋 spec 中的 lifetime 表格範例、到期、單次使用與撤銷全部；`go test ./internal/arch/` 通過。
 - [x] 1.2 [after: 1.1] 實作 Metadata never contains the value 與 Output redaction：清單與狀態只含 id、描述、`ttl_seconds`、剩餘秒數、使用次數、`max_uses`，不含值、雜湊、前綴或長度；`Redact` 由長到短取代為 `[REDACTED]`。依「輸出先遮罩再截斷」另提供遮罩後再截斷、且結尾不留任何密文前綴的函式。驗證：`go test ./internal/vault/` 含 `pass`／`password123` 重疊範例、無密文原樣回傳、截斷在 `hunt` 處結尾被捨棄、清單輸出不含值。
 - [x] 1.3 [after: 1.1] 依「記憶體保護盡力而為」在 Windows 用 `VirtualLock` 與 `CryptProtectMemory`、其他平台用 `mlock`，實作 Memory protection is best effort：保護呼叫失敗時仍可儲存、使用與清零。驗證：`go test ./internal/vault/` 以可注入的失敗保護函式覆蓋「保護失敗仍可用且仍會清零」；在 Windows 上 `go vet ./internal/vault/` 與 `GOOS=linux go vet ./internal/vault/` 都通過。
 
@@ -12,7 +12,7 @@
 
 - [x] 3.1 [after: 1.2] 依「提示與核准的狀態放 `ws`（L4），記憶體 only」與「傳輸加密用 NaCl box（X25519）＋ vendor 的 tweetnacl」新增提示註冊表：每個提示產生新的 X25519 金鑰、私鑰只在記憶體，實作 One-time key encryption（只收一次提交、成功／取消／逾時後丟棄私鑰、解密失敗保持待處理、未知或逾時提示一律拒絕）與 Prompt lifetime and reconnection 的狀態機（`pending`／`stored`／`cancelled`／`expired`，終態只回報一次，同一 `secret_id` 同時最多一個待處理提示，提示逾時 180 秒）。驗證：`go test ./internal/ws/ -run Secret` 以 `nacl/box` 模擬前端做往返、竄改密文、重複提交、逾時、過期提示提交、取消後再提示。
 - [x] 3.2 [after: 3.1] 依「密文走專用 WebSocket 訊息，並只送給擁有者連線」新增 `secret_prompt`、`secret_prompt_done`、`secret_submit`、`secret_cancel` 訊息並接上註冊表，實作 Owner-only prompts（訪客、唯讀、`mcpAgent`、`roomWake` 連線收不到提示也不能提交）與 Secret never enters history, queue, or logs（不寫入 `messages`／`queued_messages`、日誌不含密文或密文傳輸內容、不經一般聊天輸入路徑）；連線重連或載入 session 時，把仍待處理的提示放進同步資料。驗證：`go test ./internal/ws/ -run Secret` 涵蓋訪客連線收不到且提交被拒、提交前後兩個資料表筆數不變、收集日誌不含測試密文、重連後重新收到待處理提示。
-- [x] 3.3 [after: 3.2] 依「直譯器核准以『指令摘要』綁定且一次性」新增核准註冊表與 `command_approval`、`command_approval_done`、`command_approval_decision` 訊息，實作 Command approval card 的後端：核准只對卡片顯示的那個指令有效、執行一次後即用盡、逾時 60 秒視為拒絕、已核准未使用最長保留 10 分鐘。驗證：`go test ./internal/ws/ -run Approval` 涵蓋核准後執行一次、第二次需新核准、引數改變不能沿用、逾時視為拒絕。
+- [x] 3.3 [after: 3.2] 依「直譯器核准以『指令摘要』綁定且一次性」新增核准註冊表與 `command_approval`、`command_approval_done`、`command_approval_decision` 訊息，實作 Command approval card 的後端：核准只對卡片顯示的那個指令有效、執行一次後即用盡、逾時 180 秒視為拒絕、已核准未使用最長保留 10 分鐘。驗證：`go test ./internal/ws/ -run Approval` 涵蓋核准後執行一次、第二次需新核准、引數改變不能沿用、逾時視為拒絕。
 
 ## 4. MCP 工具
 

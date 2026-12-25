@@ -85,7 +85,7 @@ Before returning, the tool SHALL redact the injected secret and every other curr
 
 ### Requirement: Interpreters need user approval
 
-When the executable's base name, ignoring case and a trailing `.exe`, is in a fixed set of interpreters and shells, `run_with_secret` SHALL NOT start the process until the user approves the exact command in the approval card. The first call SHALL return `status` `approval_pending` with an `approval_id` and show the card. After the user approves, a call that repeats the same command and passes that `approval_id` SHALL run once. A denied or expired approval SHALL return `status` `denied`.
+A launcher that runs an interpreter, such as `sudo bash` or `env python`, SHALL require approval as well. When the executable's base name, ignoring case and a trailing `.exe`, is in a fixed set of interpreters and shells, `run_with_secret` SHALL NOT start the process until the user approves the exact command in the approval card. The first call SHALL return `status` `approval_pending` with an `approval_id` and show the card. After the user approves, a call that repeats the same command and passes that `approval_id` SHALL run once. A denied or expired approval SHALL return `status` `denied`.
 
 #### Scenario: Interpreter first call
 
@@ -111,7 +111,7 @@ When the executable's base name, ignoring case and a trailing `.exe`, is in a fi
 
 ### Requirement: Execution limits
 
-`run_with_secret` SHALL apply a timeout (the given `timeout_seconds`, capped at a maximum, with a default when absent). On timeout it SHALL terminate the process and its child processes and return `status` `timed_out` with the redacted partial output. Starting the process SHALL count as one use of the secret.
+`run_with_secret` SHALL apply a timeout (the given `timeout_seconds`, capped at a maximum, with a default when absent). On timeout it SHALL terminate the process and its child processes and return `status` `timed_out` with the redacted partial output. Starting the process SHALL count as one use of the secret. An executable that cannot be found MUST be rejected before any use or approval is consumed.
 
 #### Scenario: Timeout
 
@@ -123,6 +123,12 @@ When the executable's base name, ignoring case and a trailing `.exe`, is in a fi
 - **GIVEN** a secret stored with `max_uses` of 1
 - **WHEN** `run_with_secret` starts a process with it
 - **THEN** the secret SHALL no longer be stored after the process starts
+
+#### Scenario: Missing executable keeps a single-use secret
+
+- **GIVEN** a secret stored with `max_uses` of 1
+- **WHEN** `run_with_secret` names an executable that cannot be found
+- **THEN** the call SHALL fail and the secret SHALL remain stored and unused
 
 ### Requirement: List and revoke tools
 
