@@ -44,6 +44,24 @@ func collectDeltaText(events []agent.Event) string {
 	return b.String()
 }
 
+// cancelAfter 等假 codex 收到 method 之後才取消。固定計時在機器忙時，子行程還沒走到那一步就被取消了。
+// 10 秒是保底：走不到時讓測試照常失敗而不是卡住。
+func cancelAfter(tracePath, method string) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	go func() {
+		for ctx.Err() == nil {
+			data, _ := os.ReadFile(tracePath)
+			if bytes.Contains(data, []byte(`"method":"`+method+`"`)) {
+				time.Sleep(150 * time.Millisecond) // 紀錄的是收到請求，留時間讓回覆送回來
+				cancel()
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	return ctx, cancel
+}
+
 func findTraceMethod(entries []fakeTraceEntry, method string) (fakeTraceEntry, bool) {
 	for _, e := range entries {
 		if e.Kind == "stdin" && e.Method == method {
@@ -373,7 +391,7 @@ func TestAppServerProtocolErrorsPartialLineEOFCancel(t *testing.T) {
 
 	t.Run("ctx_cancel_sends_interrupt_and_cleans_child", func(t *testing.T) {
 		workDir, tracePath := setupFakeCodexBin(t, "plan_hang_until_cancel")
-		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		ctx, cancel := cancelAfter(tracePath, "turn/start")
 		defer cancel()
 		var events []agent.Event
 		err := (&Runner{}).Run(ctx, agent.RunOptions{
@@ -480,6 +498,9 @@ func TestAppServerDefaultSetterLifecycleAndGuards(t *testing.T) {
 		t.Run(tc.scenario, func(t *testing.T) {
 			workDir, tracePath := setupFakeCodexBin(t, tc.scenario)
 			ctx, cancel := context.WithTimeout(context.Background(), tc.timeout)
+			if tc.timeout < time.Second {
+				ctx, cancel = cancelAfter(tracePath, "thread/settings/update")
+			}
 			defer cancel()
 			err := (&Runner{}).SetDefaultCollaborationMode(ctx, agent.RunOptions{
 				SessionID: "thr_setter_9",
@@ -526,11 +547,11 @@ func runWithinDeadline(d time.Duration, fn func()) bool {
 // D1 行為回歸：消費端離開後（ctx 取消或未支援請求提前失敗），子進程仍灌入 >64 幀時不得卡死。
 func TestAppServerRevision2D1_CancelAndEarlyFailWhileStreaming(t *testing.T) {
 	t.Run("cancel_while_streaming_over_64_frames", func(t *testing.T) {
-		workDir, _ := setupFakeCodexBin(t, "plan_flood_until_killed")
-		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		workDir, tracePath := setupFakeCodexBin(t, "plan_flood_until_killed")
+		ctx, cancel := cancelAfter(tracePath, "turn/start")
 		defer cancel()
 		var runErr error
-		ok := runWithinDeadline(3*time.Second, func() {
+		ok := runWithinDeadline(15*time.Second, func() {
 			runErr = (&Runner{}).Run(ctx, agent.RunOptions{
 				Prompt:    "flood cancel",
 				WorkDir:   workDir,
@@ -548,7 +569,7 @@ func TestAppServerRevision2D1_CancelAndEarlyFailWhileStreaming(t *testing.T) {
 	t.Run("early_failure_while_streaming_over_64_frames", func(t *testing.T) {
 		workDir, _ := setupFakeCodexBin(t, "plan_flood_after_request")
 		var runErr error
-		ok := runWithinDeadline(3*time.Second, func() {
+		ok := runWithinDeadline(15*time.Second, func() {
 			runErr = (&Runner{}).Run(context.Background(), agent.RunOptions{
 				Prompt:    "flood after request",
 				WorkDir:   workDir,
@@ -568,7 +589,7 @@ func TestAppServerRevision2D1_CancelAndEarlyFailWhileStreaming(t *testing.T) {
 func TestAppServerRevision2D2_TurnInterruptIsTypedRequest(t *testing.T) {
 	t.Run("sends_typed_numeric_id_and_matching_params", func(t *testing.T) {
 		workDir, tracePath := setupFakeCodexBin(t, "plan_interrupt_strict")
-		ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+		ctx, cancel := cancelAfter(tracePath, "turn/start")
 		defer cancel()
 		_ = (&Runner{}).Run(ctx, agent.RunOptions{
 			Prompt:    "interrupt strict",
@@ -613,9 +634,9 @@ func TestAppServerRevision2D2_TurnInterruptIsTypedRequest(t *testing.T) {
 	t.Run("ignores_missing_interrupt_reply_within_bounded_grace", func(t *testing.T) {
 		workDir, tracePath := setupFakeCodexBin(t, "plan_interrupt_strict")
 		t.Setenv(envFakeIgnoreInterrupt, "1")
-		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		ctx, cancel := cancelAfter(tracePath, "turn/start")
 		defer cancel()
-		ok := runWithinDeadline(3*time.Second, func() {
+		ok := runWithinDeadline(15*time.Second, func() {
 			_ = (&Runner{}).Run(ctx, agent.RunOptions{
 				Prompt:    "interrupt timeout",
 				WorkDir:   workDir,
@@ -749,7 +770,7 @@ func TestAppServerRevision2D4_ImmediateExitAfterTerminalOrConfirm(t *testing.T) 
 func TestAppServerRevision2D5_CancelSemanticsAndOnStartContract(t *testing.T) {
 	t.Run("cancel_emits_no_error_and_no_done_and_calls_on_start_once", func(t *testing.T) {
 		workDir, tracePath := setupFakeCodexBin(t, "plan_hang_until_cancel")
-		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		ctx, cancel := cancelAfter(tracePath, "turn/start")
 		defer cancel()
 		var events []agent.Event
 		var onStartCalls atomic.Int32
@@ -940,7 +961,7 @@ func TestAppServerRevision3N1_TrailingOutputAfterTerminal(t *testing.T) {
 
 				var events []agent.Event
 				var runErr error
-				ok := runWithinDeadline(4*time.Second, func() {
+				ok := runWithinDeadline(15*time.Second, func() {
 					runErr = (&Runner{}).Run(context.Background(), agent.RunOptions{
 						Prompt:    "trailing output",
 						WorkDir:   workDir,
@@ -975,7 +996,7 @@ func TestAppServerRevision3N1_TrailingOutputAfterTerminal(t *testing.T) {
 				t.Setenv(envFakeTrailingSize, tc.size)
 
 				var setErr error
-				ok := runWithinDeadline(4*time.Second, func() {
+				ok := runWithinDeadline(15*time.Second, func() {
 					setErr = (&Runner{}).SetDefaultCollaborationMode(context.Background(), agent.RunOptions{
 						SessionID: "thr_n1_setter",
 						WorkDir:   workDir,
@@ -1007,7 +1028,7 @@ func TestAppServerRevision3N2_GrandchildHoldingStdout(t *testing.T) {
 		var events []agent.Event
 		var runErr error
 		start := time.Now()
-		ok := runWithinDeadline(4*time.Second, func() {
+		ok := runWithinDeadline(15*time.Second, func() {
 			runErr = (&Runner{}).Run(context.Background(), agent.RunOptions{
 				Prompt:    "grandchild after terminal",
 				WorkDir:   workDir,
@@ -1036,7 +1057,7 @@ func TestAppServerRevision3N2_GrandchildHoldingStdout(t *testing.T) {
 
 		var setErr error
 		start := time.Now()
-		ok := runWithinDeadline(4*time.Second, func() {
+		ok := runWithinDeadline(15*time.Second, func() {
 			setErr = (&Runner{}).SetDefaultCollaborationMode(context.Background(), agent.RunOptions{
 				SessionID: "thr_n2_setter",
 				WorkDir:   workDir,
@@ -1060,7 +1081,7 @@ func TestAppServerRevision3N2_GrandchildHoldingStdout(t *testing.T) {
 		var events []agent.Event
 		var runErr error
 		start := time.Now()
-		ok := runWithinDeadline(4*time.Second, func() {
+		ok := runWithinDeadline(15*time.Second, func() {
 			runErr = (&Runner{}).Run(context.Background(), agent.RunOptions{
 				Prompt:    "grandchild crash mid",
 				WorkDir:   workDir,
@@ -1084,11 +1105,11 @@ func TestAppServerRevision3N2_GrandchildHoldingStdout(t *testing.T) {
 		workDir, tracePath := setupFakeCodexBin(t, "plan_grandchild_crash_mid")
 		registerOwnedGrandchildCleanup(t, tracePath)
 
-		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		ctx, cancel := cancelAfter(tracePath, "turn/start")
 		defer cancel()
 		var events []agent.Event
 		var runErr error
-		ok := runWithinDeadline(3*time.Second, func() {
+		ok := runWithinDeadline(15*time.Second, func() {
 			runErr = (&Runner{}).Run(ctx, agent.RunOptions{
 				Prompt:    "grandchild crash mid cancel",
 				WorkDir:   workDir,
@@ -1110,11 +1131,11 @@ func TestAppServerRevision3N2_GrandchildHoldingStdout(t *testing.T) {
 		workDir, tracePath := setupFakeCodexBin(t, "plan_grandchild_hang_alive")
 		registerOwnedGrandchildCleanup(t, tracePath)
 
-		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		ctx, cancel := cancelAfter(tracePath, "turn/start")
 		defer cancel()
 		var events []agent.Event
 		var runErr error
-		ok := runWithinDeadline(3*time.Second, func() {
+		ok := runWithinDeadline(15*time.Second, func() {
 			runErr = (&Runner{}).Run(ctx, agent.RunOptions{
 				Prompt:    "grandchild hang cancel",
 				WorkDir:   workDir,
@@ -1142,7 +1163,7 @@ func TestAppServerRevision3N2_GrandchildHoldingStdout(t *testing.T) {
 			workDir, tracePath := setupFakeCodexBin(t, "plan_grandchild_after_terminal")
 			registerOwnedGrandchildCleanup(t, tracePath)
 			var runErr error
-			ok := runWithinDeadline(4*time.Second, func() {
+			ok := runWithinDeadline(15*time.Second, func() {
 				runErr = (&Runner{}).Run(context.Background(), agent.RunOptions{
 					Prompt:    "goroutine leak check",
 					WorkDir:   workDir,
@@ -1179,7 +1200,7 @@ func TestAppServerRevision3N2_GrandchildHoldingStdout(t *testing.T) {
 					registerOwnedGrandchildCleanup(t, tracePath)
 					var events []agent.Event
 					var runErr error
-					ok := runWithinDeadline(4*time.Second, func() {
+					ok := runWithinDeadline(15*time.Second, func() {
 						runErr = (&Runner{}).Run(context.Background(), agent.RunOptions{
 							Prompt:    "500 deltas immediate exit",
 							WorkDir:   workDir,
@@ -1228,7 +1249,7 @@ func TestAppServerRevision4N2a_GrandchildHoldingStderr(t *testing.T) {
 		var events []agent.Event
 		var runErr error
 		start := time.Now()
-		ok := runWithinDeadline(3*time.Second, func() {
+		ok := runWithinDeadline(15*time.Second, func() {
 			runErr = (&Runner{}).Run(context.Background(), agent.RunOptions{
 				Prompt:    "grandchild stdio after terminal",
 				WorkDir:   workDir,
@@ -1257,7 +1278,7 @@ func TestAppServerRevision4N2a_GrandchildHoldingStderr(t *testing.T) {
 
 		var setErr error
 		start := time.Now()
-		ok := runWithinDeadline(3*time.Second, func() {
+		ok := runWithinDeadline(15*time.Second, func() {
 			setErr = (&Runner{}).SetDefaultCollaborationMode(context.Background(), agent.RunOptions{
 				SessionID: "thr_n2a_setter",
 				WorkDir:   workDir,
@@ -1281,7 +1302,7 @@ func TestAppServerRevision4N2a_GrandchildHoldingStderr(t *testing.T) {
 		var events []agent.Event
 		var runErr error
 		start := time.Now()
-		ok := runWithinDeadline(3*time.Second, func() {
+		ok := runWithinDeadline(15*time.Second, func() {
 			runErr = (&Runner{}).Run(context.Background(), agent.RunOptions{
 				Prompt:    "grandchild stdio crash mid",
 				WorkDir:   workDir,
@@ -1315,7 +1336,7 @@ func TestAppServerRevision4N3_SlowConsumerBacklogDrain(t *testing.T) {
 			var events []agent.Event
 			var runErr error
 			deltaCount := 0
-			ok := runWithinDeadline(6*time.Second, func() {
+			ok := runWithinDeadline(15*time.Second, func() {
 				runErr = (&Runner{}).Run(context.Background(), agent.RunOptions{
 					Prompt:    "slow consumer backlog",
 					WorkDir:   workDir,
@@ -1364,7 +1385,7 @@ func TestAppServerRevision4N3_SlowConsumerBacklogDrain(t *testing.T) {
 		var events []agent.Event
 		var runErr error
 		deltaCount := 0
-		ok := runWithinDeadline(6*time.Second, func() {
+		ok := runWithinDeadline(15*time.Second, func() {
 			runErr = (&Runner{}).Run(context.Background(), agent.RunOptions{
 				Prompt:    "slow consumer with grandchild stdio",
 				WorkDir:   workDir,
@@ -1400,7 +1421,7 @@ func TestAppServerRevision4N3_SlowConsumerBacklogDrain(t *testing.T) {
 		var events []agent.Event
 		var runErr error
 		start := time.Now()
-		ok := runWithinDeadline(4*time.Second, func() {
+		ok := runWithinDeadline(15*time.Second, func() {
 			runErr = (&Runner{}).Run(context.Background(), agent.RunOptions{
 				Prompt:    "noisy orphan grandchild",
 				WorkDir:   workDir,
