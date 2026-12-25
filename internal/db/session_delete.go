@@ -35,6 +35,7 @@ func (db *DB) deleteSession(id, roomID, pmID string, approval *string) error {
 func deleteSessionRows(tx *sql.Tx, id string) error {
 	for _, q := range []string{
 		`DELETE FROM input_receipts WHERE session_id=?`,
+		`DELETE FROM schedules WHERE session_id=?`,
 		`DELETE FROM messages WHERE session_id=?`,
 		`DELETE FROM queued_messages WHERE session_id=?`,
 		`DELETE FROM queue_batches WHERE session_id=?`,

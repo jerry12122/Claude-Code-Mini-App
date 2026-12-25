@@ -15,6 +15,7 @@ const SETTINGS_SECTIONS = [
   { id: 'profiles', label: 'Agent 帳號' },
   { id: 'instructions', label: 'Agent 指令' },
   { id: 'automation', label: '權限與自動化' },
+  { id: 'schedules', label: '排程' },
   { id: 'mcp', label: 'MCP' },
   { id: 'shares', label: '分享' },
   { id: 'lock', label: '登入與鎖定' },
@@ -474,6 +475,7 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
             {section === 'profiles' && <AgentProfileSettings />}
             {section === 'instructions' && <GeneralSection part="instructions" />}
             {section === 'automation' && <GeneralSection part="automation" />}
+            {section === 'schedules' && <ScheduleSettings />}
             {section === 'mcp' && <MCPSettings />}
             {section === 'shares' && <SharesSection onJumpToSession={onJumpToSession} />}
             {section === 'lock' && <LoginLockSection passwordChange={buildInfo?.password_change === true} />}

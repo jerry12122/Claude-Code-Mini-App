@@ -45,6 +45,7 @@ var migrations = []migration{
 	{name: "message_auto_allows", upTx: func(tx *sql.Tx) error {
 		return addMessageColumn(tx, "auto_allows", "TEXT NOT NULL DEFAULT '[]'")
 	}},
+	{name: "schedules", upTx: migrateSchedules},
 }
 
 func migrateCodexMode(tx *sql.Tx) error {

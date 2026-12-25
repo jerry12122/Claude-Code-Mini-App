@@ -9,6 +9,7 @@ const SETTINGS_ICON_PATHS = {
   instructions: <><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /><path d="M8 9h8M8 12h5" /></>,
   automation: <><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z" /><path d="m9 12 2 2 4-4" /></>,
   profiles: <><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.9-3 3-4.5 5.5-4.5s4.6 1.5 5.5 4.5" /><circle cx="17" cy="9" r="2.6" /><path d="M15.5 14.6c2.3-.4 4.3.9 5 3.4" /></>,
+  schedules: <><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></>,
   mcp: <><path d="M9 7V3M15 7V3" /><rect x="6" y="7" width="12" height="6" rx="2" /><path d="M12 13v3a3 3 0 0 1-3 3H7" /></>,
   shares: <><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" /></>,
   account: <><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" /></>,
@@ -69,7 +70,7 @@ function SettingSwitch({ id, checked, disabled, onChange, describedBy }) {
 // 手機第一層的分組；桌面側欄同順序，組與組之間加一條分隔線。
 const SETTINGS_NAV_GROUPS = [
   { title: '偏好', ids: ['general', 'appearance', 'notify'] },
-  { title: 'Agent', ids: ['profiles', 'instructions', 'automation', 'mcp'] },
+  { title: 'Agent', ids: ['profiles', 'instructions', 'automation', 'schedules', 'mcp'] },
   { title: '分享與安全', ids: ['shares', 'lock'] },
   { title: '系統', ids: ['server', 'system', 'about'] },
 ];

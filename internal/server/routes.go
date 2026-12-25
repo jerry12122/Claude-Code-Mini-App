@@ -118,6 +118,11 @@ func registerSessionRoutes(app *fiber.App, authMiddleware fiber.Handler, databas
 	shareH := api.NewShareHandler(database, api.ShareHooks{Kick: ws.KickShare, Online: ws.ShareOnline}, assets)
 	sh := api.NewSessionHandler(database)
 	sh.OnSharesRevoked = shareH.KickAll
+	schedH := api.NewSchedulesHandler(database)
+	app.Get("/schedules", authMiddleware, schedH.List)
+	app.Post("/schedules", authMiddleware, settingsOwnerOnly, schedH.Create)
+	app.Patch("/schedules/:id", authMiddleware, settingsOwnerOnly, schedH.Patch)
+	app.Delete("/schedules/:id", authMiddleware, settingsOwnerOnly, schedH.Delete)
 	app.Get("/sessions", authMiddleware, sh.List)
 	app.Post("/sessions", authMiddleware, sh.Create)
 	app.Post("/sessions/read-all", authMiddleware, sh.ReadAll)
