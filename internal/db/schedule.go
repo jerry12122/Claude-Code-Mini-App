@@ -182,3 +182,9 @@ func (db *DB) AbandonPendingSchedules() error {
 	_, err := db.Exec(`UPDATE schedules SET pending_since = '', last_result = '結果不明（伺服器重啟）' WHERE pending_since != ''`)
 	return err
 }
+
+// InterruptScheduleRuns 在回合被停止時結掉這個會話進行中的排程：不算成功也不算失敗。
+func (db *DB) InterruptScheduleRuns(sessionID string) error {
+	_, err := db.Exec(`UPDATE schedules SET pending_since = '', last_result = '已中斷' WHERE session_id = ? AND pending_since != ''`, sessionID)
+	return err
+}

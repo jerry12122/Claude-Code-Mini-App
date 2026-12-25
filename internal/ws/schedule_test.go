@@ -144,3 +144,23 @@ func dialWake(t *testing.T, url string) *websocket.Conn {
 	}
 	return conn
 }
+
+// 重新開始的 agent 沒看過任何東西：「只在第一則送出」的全域指令要能再送一次。
+func TestScheduledFreshRunResendsGlobalInstruction(t *testing.T) {
+	h := newGuardHarness(t, idleSnap(), 90)
+	m, err := h.db.AddUserMessageWithAttachments(h.id, "之前的", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.MarkGlobalInstructionSent(h.id, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ fresh, sent bool }{{false, true}, {true, false}} {
+		if _, err := h.d.runScheduled("定時指令", step.fresh); err != nil {
+			t.Fatal(err)
+		}
+		if sent, err := h.db.GlobalInstructionSent(h.id); err != nil || sent != step.sent {
+			t.Fatalf("fresh=%v sent=%v err=%v", step.fresh, sent, err)
+		}
+	}
+}

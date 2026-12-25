@@ -67,6 +67,12 @@ func (db *DB) GlobalInstructionSent(sessionID string) (bool, error) {
 	return sent, err
 }
 
+// ResetGlobalInstructionSent 清掉「已送過」標記：agent 重新開始時，「只在第一則」要再送一次。
+func (db *DB) ResetGlobalInstructionSent(sessionID string) error {
+	_, err := db.Exec(`UPDATE messages SET global_instruction_sent = 0 WHERE session_id = ?`, sessionID)
+	return err
+}
+
 func (db *DB) MarkGlobalInstructionSent(sessionID string, messageID int64) error {
 	_, err := db.Exec(`UPDATE messages SET global_instruction_sent = 1
 		WHERE session_id = ? AND id = ? AND role = 'user'`, sessionID, messageID)

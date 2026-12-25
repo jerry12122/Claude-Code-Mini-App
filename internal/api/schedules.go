@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -47,7 +48,7 @@ func set[T any](dst *T, src *T) {
 
 // apply 把請求併進 s，必要時驗證並重算下次時間；回傳給使用者看的錯誤。
 func (h *SchedulesHandler) apply(s *db.Schedule, b scheduleBody, creating bool) error {
-	wasEnabled := s.Enabled
+	before := *s
 	set(&s.SessionID, b.SessionID)
 	set(&s.Prompt, b.Prompt)
 	set(&s.Kind, b.Kind)
@@ -66,38 +67,34 @@ func (h *SchedulesHandler) apply(s *db.Schedule, b scheduleBody, creating bool) 
 		}
 		s.RunAt = db.ScheduleTime(at)
 	}
-	ruleChanged := b.Kind != nil || b.RunAt != nil || b.TimeOfDay != nil || b.Weekdays != nil || b.IntervalMinutes != nil
-	reenabled := s.Enabled && !wasEnabled
-	// 只是停用或改指令時不重驗時間：已過期的單次排程也要能停用。
-	if !creating && !ruleChanged && !reenabled && b.Prompt == nil && b.SessionID == nil {
-		if !s.Enabled {
-			s.NextRunAt = ""
+	// 比的是值有沒有變：畫面每次儲存都會送出時間欄位。
+	retime := creating || (s.Enabled && !before.Enabled) || s.Kind != before.Kind || s.RunAt != before.RunAt ||
+		s.TimeOfDay != before.TimeOfDay || s.IntervalMinutes != before.IntervalMinutes || !slices.Equal(s.Weekdays, before.Weekdays)
+	// 只停用不驗證任何東西：會話已不支援排程時也要停得掉。
+	if retime || b.Prompt != nil || b.SessionID != nil {
+		if s.Prompt = strings.TrimSpace(s.Prompt); s.Prompt == "" {
+			return errors.New("指令不可空白")
 		}
-		return nil
-	}
-	if s.Prompt = strings.TrimSpace(s.Prompt); s.Prompt == "" {
-		return errors.New("指令不可空白")
-	}
-	sess, err := h.db.GetSession(s.SessionID)
-	if err != nil {
-		return errors.New("會話不存在")
-	}
-	if reason := ws.ScheduleUnsupported(sess); reason != "" {
-		return errors.New(reason)
-	}
-	if !creating && !ruleChanged && !reenabled {
-		if !s.Enabled {
-			s.NextRunAt = ""
+		sess, err := h.db.GetSession(s.SessionID)
+		if err != nil {
+			return errors.New("會話不存在")
 		}
-		return nil
+		if reason := ws.ScheduleUnsupported(sess); reason != "" {
+			return errors.New(reason)
+		}
 	}
-	now := time.Now()
-	if err := schedrules.Validate(ScheduleRule(*s), now); err != nil {
-		return err
+	if retime {
+		now := time.Now()
+		if err := schedrules.Validate(ScheduleRule(*s), now); err != nil {
+			return err
+		}
+		s.NextRunAt, s.FailCount = "", 0
+		if next, ok := schedrules.Next(ScheduleRule(*s), now); ok && s.Enabled {
+			s.NextRunAt = db.ScheduleTime(next)
+		}
 	}
-	s.NextRunAt, s.FailCount = "", 0
-	if next, ok := schedrules.Next(ScheduleRule(*s), now); ok && s.Enabled {
-		s.NextRunAt = db.ScheduleTime(next)
+	if !s.Enabled {
+		s.NextRunAt = ""
 	}
 	return nil
 }

@@ -54,6 +54,9 @@ func (d *sessionDispatcher) runScheduled(prompt string, fresh bool) (skip string
 			return "", err
 		}
 		clearLiveAgentSession(d.sessionID)
+		if err := d.database.ResetGlobalInstructionSent(d.sessionID); err != nil {
+			return "", err
+		}
 	}
 	return "", d.start(clientMsg{Data: prompt}, nil)
 }

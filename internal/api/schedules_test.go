@@ -73,3 +73,50 @@ func TestScheduleCRUD(t *testing.T) {
 		t.Fatalf("delete again %d", code)
 	}
 }
+
+// 畫面每次儲存都會送出時間欄位：值沒變就不可重算下次時間或歸零失敗次數。
+func TestScheduleEditPromptKeepsTiming(t *testing.T) {
+	database, err := db.Open(filepath.Join(t.TempDir(), "api-schedules-edit.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	s, err := database.CreateSession("排程", "", "", "default", "claude", nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := fiber.New()
+	h := NewSchedulesHandler(database)
+	app.Patch("/schedules/:id", h.Patch)
+	made, err := database.CreateSchedule(db.Schedule{SessionID: s.ID, Prompt: "舊", Kind: "interval", IntervalMinutes: 1440,
+		Enabled: true, NextRunAt: "2026-12-26T01:00:00Z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := database.CreateSchedule(db.Schedule{SessionID: s.ID, Prompt: "舊", Kind: "once", RunAt: "2020-01-01T00:00:00Z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`UPDATE schedules SET fail_count = 2 WHERE id = ?`, made.ID); err != nil {
+		t.Fatal(err)
+	}
+	patch := func(id int64, body string) db.Schedule {
+		t.Helper()
+		code, res := doCategory(t, app, "PATCH", "/schedules/"+strconv.FormatInt(id, 10), body)
+		var got db.Schedule
+		if code != 200 || json.Unmarshal(res, &got) != nil {
+			t.Fatalf("%d %s", code, res)
+		}
+		return got
+	}
+	got := patch(made.ID, `{"prompt":"新","kind":"interval","interval_minutes":1440}`)
+	if got.Prompt != "新" || got.NextRunAt != "2026-12-26T01:00:00Z" || got.FailCount != 2 {
+		t.Fatalf("只改指令：%+v", got)
+	}
+	if got = patch(done.ID, `{"prompt":"新","kind":"once"}`); got.Prompt != "新" || got.Enabled {
+		t.Fatalf("跑完的單次排程要能改指令：%+v", got)
+	}
+	if got = patch(made.ID, `{"interval_minutes":60}`); got.NextRunAt == "2026-12-26T01:00:00Z" || got.FailCount != 0 {
+		t.Fatalf("時間改了要重算：%+v", got)
+	}
+}

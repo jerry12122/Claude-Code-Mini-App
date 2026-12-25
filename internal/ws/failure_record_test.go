@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fasthttp/websocket"
 
@@ -81,11 +82,22 @@ func TestFailureRecord_CancelNeitherWritesNorClears(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, beforeAt := lastError(database, s.ID)
+	sched, err := database.CreateSchedule(db.Schedule{SessionID: s.ID, Prompt: "p", Kind: "interval", IntervalMinutes: 60, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.StartScheduleRun(sched.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 
 	input("block-cancel")
 	waitFor(t, "block-cancel running", func() bool { return taskIsActive(s.ID) })
 	raw(map[string]string{"type": "interrupt"})
 	waitFor(t, "cancelled", func() bool { return !taskIsActive(s.ID) })
+
+	if got, _ := database.GetSchedule(sched.ID); got.LastResult != "已中斷" || got.PendingSince != "" {
+		t.Fatalf("停止的排程回合應記為已中斷: %+v", got)
+	}
 
 	if got := lastReply(database, s.ID); strings.Contains(got, "執行失敗") {
 		t.Fatalf("使用者停止不該寫失敗訊息: %q", got)

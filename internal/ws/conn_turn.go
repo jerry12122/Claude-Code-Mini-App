@@ -472,6 +472,12 @@ func (t *runTurn) finish(err error) {
 	if errors.Is(t.ctx.Err(), context.Canceled) {
 		t.cancelled = true
 	}
+	// 停止的回合不留錯誤紀錄，排程迴圈分不出來，要在這裡記。
+	if t.cancelled {
+		if err := h.database.InterruptScheduleRuns(h.sessionID); err != nil {
+			slog.Error("[schedule] interrupt", "err", err)
+		}
+	}
 
 	handedOff := t.tryHandoff(err)
 	t.reportRunError(err, handedOff)

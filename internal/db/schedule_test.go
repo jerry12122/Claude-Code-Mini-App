@@ -98,3 +98,24 @@ func TestDeleteSessionRemovesSchedules(t *testing.T) {
 		t.Fatalf("list=%v err=%v", list, err)
 	}
 }
+
+// 使用者按停止：不算成功也不算失敗。
+func TestInterruptedScheduleRunKeepsFailCount(t *testing.T) {
+	database, s := scheduleFixture(t)
+	id := addSchedule(t, database, s.ID, "daily", scheduleNow)
+	for _, errText := range []string{"壞了", "壞了"} {
+		if err := database.FinishScheduleRun(id, errText); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := database.StartScheduleRun(id, scheduleNow); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.InterruptScheduleRuns(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := database.GetSchedule(id)
+	if got.FailCount != 2 || got.PendingSince != "" || got.LastResult != "已中斷" || !got.Enabled {
+		t.Fatalf("%+v", got)
+	}
+}
