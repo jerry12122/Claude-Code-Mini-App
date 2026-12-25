@@ -33,13 +33,13 @@ func TestMain(m *testing.M) {
 	case "exit3":
 		os.Exit(3)
 	case "spawn":
-		// 啟動孫行程（1 秒後寫檔），自己睡很久；逾時終止整棵樹時孫行程不該寫出檔案。
+		// 啟動孫行程（3 秒後寫檔），自己睡很久；逾時終止整棵樹時孫行程不該寫出檔案。
 		c := exec.Command(os.Args[0])
 		c.Env = append(os.Environ(), "SHELL_DIRECT_HELPER=grandchild")
 		_ = c.Start()
 		time.Sleep(time.Minute)
 	case "grandchild":
-		time.Sleep(time.Second)
+		time.Sleep(3 * time.Second)
 		_ = os.WriteFile(os.Getenv("HELPER_MARK"), []byte("alive"), 0o600)
 	}
 	os.Exit(0)
@@ -116,7 +116,8 @@ func TestRunDirectTimeoutKillsTree(t *testing.T) {
 	if time.Since(start) > 10*time.Second {
 		t.Fatal("逾時後沒有及時返回")
 	}
-	time.Sleep(1500 * time.Millisecond) // 孫行程若還活著，這段時間內會寫出標記檔
+	// Windows 的 taskkill 本身要 0.6～1.1 秒，孫行程的延遲要留得比它長。
+	time.Sleep(3500 * time.Millisecond) // 孫行程若還活著，這段時間內會寫出標記檔
 	if _, err := os.Stat(mark); err == nil {
 		t.Fatal("逾時後孫行程仍存活（行程樹沒被清掉）")
 	}
