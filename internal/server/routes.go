@@ -263,7 +263,7 @@ func registerMCP(app *fiber.App, authMiddleware fiber.Handler, database *db.DB, 
 	mcpRT.reg = mymcp.NewRegistry(func(sessionID string) string {
 		return fmt.Sprintf("ws://127.0.0.1:%d/sessions/%s/ws", cfg.Server.Port, sessionID)
 	}, header)
-	mcpHandler := mymcp.NewHTTPHandlerWithHops(database, quotaSvc, mcpRT.reg, mcpRT.maxHops, cfg.BotToken)
+	mcpHandler := mymcp.NewHTTPHandlerWithHops(database, quotaSvc, mcpRT.reg, mcpRT.maxHops, cfg.BotToken, mcpRT.notifyUser)
 	app.Post("/mcp", mcpRT.gate, authMiddleware, adaptor.HTTPHandler(mcpHandler))
 	mcpRT.syncHandoff()
 	if !mcpRT.enabled() {

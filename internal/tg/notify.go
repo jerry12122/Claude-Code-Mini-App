@@ -1,8 +1,6 @@
 package tg
 
 import (
-	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -16,19 +14,10 @@ func Notify(botToken string, chatID int64, text string) error {
 	if len(text) > 4096 {
 		text = text[:4090] + "…"
 	}
-	apiURL := fmt.Sprintf("https://api.telegram.org/bot%s/sendMessage", botToken)
-	resp, err := http.PostForm(apiURL, url.Values{
+	resp, err := http.PostForm(apiBase+"/bot"+botToken+"/sendMessage", url.Values{
 		"chat_id":    {strconv.FormatInt(chatID, 10)},
 		"text":       {text},
 		"parse_mode": {"Markdown"},
 	})
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("telegram sendMessage HTTP %d: %s", resp.StatusCode, string(body))
-	}
-	return nil
+	return checkResponse("sendMessage", botToken, resp, err)
 }

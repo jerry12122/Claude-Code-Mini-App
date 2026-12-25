@@ -7,6 +7,8 @@
 ## [Unreleased]
 
 ### 新增
+- MCP 工具 `send_telegram_file`：請 agent 把工作目錄裡的檔案傳到你的 Telegram（上限 50 MB）
+- 修正：Telegram 通知失敗時，log 檔不再寫出 bot token
 - 排程：在「設定 → 排程」讓伺服器定時對既有會話送出指令（每天、每週、每 N 分鐘、單次），可勾「每次重新開始」。忙碌或額度不足時跳過，連續失敗 3 次自動停用
 
 ### 修正
