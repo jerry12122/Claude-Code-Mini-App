@@ -38,6 +38,7 @@ func newHTTPHandler(d *deps) http.Handler {
 	database := d.db
 
 	server := gomcp.NewServer(&gomcp.Implementation{Name: "claude-miniapp", Version: "1.0.0"}, nil)
+	server.AddReceivingMiddleware(toolCallLogMiddleware)
 	registerTools(server, d)
 	roomScope := func(_ *gomcp.CallToolRequest, roomID string) (string, string, error) {
 		pm, err := database.RoomPM(roomID)
