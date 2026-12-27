@@ -2,23 +2,20 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
-const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { spawn } = require('node:child_process');
+const { runPage } = require('./lib/headless-browser.cjs');
 
 const repo = path.resolve(__dirname, '..');
 const root = path.join(repo, 'internal/static/js');
-// 預設用本機 Chrome；Chrome 158 的 headless=new 對 --dump-dom 可能不輸出，可用 IMAGE_UI_BROWSER 指向 chrome-headless-shell。
-// 輸出為空時下方會以「沒有前端結果」失敗，不會當成通過。
-const chrome = process.env.IMAGE_UI_BROWSER || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const files = [
   'hooks/useGitStatus.js', 'chat/GitControls.js', 'hooks/tabGroups.js', 'ui/SplitLayout.js',
   'core/toast.js', 'hooks/composerDrafts.js', 'hooks/cliArgs.js', 'hooks/replyOptions.js', 'hooks/messageRows.js',
   'hooks/quotaMetrics.js', 'hooks/forwardPrompt.js', 'ui/icons.js', 'ui/uiAtoms.js', 'ui/ErrorBoundary.js', 'hooks/useChatComposer.js',
   'chat/AttachmentCards.js', 'hooks/agentProfiles.js', 'chat/ChatHeader.js', 'chat/ComposerTools.js', 'chat/SessionActionCards.js', 'chat/ReplyOptions.js', 'hooks/secretCrypto.js', 'hooks/secretPrompts.js', 'chat/SecretCards.js',
   'hooks/quotaResumeBanner.js', 'chat/QuotaResumeBanner.js', 'chat/AccountSwitchCard.js', 'chat/VirtualMessages.js',
-  'hooks/steerRoute.js', 'hooks/autoAllowTrail.js', 'hooks/useChatSocket.js', 'chat/AutoAllowTrail.js', 'chat/ChatView.js', 'hooks/rooms.js', 'hooks/roomPoller.js',
+  'hooks/steerRoute.js', 'hooks/autoAllowTrail.js', 'hooks/useChatSocket.js', 'chat/AutoAllowTrail.js', 'hooks/pluginMessages.js', 'chat/PluginPanel.js', 'chat/ChatView.js', 'hooks/rooms.js', 'hooks/roomPoller.js',
   'hooks/useRoomTimeline.js', 'hooks/useRoomApproval.js', 'session/RoomMessageBubble.js', 'session/RoomControls.js', 'session/RoomApprovalCard.js', 'session/RoomView.js',
 ].filter((file) => fs.existsSync(path.join(root, file)));
 
@@ -82,8 +79,8 @@ const claudeMsg = { id: 1, role: 'claude', content: '即時圖', status: 'done',
 const systemMsg = { id: 2, role: 'system', content: '系統圖', status: 'done', created_at: '2026-11-24 05:42:52', attachments: [attachment('system', 'system.png')] };
 const roomMsg = { id: 9, session_id: 'worker', session_name: 'worker', member_role: 'worker', agent_type: 'claude', role: 'claude', text: '工作室圖', body: '工作室圖', status: 'done', created_at: '2026-11-24 05:42:53', attachments: [attachment('room', 'room.png')] };
 let sockets = 0;
-let releaseHold = () => {};
-const hold = new Promise((resolve) => { releaseHold = resolve; });
+let report;
+const verdict = new Promise((resolve) => { report = resolve; });
 
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
@@ -110,8 +107,11 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ messages: [], queue: [] }));
     return;
   }
-  if (url === '/release') { releaseHold(); res.end('ok'); return; }
-  if (url === '/hold') { hold.then(() => res.end(png)); return; }
+  if (url === '/done') {
+    let body = '';
+    req.setEncoding('utf8').on('data', (chunk) => { body += chunk; }).on('end', () => { res.end('ok'); report(body); });
+    return;
+  }
   if (url === '/bundle.js') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); res.end(bundle); return; }
   if (url.startsWith('/vendor/')) {
     res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
@@ -254,84 +254,35 @@ async function waitFor(alts){
     if(JSON.stringify(result.diagnostic).length>12000)result.diagnostic={truncated:true,phases:Object.keys(imageFailures)};
   }
   out.textContent=JSON.stringify(result);
-  fetch('/release');
+  fetch('/done',{method:'POST',body:out.textContent});
 })();
 `;
 const page = `<!doctype html><html lang="zh-TW"><head><meta charset="utf-8">
 <link rel="stylesheet" href="/vendor/tailwind.css">
 <style>.h-app{height:800px}html,body{margin:0;background:#111}</style></head><body class="h-app">
-<img src="/hold" alt="" width="1" height="1">
 <div id="host" class="h-app"></div><pre id="out"></pre>
 <script src="/vendor/react.production.min.js"></script>
 <script src="/vendor/react-dom.production.min.js"></script>
 <script>${stubs}</script><script src="/bundle.js"></script><script>${boot}</script>
 </body></html>`;
 
-function removeOwnProfile(profile) {
-  let tempRoot;
-  let resolved;
-  try {
-    tempRoot = fs.realpathSync(os.tmpdir());
-    resolved = fs.realpathSync(profile);
-  } catch (_) {
-    return;
-  }
-  const rel = path.relative(tempRoot, resolved);
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !path.basename(resolved).startsWith('image-ui-')) return;
-  try { fs.rmSync(resolved, { recursive: true, force: true }); } catch (_) {}
-}
-
-function launch() {
+async function launch() {
   const port = server.address().port;
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'image-ui-'));
-  const child = spawn(chrome, [
-    '--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions',
-    `--user-data-dir=${profile}`, '--window-size=1280,900', '--dump-dom', `http://127.0.0.1:${port}/`,
-  ], { stdio: ['ignore', 'pipe', 'pipe'] });
-  let stdout = '';
-  let settled = false;
-  const timer = setTimeout(() => finish(1, 'chrome timeout'), 45000);
-  function finish(exit, extra) {
-    if (settled) return;
-    settled = true;
-    clearTimeout(timer);
-    const cleanup = () => {
-      server.close();
-      removeOwnProfile(profile);
-      if (extra) console.error(extra);
-      process.exit(exit);
-    };
-    if (!child.pid || child.exitCode !== null) {
-      cleanup();
-      return;
-    }
-    const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-    let childDone = false;
-    let killDone = false;
-    const both = () => { if (childDone && killDone) cleanup(); };
-    child.once('exit', () => { childDone = true; both(); });
-    killer.once('exit', () => { killDone = true; both(); });
-    if (child.exitCode !== null) { childDone = true; both(); }
-  }
-  child.stdout.on('data', (chunk) => { stdout += chunk; });
-  child.on('exit', () => {
-    const match = stdout.match(/<pre id="out">([\s\S]*?)<\/pre>/);
-    let data = null;
-    try { data = JSON.parse(match ? match[1] : ''); } catch (_) {}
+  let exit = 0;
+  try {
+    const raw = await runPage(`http://127.0.0.1:${port}/`, verdict, { timeoutMs: 45000, args: ['--disable-extensions', '--window-size=1280,900'] });
     console.log('UI_PORT:' + port);
-    console.log(match ? match[1] : stdout.slice(0, 800));
-    try {
-      assert.ok(data, '沒有前端結果');
-      assert.equal(data.errors.length, 0, data.errors.join('\n'));
-      assert.ok(data.live.claude > 0, '即時 claude 圖沒有載入');
-      assert.ok(data.live.system > 0, '即時 system 圖沒有載入');
-      assert.ok(data.history.claude > 0 && data.history.system > 0, '重整後圖片沒有留下');
-      assert.ok(data.room > 0, '工作室時間軸圖片沒有載入');
-      console.log('UI_EXIT:0');
-      finish(0);
-    } catch (err) {
-      console.log('UI_EXIT:1');
-      finish(1, err.message);
-    }
-  });
+    console.log(raw);
+    const data = JSON.parse(raw);
+    assert.equal(data.errors.length, 0, data.errors.join('\n'));
+    assert.ok(data.live.claude > 0, '即時 claude 圖沒有載入');
+    assert.ok(data.live.system > 0, '即時 system 圖沒有載入');
+    assert.ok(data.history.claude > 0 && data.history.system > 0, '重整後圖片沒有留下');
+    assert.ok(data.room > 0, '工作室時間軸圖片沒有載入');
+  } catch (err) {
+    console.error(err.message);
+    exit = 1;
+  }
+  console.log('UI_EXIT:' + exit);
+  process.exit(exit);
 }

@@ -92,6 +92,16 @@ type sessionDispatcher struct {
 	onQuotaGuardPause func()
 	runNowWait        time.Duration
 	ownerQuestions    bool
+	// onAccepted 在訊息第一次被接受時呼叫一次（重送不再呼叫）。可能持有 dispatchLock，不可阻塞；nil 表示不需要。
+	onAccepted func(clientMsg)
+}
+
+// replyAccepted 回覆訊息已接受；第一次接受時另外通知 onAccepted。
+func (d *sessionDispatcher) replyAccepted(input clientMsg, value string, duplicate bool) {
+	d.reply(serverMsg{Type: "input_accepted", RequestID: input.RequestID, Value: value})
+	if !duplicate && d.onAccepted != nil {
+		d.onAccepted(input)
+	}
 }
 
 func (d *sessionDispatcher) busy(s *db.Session) bool {
@@ -341,11 +351,12 @@ func (d *sessionDispatcher) Dispatch(input clientMsg) {
 	if input.RequestID != "" {
 		// 新接受與取消舊排程同一筆交易。失敗時不留 receipt／佇列，也不啟動。
 		// 同一個 request_id 重送不會再次取消。
-		if _, err := d.database.AcceptInputCancelQuota(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs); err != nil {
+		duplicate, err := d.database.AcceptInputCancelQuota(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs)
+		if err != nil {
 			uncertain(err)
 			return
 		}
-		d.reply(serverMsg{Type: "input_accepted", RequestID: input.RequestID})
+		d.replyAccepted(input, "", duplicate)
 		d.broadcastQueue()
 		if !d.busy(s) {
 			d.drainLocked(false)

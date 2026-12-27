@@ -981,6 +981,20 @@
       scrollbar-color: oklch(var(--ra-thumb)) transparent;
       overscroll-behavior-y: contain;
     }
+    .ra-plugin-panel { --ra-plugin-bg: var(--ra-card); margin-bottom: 12px; overflow: hidden; border: 1px solid oklch(var(--ra-line)); border-radius: 16px; background: oklch(var(--ra-plugin-bg)); }
+    /* 下一個就是輸入框時，面板墊到輸入框後面；中間有佇列、附件還原等提示就維持分開（@ 選單是浮層，不算）。 */
+    .ra-plugin-panel:has(+ div > :is(.ra-cmd-bar:first-child, [role="listbox"]:first-child + .ra-cmd-bar)) {
+      --ra-plugin-bg: var(--ra-sunken); margin-bottom: -16px; padding-bottom: 16px; border-bottom: 0; border-radius: 16px 16px 0 0;
+    }
+    /* 外掛面板：下方還有內容時，底緣淡入底色提示可以捲。不支援 scroll() 時只是少了提示。 */
+    @supports (animation-timeline: scroll()) {
+      .ra-plugin-scroll::after {
+        content: ""; display: block; position: sticky; bottom: -12px; height: 28px; margin-top: -28px; pointer-events: none;
+        background: linear-gradient(transparent, oklch(var(--ra-plugin-bg)));
+        opacity: 0; animation: ra-plugin-more linear both reverse; animation-timeline: scroll(); animation-range: calc(100% - 28px) 100%;
+      }
+    }
+    @keyframes ra-plugin-more { to { opacity: 1; } }
     .app-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
     .app-scroll::-webkit-scrollbar-track { background: transparent; }
     .app-scroll::-webkit-scrollbar-thumb {
@@ -1205,6 +1219,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/ui/ScheduleSettings.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/AgentProfileSettings.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/MCPSettings.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/ui/PluginSettings.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/RuntimePrefsSettings.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/ServerSettings.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/desktopAutostart.js"></script>
@@ -1220,6 +1235,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/secretCrypto.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/secretPrompts.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/steerRoute.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/hooks/pluginMessages.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/useChatSocket.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/useChatComposer.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/agentProfiles.js"></script>
@@ -1257,6 +1273,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/chat/ComposerTools.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/chat/QuotaResumeBanner.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/chat/AccountSwitchCard.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/chat/PluginPanel.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/chat/AutoAllowTrail.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/chat/ChatView.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/TaskView.js"></script>

@@ -138,6 +138,9 @@ func (h *wsConn) initDispatcher() {
 		// 額度守門暫停佇列時，提醒可以切到其他帳號繼續。
 		onQuotaGuardPause: func() { go h.offerAccountSwitch(h.guardThreshold(), "", false) },
 	}
+	if h.canRunPlugins() {
+		h.dispatcher.onAccepted = h.startPlugins
+	}
 	h.drainIfIdle = h.dispatcher.Drain
 	h.resumeQueue = h.dispatcher.Resume
 }

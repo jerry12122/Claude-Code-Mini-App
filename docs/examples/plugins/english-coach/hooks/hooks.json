@@ -1,0 +1,3 @@
+{ "hooks": { "UserPromptSubmit": [ { "hooks": [
+  { "type": "command", "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/coach.py"], "timeout": 60 }
+] } ] } }

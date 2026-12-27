@@ -8,16 +8,14 @@
 // 6. 既有非正常 fallback (無內容、無附件、非 pending、非中斷) -> 保留原 session fallback dot (3 顆 dot)，無 streaming-tail
 // 同時檢驗桌面 (1280px) 與窄 viewport (360px) 佈局、無溢出裁切、以及 reduced-motion 樣式。
 
-const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
-const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { runPage } = require('./lib/headless-browser.cjs');
 
 const repo = path.resolve(__dirname, '..');
 const root = path.join(repo, 'internal/static/js');
-const chrome = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
 const files = [
   'hooks/replyOptions.js',
@@ -80,7 +78,6 @@ const harnessHtml = `<!doctype html>
       fetch('/log?reject=' + encodeURIComponent(String(e.reason && (e.reason.stack || e.reason))));
     });
   </script>
-  <img src="/hold" alt="" width="1" height="1">
   <h1>Room Indicator Real DOM Harness</h1>
   <div id="mount"></div>
   <pre id="out"></pre>
@@ -225,7 +222,7 @@ const harnessHtml = `<!doctype html>
       } catch (err) {
         out.textContent = JSON.stringify({ success: false, errors: [err.stack || String(err)] }, null, 2);
       } finally {
-        await fetch('/release');
+        await fetch('/done', { method: 'POST', body: out.textContent });
       }
     })();
   </script>
@@ -245,8 +242,8 @@ compiled.on('exit', (code) => {
     process.exit(code || 1);
   }
 
-  let releaseHold;
-  const hold = new Promise((resolve) => { releaseHold = resolve; });
+  let report;
+  const verdict = new Promise((resolve) => { report = resolve; });
 
   const server = http.createServer((req, res) => {
     console.log('[REQ]', req.url);
@@ -260,20 +257,9 @@ compiled.on('exit', (code) => {
       res.end(harnessHtml);
       return;
     }
-    if (req.url === '/release') {
-      console.log('[RELEASE TRIGGERED]');
-      if (releaseHold) releaseHold();
-      res.writeHead(200, { 'Content-Type': 'text/plain' });
-      res.end('ok');
-      return;
-    }
-    if (req.url === '/hold') {
-      console.log('[HOLD ATTACHED]');
-      hold.then(() => {
-        console.log('[HOLD RELEASED]');
-        res.writeHead(200, { 'Content-Type': 'text/plain' });
-        res.end('ok');
-      });
+    if (req.url === '/done') {
+      let body = '';
+      req.setEncoding('utf8').on('data', (chunk) => { body += chunk; }).on('end', () => { res.end('ok'); report(body); });
       return;
     }
     if (req.url === '/bundle.js') {
@@ -300,53 +286,16 @@ compiled.on('exit', (code) => {
     res.end();
   });
 
-  server.listen(0, '127.0.0.1', () => {
-    const port = server.address().port;
-    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'room-indicator-'));
-    const child = spawn(chrome, [
-      '--headless=new',
-      '--disable-gpu',
-      '--no-first-run',
-      '--disable-extensions',
-      `--user-data-dir=${profile}`,
-      '--window-size=1280,900',
-      '--dump-dom',
-      `http://127.0.0.1:${port}/`,
-    ], { stdio: ['ignore', 'pipe', 'pipe'] });
-
-    let stdout = '';
-    let settled = false;
-    const timer = setTimeout(() => finish(1, 'chrome timeout'), 30000);
-
-    function finish(exitCode, extra) {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      server.close();
-      try { fs.rmSync(profile, { recursive: true, force: true }); } catch (_) {}
-      if (extra) console.error(extra);
-      process.exit(exitCode);
-    }
-
-    child.stdout.on('data', (chunk) => { stdout += chunk; });
-    child.on('exit', () => {
-      const match = stdout.match(/<pre id="out">([\s\S]*?)<\/pre>/);
-      let data = null;
-      try { data = JSON.parse(match ? match[1] : ''); } catch (_) {}
-      if (!data) {
-        console.error('Failed to parse harness output. Raw stdout:\n' + stdout.slice(0, 2000));
-        finish(1, 'No JSON output');
-        return;
-      }
-
+  server.listen(0, '127.0.0.1', async () => {
+    try {
+      const data = JSON.parse(await runPage(`http://127.0.0.1:${server.address().port}/`, verdict, { args: ['--disable-extensions', '--window-size=1280,900'] }));
       console.log(JSON.stringify(data, null, 2));
-      if (!data.success) {
-        console.error('ROOM INDICATOR TEST FAILED:\n' + data.errors.join('\n'));
-        finish(1);
-      } else {
-        console.log('ROOM INDICATOR TEST PASSED!');
-        finish(0);
-      }
-    });
+      if (!data.success) throw new Error('ROOM INDICATOR TEST FAILED:\n' + data.errors.join('\n'));
+      console.log('ROOM INDICATOR TEST PASSED!');
+      process.exit(0);
+    } catch (err) {
+      console.error(err.message);
+      process.exit(1);
+    }
   });
 });

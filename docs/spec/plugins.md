@@ -1,0 +1,120 @@
+# 外掛 (Plugins)
+
+外掛是一個資料夾，裡面的程式會在擁有者送出訊息後於背景執行，並把一段文字顯示在輸入框上方。
+格式直接採用 Claude Code 的 [plugin](https://code.claude.com/docs/en/plugins-reference) 與
+[command hook](https://code.claude.com/docs/en/hooks)，沒有 MINIAPP 專屬欄位。
+
+外掛由 MINIAPP 自己執行，不經過 agent CLI，所以 Claude、Codex、Cursor、Antigravity、Kiro ACP 會話都適用。
+
+> **外掛擁有伺服器帳號的權限，也看得到你送出的每則訊息。** 只放入並開啟你信任的外掛。
+> 已啟用的外掛沒有內容鎖定：任何能寫入 `plugins/` 的人或 agent，都能改掉它執行的程式。
+
+## 五分鐘做一個外掛
+
+1. 在伺服器工作目錄（`config.yaml` 所在的資料夾）建立 `plugins/hello/hooks/hooks.json`：
+
+   ```json
+   {
+     "hooks": {
+       "UserPromptSubmit": [
+         { "hooks": [
+           { "type": "command", "command": "python", "args": ["${CLAUDE_PLUGIN_ROOT}/hello.py"], "timeout": 30 }
+         ] }
+       ]
+     }
+   }
+   ```
+
+2. 建立 `plugins/hello/hello.py`：
+
+   ```python
+   import json, sys
+
+   data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+   print(json.dumps({"systemMessage": f"你送出了 {len(data['prompt'])} 個字元"}))
+   ```
+
+3. 到「設定 → 外掛」開啟 `hello`，在任一會話送出訊息，輸入框上方就會出現結果。
+
+改檔案不必重啟，下一則訊息就生效。完整範例見 `docs/examples/plugins/english-coach/`。
+
+## 資料夾結構
+
+```
+plugins/<名稱>/
+  hooks/hooks.json              必要
+  .claude-plugin/plugin.json    選填，description 會顯示在設定頁
+  （你的程式）
+```
+
+`<名稱>` 只能用小寫英文、數字與 `-`，最長 64 字元；不符合的資料夾會被忽略。
+
+## 執行方式
+
+- **時機**：伺服器第一次接受訊息時，包含執行中的插話。原文立刻照常送出，不等外掛。
+- **不觸發**：訪客、MCP、排程、額度自動繼續、工作室喚醒、背景轉送、Shell 指令、Telegram 會話，以及只有附件的訊息。
+- **取代**：同一個聊天畫面送出下一則訊息時，上一則還沒跑完的外掛會被結束。連線中斷時也會。
+- **啟動**：直接執行 `command`，不經過 shell，工作目錄是會話的工作目錄。`command` 必須是執行檔。
+- **佔位符**：`command` 與 `args` 可用 `${CLAUDE_PLUGIN_ROOT}`（外掛資料夾）與 `${CLAUDE_PROJECT_DIR}`（會話工作目錄），同名環境變數也會設定。
+- **`timeout`**：秒，預設 30，上限 120。逾時會結束整個程序樹。
+
+### 輸入（stdin，UTF-8 JSON）
+
+| 欄位 | 內容 |
+|---|---|
+| `prompt` | 送出的原文 |
+| `cwd` | 會話的工作目錄 |
+| `session_id` | MINIAPP 的會話 ID，不是 Claude 的 |
+| `permission_mode` | 會話的權限模式 |
+| `hook_event_name` | 固定 `UserPromptSubmit` |
+| `transcript_path` | 固定空字串 |
+
+### 輸出
+
+| 結束碼與 stdout | 結果 |
+|---|---|
+| 0，`{"systemMessage":"..."}` | 顯示文字，最多 10,000 字元；純文字，不解析 Markdown 或 HTML |
+| 0，空白、純文字或沒有 `systemMessage` | 不顯示 |
+| 2，或 `{"decision":"block","reason":"..."}` | 顯示「外掛要求擋下這則訊息，但訊息已經送出」與原因 |
+| 其他結束碼、逾時、無法啟動、無效 JSON | 不顯示，只寫日誌 |
+
+面板只依行首調整排版，文字照原樣顯示：
+
+- `• ` 或 `- ` 開頭的行排成條列；`• 文法：說明` 會把前面 8 個字以內的標籤對齊成一欄。
+- 緊接在條列上方的單行文字會放大，適合放結論。
+
+stdout 與 stderr 各保留前 64 KiB。結果只送到送出訊息的那個畫面，不存進對話，也不會給模型看到。
+
+## 與 Claude Code 的差異
+
+| | Claude Code | MINIAPP |
+|---|---|---|
+| 執行時機 | 預設先跑完 hook 才送給模型 | 訊息已送出，在背景執行 |
+| 擋下或改寫訊息 | 可以 | 不行，不能拿來做安全檢查 |
+| 純文字輸出、`additionalContext` | 加進模型的脈絡 | 忽略 |
+| 事件 | 多種 | 只有 `UserPromptSubmit` |
+| hook 類型 | `command`、`http` 等 | 只有 `command`，而且必須有 `args` |
+| `plugin.json` 的 `hooks` 欄位 | 支援 | 不支援，請放 `hooks/hooks.json` |
+| `${CLAUDE_PLUGIN_DATA}`、`${user_config.*}` | 支援 | 不支援 |
+| mod（`hooks.json` 的 `modules`） | 支援 | 不支援，它需要在 Claude Code 引擎內執行 |
+
+用到不支援的部分時，設定頁會逐項列出；沒有任何可執行 hook 的外掛不能開啟。
+
+**同一個外掛只裝一邊。** Claude 會話底層就是 `claude` CLI，如果 Claude Code 也裝了同一個外掛，每則訊息會執行兩次。
+外掛裡若要呼叫 `claude -p`，請加 `--setting-sources ""`，避免又觸發使用者自己安裝的外掛。
+
+## 除錯
+
+- 執行失敗會在「設定 → 系統資源與日誌」留下一筆 `[plugins] 執行失敗`，含外掛名稱與原因。日誌不記錄訊息內容與外掛的輸出。
+- 直接在外掛資料夾測試：
+
+  ```
+  echo {"prompt":"hello world"} | python hello.py
+  ```
+
+- 用 `claude plugin validate <資料夾>` 檢查格式。
+
+## 程式位置
+
+`internal/plugins`（讀取與執行）、`internal/ws/conn_plugins.go`（觸發）、`internal/api/plugins.go`（設定 API）、
+`internal/static/js/chat/PluginPanel.js`（面板）。設計理由見 Spectra change `claude-hook-plugins`。

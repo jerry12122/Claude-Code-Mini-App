@@ -46,6 +46,9 @@ vendor/
 __pycache__/
 *.pyc
 
+# 使用者自己放的外掛（範例在 docs/examples/plugins/）
+/plugins/
+
 # POC 探測腳本與樣本：僅供本機調查/一次性驗證，不進版控
 poc/
 

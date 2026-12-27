@@ -11,6 +11,7 @@ const SETTINGS_ICON_PATHS = {
   profiles: <><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.9-3 3-4.5 5.5-4.5s4.6 1.5 5.5 4.5" /><circle cx="17" cy="9" r="2.6" /><path d="M15.5 14.6c2.3-.4 4.3.9 5 3.4" /></>,
   schedules: <><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></>,
   mcp: <><path d="M9 7V3M15 7V3" /><rect x="6" y="7" width="12" height="6" rx="2" /><path d="M12 13v3a3 3 0 0 1-3 3H7" /></>,
+  plugins: <><path d="M10 4a2 2 0 0 1 4 0v2h4v4h-2a2 2 0 0 0 0 4h2v5H6v-5h2a2 2 0 0 0 0-4H6V6h4z" /></>,
   shares: <><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" /></>,
   account: <><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" /></>,
   lock: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
@@ -70,7 +71,7 @@ function SettingSwitch({ id, checked, disabled, onChange, describedBy }) {
 // 手機第一層的分組；桌面側欄同順序，組與組之間加一條分隔線。
 const SETTINGS_NAV_GROUPS = [
   { title: '偏好', ids: ['general', 'appearance', 'notify'] },
-  { title: 'Agent', ids: ['profiles', 'instructions', 'automation', 'schedules', 'mcp'] },
+  { title: 'Agent', ids: ['profiles', 'instructions', 'automation', 'schedules', 'mcp', 'plugins'] },
   { title: '分享與安全', ids: ['shares', 'lock'] },
   { title: '系統', ids: ['server', 'system', 'about'] },
 ];

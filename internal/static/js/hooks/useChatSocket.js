@@ -83,6 +83,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   const [question, setQuestion] = useState(null);
   const [questionError, setQuestionError] = useState('');
   const [secretState, setSecretState] = useState(EMPTY_SECRET_STATE);
+  const [pluginState, setPluginState] = useState(null);
   const [codexMode, setCodexMode] = useState(() => session.codex_mode === 'questions' ? 'questions' : 'exec');
   // 額度用完時伺服器提醒可以用其他帳號開新會話接手（帶 sessionId，換會話後不顯示）。
   // 開新建表單會卸載聊天室；快取讓取消後卡片還在，原會話什麼都沒變。
@@ -535,6 +536,11 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           const validTiming = Number.isFinite(msg.run_started_at) && msg.run_started_at > 0 &&
             Number.isFinite(msg.server_time) && msg.server_time >= msg.run_started_at;
           setRunStartedAt(validTiming ? Date.now() - (msg.server_time - msg.run_started_at) : null);
+        }
+
+        if (msg.type === 'plugin_message') {
+          setPluginState((s) => pluginReduce(s, msg));
+          return;
         }
 
         if (msg.type === 'presence') {
@@ -1271,6 +1277,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
       const error = socketPayloadError({ type, data, attachment_ids:attachmentIds, request_id:requestId });
       if (error) { reject(new Error(error)); return; }
     }
+    setPluginState((s) => pluginSent(s, session.id, requestId));
     const ws = wsRef.current;
     const timer = setTimeout(() => {
       inputRequestsRef.current.delete(requestId);
@@ -1283,7 +1290,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
       // notSent：訊息根本沒送到伺服器，重新連上後可以安全地自動補送。
       reject(Object.assign(new Error('尚未連線，連上後會自動送出'), { notSent: true }));
     }
-  }), [send]);
+  }), [send, session.id]);
 
   const editQueuedMessage = useCallback((id, previous, content, requestId = `qedit-${Date.now()}-${Math.random().toString(36).slice(2)}`) => new Promise((resolve, reject) => {
     if (typeof socketPayloadError === 'function') {
@@ -1397,6 +1404,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     accountOffer, setAccountOffer,
     permTools, setPermTools, permRetryTools,
     question, questionError, secretState,
+    pluginState, setPluginState,
     mode, setMode,
     modelSel, setModelSel,
     effortSel, setEffortSel,
