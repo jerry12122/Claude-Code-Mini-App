@@ -109,6 +109,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     question, questionError,
     codexMode, codexModePending, changeCodexMode,
     accountOffer, setAccountOffer,
+    pluginState, setPluginState,
     mode, setMode,
     modelSel, setModelSel,
     effortSel, setEffortSel,
@@ -499,6 +500,11 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
       if (id2 != null) cancelAnimationFrame(id2);
     };
   }, [messages, syncChatNearBottom]);
+
+  // 外掛面板出現會壓縮訊息區；原本就在底部時跟著捲，最後一則回覆才不會被擋住。
+  useEffect(() => {
+    if (chatNearBottomRef.current) bottomRef.current?.scrollIntoView({ behavior: 'auto' });
+  }, [pluginState]);
 
   // 待授權／Shell 確認區塊出現時捲到底（此狀態常不經 messages 更新而單獨出現）
   useEffect(() => {
@@ -1459,6 +1465,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
         className={`ra-chat-composer shrink-0 px-3 sm:px-7 py-2 sm:py-4 border-t transition-colors duration-200 ${inputMode === 'shell' ? 'bg-ra-bg border-amber-900/40' : 'bg-ra-bg border-ra-line-soft'}`}
         style={{ paddingBottom: 'calc(0.75rem + var(--ra-safe-bottom, env(safe-area-inset-bottom)))' }}
       >
+        <PluginPanel items={pluginItems(pluginState, session.id)} onDismiss={() => setPluginState(pluginDismiss)} />
         {/* 執行中不能排佇列（Shell 執行中等）時仍保留輸入框與草稿，只把送出鈕旁換成停止鈕，版面不跳。 */}
           <div className="w-full relative" ref={composerWrapRef}>
             {draftRestoring && <div role="status" className="mb-2 text-xs text-ra-t4">還原附件草稿中…</div>}

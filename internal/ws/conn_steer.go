@@ -261,12 +261,7 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 		if steerResultUnknown(err, phase) {
 			// 逾時而且已經開始寫，不知道 CLI 有沒有收到，不能再排一次。
 			box.turn.broadcastSteer(steerMsg, replyID)
-			if input.RequestID != "" {
-				if _, recErr := d.database.RecordInputReceipt(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs); recErr != nil {
-					slog.Info(fmt.Sprintf("[ws] steer receipt: %v", recErr))
-				}
-				d.reply(serverMsg{Type: "input_accepted", RequestID: input.RequestID, Value: "steer"})
-			}
+			d.acceptSteer(input)
 			d.reply(serverMsg{Type: "steer_result", RequestID: input.RequestID, Value: "steer"})
 			return
 		}
@@ -278,13 +273,20 @@ func (d *sessionDispatcher) Steer(input clientMsg) {
 		return
 	}
 	box.turn.broadcastSteer(steerMsg, replyID)
-	if input.RequestID != "" {
-		if _, err := d.database.RecordInputReceipt(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs); err != nil {
-			slog.Info(fmt.Sprintf("[ws] steer receipt: %v", err))
-		}
-		d.reply(serverMsg{Type: "input_accepted", RequestID: input.RequestID, Value: "steer"})
-	}
+	d.acceptSteer(input)
 	d.reply(serverMsg{Type: "steer_result", RequestID: input.RequestID, Value: "steer"})
+}
+
+// acceptSteer 記下插話已收到並回覆；舊客戶端沒有 request_id 就不必回。
+func (d *sessionDispatcher) acceptSteer(input clientMsg) {
+	if input.RequestID == "" {
+		return
+	}
+	duplicate, err := d.database.RecordInputReceipt(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs)
+	if err != nil {
+		slog.Info(fmt.Sprintf("[ws] steer receipt: %v", err))
+	}
+	d.replyAccepted(input, "steer", duplicate)
 }
 
 func deliverSteer(box *steerInbox, prompt string, started *atomic.Bool, phase *atomic.Int32, writtenUUID *string) error {
@@ -403,11 +405,12 @@ func (d *sessionDispatcher) queueSteerWithoutResume(input clientMsg) {
 		d.reply(serverMsg{Type: kind, RequestID: input.RequestID, Content: err.Error()})
 	}
 	if input.RequestID != "" {
-		if _, err := d.database.AcceptInputKeepPaused(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs); err != nil {
+		duplicate, err := d.database.AcceptInputKeepPaused(d.sessionID, d.actor, input.RequestID, input.Data, d.author, input.AttachmentIDs)
+		if err != nil {
 			reject(err)
 			return
 		}
-		d.reply(serverMsg{Type: "input_accepted", RequestID: input.RequestID})
+		d.replyAccepted(input, "", duplicate)
 		d.broadcastQueue()
 		return
 	}

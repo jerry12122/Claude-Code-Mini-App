@@ -43,7 +43,7 @@
 - 更多 CLI
 
 ## 明確不做
-原生 App、E2E relay、plugin 系統、把外部網站嵌進視窗或 port 轉發、DAG 編排引擎。
+原生 App、E2E relay、plugin 市集、外掛自訂前端畫面、在 MINIAPP 內執行 Claude Code mod、把外部網站嵌進視窗或 port 轉發、DAG 編排引擎。
 
 ## 依賴
 ```

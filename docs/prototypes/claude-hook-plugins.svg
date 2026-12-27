@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 740" width="420" height="740" role="img" aria-label="外掛面板示意動畫：送出英文後 Claude 照常回覆，幾秒後輸入框上方出現文法與用字建議" font-family="system-ui, 'Noto Sans TC', 'Microsoft JhengHei', sans-serif">
+<style>
+/* 一輪 15 秒；沒有動畫時停在「面板已出現」的畫面 */
+.m{animation:15s linear infinite both}
+.t1{fill:oklch(.94 .01 264)}.t2{fill:oklch(.83 .01 264)}.t4{fill:oklch(.66 .01 264)}
+.acc{fill:oklch(.62 .19 275)}.ok{fill:oklch(.7 .15 155)}.box{fill:oklch(.18 .02 264);stroke:oklch(.29 .02 264)}
+.typed{opacity:0;animation-name:typed}@keyframes typed{0%,19.9%{opacity:1}20.5%,100%{opacity:0}}
+.cover{transform:translateX(165px);animation-name:cover;animation-timing-function:steps(20)}@keyframes cover{0%,4%{transform:translateX(0)}17%,100%{transform:translateX(165px)}}
+.hint{animation-name:hint}@keyframes hint{0%,3.9%{opacity:1}4%,20.5%{opacity:0}21%,100%{opacity:1}}
+.send{transform-box:fill-box;transform-origin:center;animation-name:send}@keyframes send{0%,18.5%{transform:scale(1)}19.7%{transform:scale(.82)}21%,100%{transform:scale(1)}}
+.user{animation-name:user}@keyframes user{0%,20.5%{opacity:0;transform:translateY(10px)}22.5%,97%{opacity:1;transform:none}100%{opacity:0}}
+.dots{opacity:0;animation-name:dots}@keyframes dots{0%,23%{opacity:0}24%,26%{opacity:1}28%{opacity:.35}30%{opacity:1}32.5%{opacity:.35}33%,100%{opacity:0}}
+.r1{animation-name:r1}@keyframes r1{0%,33%{opacity:0}35%,97%{opacity:1}100%{opacity:0}}
+.r2{animation-name:r2}@keyframes r2{0%,38%{opacity:0}40%,97%{opacity:1}100%{opacity:0}}
+.r3{animation-name:r3}@keyframes r3{0%,43%{opacity:0}45%,97%{opacity:1}100%{opacity:0}}
+.panel{animation-name:panel}@keyframes panel{0%,51%{opacity:0;transform:translateY(12px)}53%,89%{opacity:1;transform:none}91%,100%{opacity:0;transform:translateY(12px)}}
+.tap{opacity:0;animation-name:tap}@keyframes tap{0%,86%{opacity:0}87.5%,88.5%{opacity:.55}90.5%,100%{opacity:0}}
+.bar{transform-box:fill-box;transform-origin:left}
+.b1{animation-name:b1}@keyframes b1{0%,21%{transform:scaleX(0)}45%,97%{transform:scaleX(1)}98%,100%{transform:scaleX(0)}}
+.b2{animation-name:b2}@keyframes b2{0%,21%{transform:scaleX(0)}51%,97%{transform:scaleX(1)}98%,100%{transform:scaleX(0)}}
+.d1{animation-name:d1}@keyframes d1{0%,45%{opacity:0}46%,97%{opacity:1}98%,100%{opacity:0}}
+.d2{animation-name:d2}@keyframes d2{0%,51%{opacity:0}52%,97%{opacity:1}98%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.m{animation:none}}
+</style>
+<rect width="420" height="740" rx="18" fill="oklch(.13 .02 264)"/>
+<rect x="14" y="14" width="392" height="596" rx="22" fill="oklch(.15 .02 264)" stroke="oklch(.29 .02 264)"/>
+<circle cx="38" cy="42" r="5" class="ok"/><text x="52" y="47" font-size="15" font-weight="600" class="t1">新專案</text><text x="388" y="47" font-size="12" text-anchor="end" class="t4">Claude</text>
+<path d="M14 66H406" stroke="oklch(.29 .02 264)"/>
+<g class="m user"><rect x="206" y="86" width="182" height="38" rx="14" class="acc"/><text x="297" y="110" font-size="15" text-anchor="middle" fill="#fff">i wanna build a shit</text></g>
+<g class="m dots t4"><circle cx="36" cy="156" r="4"/><circle cx="50" cy="156" r="4"/><circle cx="64" cy="156" r="4"/></g>
+<g font-size="15" class="t2"><text x="30" y="160" class="m r1">可以，你想做什麼？</text><text x="30" y="186" class="m r2">網站、小工具或遊戲都行，</text><text x="30" y="212" class="m r3">先說用途，我就能開始。</text></g>
+<g class="m panel">
+<rect x="26" y="326" width="368" height="166" rx="12" class="box"/>
+<text x="42" y="351" font-size="12" class="t4">英文教練</text>
+<path d="M368 342l10 10m0-10l-10 10" stroke="oklch(.72 .01 264)" stroke-width="1.8" stroke-linecap="round"/>
+<text x="42" y="380" font-size="16" font-weight="600" class="t1">I want to build something.</text>
+<g font-size="14" class="t2"><text x="42" y="411">• 文法：I 不管在哪裡都要大寫</text><text x="42" y="438">• 用字：wanna 是口語，書寫用 want to</text><text x="42" y="465">• 用字：a shit 不自然，改 something（某個東西）</text></g>
+</g>
+<circle cx="373" cy="347" r="15" fill="#fff" class="m tap"/>
+<rect x="26" y="504" width="368" height="92" rx="14" class="box"/>
+<text x="42" y="534" font-size="15" class="m hint t4">輸入訊息…</text>
+<g class="m typed"><text x="42" y="534" font-size="15" class="t1">i wanna build a shit</text><g class="m cover"><rect x="41" y="517" width="172" height="24" fill="oklch(.18 .02 264)"/><path d="M42 520v18" stroke="oklch(.62 .19 275)" stroke-width="2"/></g></g>
+<path d="M50 562v16m-8-8h16" stroke="oklch(.66 .01 264)" stroke-width="2" stroke-linecap="round"/>
+<g class="m send"><rect x="350" y="553" width="32" height="32" rx="8" class="acc"/><path d="M366 577v-15m-6 6l6-6l6 6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g font-size="13"><text x="26" y="646" class="t2">原文 → Claude</text><text x="26" y="696" class="t2">複本 → 外掛</text><text x="394" y="646" text-anchor="end" class="m d1 t2">照常回覆，不用等</text><text x="394" y="696" text-anchor="end" class="m d2 t2">約 4.5 秒後顯示，不進對話</text></g>
+<rect x="26" y="656" width="368" height="6" rx="3" fill="oklch(.25 .02 264)"/><rect x="26" y="656" width="368" height="6" rx="3" class="m bar b1 acc"/>
+<rect x="26" y="706" width="368" height="6" rx="3" fill="oklch(.25 .02 264)"/><rect x="26" y="706" width="368" height="6" rx="3" class="m bar b2 ok"/>
+</svg>

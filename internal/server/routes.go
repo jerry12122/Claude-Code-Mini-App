@@ -165,6 +165,10 @@ func registerSettingsRoutes(app *fiber.App, authMiddleware fiber.Handler, databa
 	app.Get("/settings/global-instruction", authMiddleware, sth.GetGlobalInstruction)
 	app.Put("/settings/global-instruction", authMiddleware, settingsOwnerOnly, sth.PutGlobalInstruction)
 
+	plh := api.NewPluginsHandler(database)
+	app.Get("/settings/plugins", authMiddleware, settingsOwnerOnly, plh.List)
+	app.Put("/settings/plugins/:name", smallJSONBody, authMiddleware, settingsOwnerOnly, plh.Put)
+
 	configDirs, _ := configAgentDirs(cfg) // 啟動時已驗證過
 	ph := api.NewAgentProfileHandler(database, configDirs)
 	app.Get("/agent-profiles", authMiddleware, ph.List)

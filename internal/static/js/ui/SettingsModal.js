@@ -1,7 +1,7 @@
 // ── 設定彈窗（桌面左側分類＋右側內容；手機分組清單 → 內容 → 返回）──────────────
 // 每頁只放一類東西，最常找的放最上面：
 //   偏好：一般（模型清單、任務模式上限、佇列、開機自動啟動、VS Code）／外觀（主題、文字大小、Markdown 顏色、自訂 CSS，要按儲存）／通知（Telegram）。
-//   Agent：Agent 帳號（AgentProfileSettings.js）／Agent 指令（全域指令、回答選項）／權限與自動化／MCP（MCPSettings.js）。
+//   Agent：Agent 帳號（AgentProfileSettings.js）／Agent 指令（全域指令、回答選項）／權限與自動化／MCP（MCPSettings.js）／外掛（PluginSettings.js）。
 //     一般、Agent 指令、權限與自動化共用 GeneralSection（GeneralSettings.js）。
 //   分享與安全：分享／登入與鎖定（App 鎖定、登入有效期、伺服器允許時的改密碼）。
 //   系統：伺服器（ServerSettings.js）／系統資源與日誌／關於與更新（版本、更新、清除快取重新載入）。
@@ -17,6 +17,7 @@ const SETTINGS_SECTIONS = [
   { id: 'automation', label: '權限與自動化' },
   { id: 'schedules', label: '排程' },
   { id: 'mcp', label: 'MCP' },
+  { id: 'plugins', label: '外掛' },
   { id: 'shares', label: '分享' },
   { id: 'lock', label: '登入與鎖定' },
   { id: 'server', label: '伺服器' },
@@ -477,6 +478,7 @@ function SettingsModal({ open, onClose, onJumpToSession = null, desktopUpdate = 
             {section === 'automation' && <GeneralSection part="automation" />}
             {section === 'schedules' && <ScheduleSettings />}
             {section === 'mcp' && <MCPSettings />}
+            {section === 'plugins' && <PluginSettings />}
             {section === 'shares' && <SharesSection onJumpToSession={onJumpToSession} />}
             {section === 'lock' && <LoginLockSection passwordChange={buildInfo?.password_change === true} />}
             {section === 'server' && <ServerSettings />}

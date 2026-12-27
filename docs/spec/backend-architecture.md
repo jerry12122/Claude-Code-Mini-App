@@ -33,6 +33,7 @@ L4  ws                                          回合編排與 WebSocket 傳輸
 L3  clicheck                                    runner 探測
 L2  claude · codex · cursor · kiroacp ·
     antigravity · kiro                          Agent runner
+    plugins                                     Claude Code 格式的外掛
 L1  model · quota · shell · gitinfo · opener ·
     vault                                       領域工具
 L0  agent · db · config · auth · tg · media ·
@@ -100,6 +101,11 @@ L0 套件不得 import 任何其他內部套件。
   `tgclient` 的推播出口與同步狀態改由 `server` 注入（`tgclient.SetPublisher`、`ws.SetTelegramSyncState`）。
 * 子進程啟動一律帶 `proc.SysProcAttr()`，並在 `RunOptions.OnStart` 回報 PID。
 * 單檔建議拆成 `runner.go`（旗標組裝與執行）、`events.go`（事件解析）、`models.go`（model 列表）。
+
+### L2 `plugins`
+
+讀取 `plugins/` 並執行 Claude Code 格式的 command hook（見 `docs/spec/plugins.md`）。子進程一律經 `shell.RunDirect`，
+不自己 `exec.Command`；不得持有 DB，啟用狀態由 `ws`、`api` 讀取後決定要不要執行。
 
 ### L3 `clicheck`
 

@@ -1,0 +1,6 @@
+{
+  "name": "english-coach",
+  "version": "0.1.0",
+  "description": "送出英文 prompt 後，指出文法問題與更適合的單字",
+  "license": "MIT"
+}
