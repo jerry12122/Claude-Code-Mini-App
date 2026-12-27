@@ -111,7 +111,7 @@ Claude Code 有兩套擴充協議：
 
 **面板**：在輸入框上方，只顯示目前會話最近一則已送出訊息的結果。內容以純文字呈現並保留換行，可選取，超過高度在面板內捲動，可關閉。送出新訊息時清掉舊內容。
 
-**範例外掛**：`coach.py` 只用 Python 標準庫。以下情況不呼叫模型：`/` 開頭、沒有至少三個英文單字、含中日韓文字。呼叫時用 `claude -p --model sonnet --tools "" --no-session-persistence --strict-mcp-config --setting-sources ""`，指示詞從 `instruction.txt` 經 `--system-prompt-file` 傳入，原句經 stdin 傳入。輸出格式的固定規則寫在 `coach.py`（以 `--append-system-prompt` 傳入）：模型把要給使用者看的文字放進 `<show></show>`，程式只取標籤內的內容。標籤內為空、沒有標籤，或內容與原句相同時不輸出。使用者改 `instruction.txt` 就能調整顯示內容與排版，不會弄壞這段規則。
+**範例外掛**：`coach.py` 只用 Python 標準庫。以下情況不呼叫模型：`/` 開頭、沒有至少三個英文單字、含中日韓文字。依 `AGENTS` 的順序試 `claude`、`codex`、`agy`，用第一個成功的；沒裝或失敗就換下一個，全部不行時在面板說明原因。這樣只裝其中一家也能用。各家都不給工具或只給唯讀，指示詞（`instruction.txt`）、輸出格式的固定規則（寫在 `coach.py`）與原句都經 stdin 傳入，避免 Windows 的 `.cmd` 啟動檔把參數裡的尖括號當成重新導向。模型把要給使用者看的文字放進 `<show></show>`，程式只取標籤內的內容。標籤內為空或內容與原句相同時不輸出；沒有標籤視為失敗，換下一家。使用者改 `instruction.txt` 就能調整顯示內容與排版，不會弄壞這段規則。
 
 **範圍內**：上述探索、開關、執行、面板、範例與文件。**範圍外**：Non-Goals 所列各項。
 

@@ -5,7 +5,10 @@
 ## 需要
 
 - Python 3
-- 已登入的 `claude` CLI（建議由它產生，會用到你的額度）
+- `claude`、`codex`、`agy` 至少一個已安裝並登入（建議由它產生，會用到它的額度）
+
+伺服器上有哪個就用哪個，和你在哪一種會話打字無關。依 `claude` → `codex` → `agy` 的順序試，沒裝或失敗（沒登入、模型下架）就換下一個，全部不行時面板會列出各家的原因。
+實測 `claude` 約 3 秒，`codex` 約 8 到 10 秒，`agy` 約 16 到 19 秒。沒有支援 Cursor 和 Kiro。
 
 ## 安裝
 
@@ -20,7 +23,8 @@
 |---|---|
 | 顯示的內容、順序、語氣、語言 | `instruction.txt` |
 | 哪些訊息要跳過 | `coach.py` 的 `should_check` |
-| 使用的模型 | `coach.py` 的 `MODEL` |
+| 用哪一家、先後順序 | `coach.py` 的 `AGENTS` |
+| `claude` 使用的模型 | `coach.py` 的 `MODEL` |
 
 存檔後下一則訊息就生效，不必重啟。
 
@@ -29,5 +33,9 @@
 ## 測試
 
 ```
-python test_coach.py
+python test_coach.py          # 檢查程式流程，不呼叫模型
+python test_coach.py --live   # 用三句固定英文實際問每一家已安裝的 CLI
 ```
+
+換模型或更新 CLI 後跑一次 `--live`：它會檢查該改的有改、正確的句子不顯示、回覆格式正確。需要先登入，會用到額度。
+模型每次回答略有不同，偶爾一項失敗時先再跑一次。
