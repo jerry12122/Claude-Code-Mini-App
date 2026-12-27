@@ -5,16 +5,12 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { spawnSync } = require('node:child_process');
 
-const browser = [process.env.BROWSER_BIN,
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  '/usr/bin/chromium', '/usr/bin/google-chrome',
-].find(p => p && fs.existsSync(p));
+const { browser, listenForVerdict, runPage } = require('./lib/headless-browser.cjs');
 
 test('Mermaid initializes both themes and leaves no page-level SVG after a session switch', { skip: !browser }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miniapp-mermaid-'));
+  const { server, verdict, port } = await listenForVerdict();
   try {
     const response = await fetch('https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js', { signal: AbortSignal.timeout(30000) });
     assert.ok(response.ok, 'Mermaid fixture download failed');
@@ -87,17 +83,13 @@ test('Mermaid initializes both themes and leaves no page-level SVG after a sessi
         noLeak();
       }
       if (errors.length) throw Error(errors.join('; '));
-      document.body.dataset.result = 'passed';
     };
     const src = path.resolve(__dirname, '../internal/static/js/chat/MermaidBlock.js');
     const file = path.join(dir, 'test.html');
-    fs.writeFileSync(file, `<body><script src="${pathToFileURL(path.join(dir, 'mermaid.min.js'))}"></script><script src="${pathToFileURL(src)}"></script><script>(${checks})().catch(err => document.body.dataset.result = 'failed:' + err.message)</script></body>`);
-    const result = spawnSync(browser, ['--headless', '--disable-gpu', '--no-first-run',
-      `--user-data-dir=${path.join(dir, 'profile')}`, '--virtual-time-budget=5000', '--dump-dom', pathToFileURL(file).href],
-      { encoding: 'utf8', windowsHide: true, timeout: 30000, maxBuffer: 2 << 20 });
-    assert.equal(result.error, undefined, String(result.error));
-    assert.equal(result.stdout.match(/data-result="([^"]*)/)?.[1], 'passed', result.stderr);
+    fs.writeFileSync(file, `<body><script src="${pathToFileURL(path.join(dir, 'mermaid.min.js'))}"></script><script src="${pathToFileURL(src)}"></script><script>(${checks})().then(() => 'passed', err => 'failed:' + err.message).then(r => { new Image().src = 'http://127.0.0.1:${port}/done?r=' + encodeURIComponent(r); })</script></body>`);
+    assert.equal(await runPage(pathToFileURL(file).href, verdict), 'passed');
   } finally {
+    await new Promise(resolve => server.close(resolve));
     assert.equal(path.dirname(dir), os.tmpdir());
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
