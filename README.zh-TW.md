@@ -96,6 +96,7 @@
 |---|---|
 | 安裝、登入與第一則回覆 | [`docs/getting-started.zh-TW.md`](docs/getting-started.zh-TW.md) |
 | 每項功能詳述 | [`docs/features.zh-TW.md`](docs/features.zh-TW.md) |
+| 自己做外掛 | [`docs/spec/plugins.md`](docs/spec/plugins.md) |
 | Code signing policy（簽章政策草稿；尚未啟用簽署） | [`docs/code-signing-policy.md`](docs/code-signing-policy.md) |
 | 隱私與資料傳輸說明（英文） | [`docs/privacy.md`](docs/privacy.md) |
 | 第三方依賴與分發範圍（英文） | [`docs/third-party-dependencies.md`](docs/third-party-dependencies.md) |

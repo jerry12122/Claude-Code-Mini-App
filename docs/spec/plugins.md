@@ -1,5 +1,7 @@
 # 外掛 (Plugins)
 
+[English](plugins.en.md) · 正體中文
+
 外掛是一個資料夾，裡面的程式會在擁有者送出訊息後於背景執行，並把一段文字顯示在輸入框上方。
 格式直接採用 Claude Code 的 [plugin](https://code.claude.com/docs/en/plugins-reference) 與
 [command hook](https://code.claude.com/docs/en/hooks)，沒有 MINIAPP 專屬欄位。
