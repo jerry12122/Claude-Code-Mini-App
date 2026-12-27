@@ -981,11 +981,16 @@
       scrollbar-color: oklch(var(--ra-thumb)) transparent;
       overscroll-behavior-y: contain;
     }
+    .ra-plugin-panel { --ra-plugin-bg: var(--ra-card); margin-bottom: 12px; overflow: hidden; border: 1px solid oklch(var(--ra-line)); border-radius: 16px; background: oklch(var(--ra-plugin-bg)); }
+    /* 下一個就是輸入框時，面板墊到輸入框後面；中間有佇列、附件還原等提示就維持分開（@ 選單是浮層，不算）。 */
+    .ra-plugin-panel:has(+ div > :is(.ra-cmd-bar:first-child, [role="listbox"]:first-child + .ra-cmd-bar)) {
+      --ra-plugin-bg: var(--ra-sunken); margin-bottom: -16px; padding-bottom: 16px; border-bottom: 0; border-radius: 16px 16px 0 0;
+    }
     /* 外掛面板：下方還有內容時，底緣淡入底色提示可以捲。不支援 scroll() 時只是少了提示。 */
     @supports (animation-timeline: scroll()) {
       .ra-plugin-scroll::after {
         content: ""; display: block; position: sticky; bottom: -12px; height: 28px; margin-top: -28px; pointer-events: none;
-        background: linear-gradient(transparent, oklch(var(--ra-card)));
+        background: linear-gradient(transparent, oklch(var(--ra-plugin-bg)));
         opacity: 0; animation: ra-plugin-more linear both reverse; animation-timeline: scroll(); animation-range: calc(100% - 28px) 100%;
       }
     }

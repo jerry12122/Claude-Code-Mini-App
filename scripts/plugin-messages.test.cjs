@@ -64,3 +64,8 @@ test('一般文字原樣保留，網址不會被當成標籤', () => {
   ]);
   assert.deepEqual(plain(pluginBlocks('')), []);
 });
+
+test('面板有按鈕直接開到「設定 → 外掛」', () => {
+  assert.match(read('chat/PluginPanel.js'), /miniapp:open-settings', \{ detail: \{ section: 'plugins' \} \}/);
+  assert.match(read('ui/SettingsParts.js'), /'plugins'/);
+});
