@@ -24,4 +24,4 @@
 
 ## 6. 整體驗收
 
-- [ ] 6.1 在實際環境完成一次端到端確認：啟用 `english-coach` 後，在 Claude 會話與另一種 agent 的會話各送出一句英文，原文照常執行，面板出現建議，重新整理後對話紀錄裡沒有外掛內容。驗證：手動操作並記錄結果；`go test ./internal/... ./cmd/...` 與 `node --test scripts/*.test.cjs` 全部通過。[after: 3.1, 4.2, 5.2]
+- [x] 6.1 在實際環境完成一次端到端確認：啟用 `english-coach` 後，在 Claude 會話與另一種 agent 的會話各送出一句英文，原文照常執行，面板出現建議，重新整理後對話紀錄裡沒有外掛內容。驗證：手動操作並記錄結果；`go test ./internal/... ./cmd/...` 與 `node --test scripts/*.test.cjs` 全部通過。[after: 3.1, 4.2, 5.2]
