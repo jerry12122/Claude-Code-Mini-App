@@ -7,6 +7,7 @@
 function copyTextExecCommand(text) {
   const t = text == null ? '' : String(text);
   if (!t) return false;
+  const focused = document.activeElement;
   let ta;
   try {
     ta = document.createElement('textarea');
@@ -15,17 +16,25 @@ function copyTextExecCommand(text) {
     ta.style.position = 'fixed';
     ta.style.left = '-9999px';
     ta.style.top = '0';
-    document.body.appendChild(ta);
     // 16px 避免 iOS 聚焦時自動放大；iOS 的 select() 對 textarea 不一定生效，需再補 setSelectionRange。
     ta.style.fontSize = '16px';
-    ta.focus();
+    // modal 開著時，它以外的內容是 inert，放在 body 的 textarea 拿不到焦點；execCommand 卻仍回傳 true，什麼都沒複製。
+    const hosts = [...document.querySelectorAll('dialog:modal')].reverse().concat(document.body);
+    if (!hosts.some((host) => {
+      host.appendChild(ta);
+      ta.focus({ preventScroll: true });
+      return document.activeElement === ta;
+    })) return false;
     ta.select();
     ta.setSelectionRange(0, t.length);
     return document.execCommand('copy');
   } catch (e) {
     return false;
   } finally {
+    // 在對話框裡複製後把焦點還給按鈕，鍵盤操作才不會掉出原位；頁面上維持原行為，免得手機鍵盤又彈出來。
+    const inModal = ta && ta.parentNode && ta.parentNode !== document.body;
     if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+    if (inModal && focused) focused.focus({ preventScroll: true });
   }
 }
 
