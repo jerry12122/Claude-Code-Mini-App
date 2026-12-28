@@ -10,6 +10,12 @@ permissions:
 
 jobs:
   test:
+    # 三份同時跑，總時間只看最慢的那份；一份失敗不取消其他份，一次看完所有問題
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [frontend, vet, backend]
     # 與 release.yml 同為 Windows runner，避免「CI 綠、發版紅」的平台差異
     runs-on: windows-latest
     defaults:
@@ -17,43 +23,80 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      # 內建快取的 key 只看 go.sum，存過一次就不再更新，還和 browser-tests 共用同一份，
+      # 裡面沒有 vet 與測試的編譯結果。改成各份自己存、每個 commit 更新
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
+      - name: Go 快取位置
+        id: go
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+          echo "key=ci-${{ matrix.part }}-$(go env GOVERSION)-${{ hashFiles('go.sum') }}" >> "$GITHUB_OUTPUT"
+      - name: 讀取 Go 快取
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ steps.go.outputs.build }}
+            ${{ steps.go.outputs.mod }}
+          key: ${{ steps.go.outputs.key }}-${{ github.sha }}
+          restore-keys: ${{ steps.go.outputs.key }}-
+
+      # .gitattributes 已固定 eol=lf，檢出後 gofmt 不應有差異
+      - name: gofmt
+        if: matrix.part == 'frontend'
+        run: test -z "$(gofmt -l internal cmd)"
+
       - uses: actions/setup-node@v4
+        if: matrix.part == 'frontend'
         with:
           node-version: '22'
 
-      # 快的檢查排前面，錯了一分鐘內就知道
-      # .gitattributes 已固定 eol=lf，檢出後 gofmt 不應有差異
-      - name: gofmt
-        run: test -z "$(gofmt -l internal cmd)"
-
       - name: 前端分層檢查
+        if: matrix.part == 'frontend'
         run: node scripts/frontend-layering.test.cjs
 
       # tailwind.css 是提交進 repo 的產生檔；改了 className／tailwind.config 卻沒重產會在這裡失敗
       - name: Tailwind CSS 是否最新
+        if: matrix.part == 'frontend'
         run: python scripts/build-css.py --check
 
       - name: 前端單元測試
+        if: matrix.part == 'frontend'
         run: node --test scripts/*.test.cjs
 
+      # docs/spec/backend-architecture.md 第 7 節的驗證清單
+      - name: go vet
+        if: matrix.part == 'vet'
+        run: go vet ./internal/... ./cmd/...
+
+      # production 標籤只換掉 internal/static 的資產來源，只重跑直接用到它的套件
+      # -count=1：編譯可以用快取，測試結果不行，每次都要真的跑
+      - name: 後端測試（production 標籤，前端嵌入）
+        if: matrix.part == 'vet'
+        run: go test -count=1 -timeout 3m -tags production ./internal/static ./internal/server ./internal/api ./internal/media
+
       - name: Windows 版本資源
+        if: matrix.part == 'backend'
         run: |
           export PATH="/c/mingw64/bin:$PATH"
           go generate ./cmd/desktop
 
-      # docs/spec/backend-architecture.md 第 7 節的驗證清單
-      - name: go vet
-        run: go vet ./internal/... ./cmd/...
-
       # -timeout 是每個套件的上限：擋住「沒人回答就乾等 TTL」這類測試
       - name: 後端測試（含 internal/arch 分層檢查）
-        run: go test -timeout 3m ./internal/... ./cmd/...
+        if: matrix.part == 'backend'
+        run: go test -count=1 -timeout 3m ./internal/... ./cmd/...
 
-      # production 標籤只換掉 internal/static 的資產來源，只重跑直接用到它的套件
-      - name: 後端測試（production 標籤，前端嵌入）
-        run: go test -timeout 3m -tags production ./internal/static ./internal/server ./internal/api ./internal/media
+      # 只有 main 存：PR 都讀得到 main 的快取，各自再存只會佔滿 10 GB 額度
+      - name: 儲存 Go 快取
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ steps.go.outputs.build }}
+            ${{ steps.go.outputs.mod }}
+          key: ${{ steps.go.outputs.key }}-${{ github.sha }}
 
       # scripts/*.test.py 需要 Playwright 與本機瀏覽器，不在 CI 跑（見 CONTRIBUTING.md）
