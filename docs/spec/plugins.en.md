@@ -59,6 +59,7 @@ plugins/<name>/
 - **Not triggered by**: guests, MCP, schedules, automatic resume after a quota reset, workroom wake-ups, background forwarding, shell commands, Telegram sessions, or messages with only attachments.
 - **Replacement**: sending another message from the same chat view stops any plugin still running for the previous one. So does losing the connection.
 - **Launch**: `command` is executed directly, without a shell, in the session's working directory. It must be an executable.
+  That directory may be someone else's repo. If your plugin calls other programs, switch to its own folder first (`os.chdir`) or use full paths; otherwise Windows may run a file with the same name from that directory.
 - **Placeholders**: `command` and `args` accept `${CLAUDE_PLUGIN_ROOT}` (the plugin folder) and `${CLAUDE_PROJECT_DIR}` (the session's working directory). Environment variables with the same names are also set.
 - **`timeout`**: in seconds; default 30, maximum 120. On timeout the whole process tree is stopped.
 
@@ -80,6 +81,7 @@ plugins/<name>/
 | 0, `{"systemMessage":"..."}` | Shows the text, up to 10,000 characters. Plain text; Markdown and HTML are not rendered |
 | 0, with empty output, plain text, or no `systemMessage` | Shows nothing |
 | 2, or `{"decision":"block","reason":"..."}` | Shows the reason with a notice (in Chinese) that the plugin asked to block the message but it was already sent |
+| 2, with empty stdout and `No such file` or `can't open` in stderr | Treated as a missing program file: shows nothing; only logged |
 | Any other exit code, timeout, failure to start, invalid JSON | Shows nothing; only logged |
 
 The panel adjusts layout based on how lines start, and shows the text as is:

@@ -43,7 +43,7 @@ Every plugin SHALL be disabled until the owner enables it. The enabled state SHA
 - **THEN** the request SHALL be rejected and the enabled state SHALL remain unchanged
 
 ### Requirement: Plugins run once after an owner message is accepted
-The system SHALL run all enabled plugins in the background when it first accepts a non-empty text message sent by the owner from a chat connection, including mid-turn messages. The message SHALL be delivered unchanged without waiting for any plugin. The system SHALL NOT run plugins for resent requests with an already accepted `request_id`, rejected messages, guest messages, messages sent through MCP, scheduled runs, automatic quota resumes, room wake-ups, shell commands, or Telegram chat sessions.
+The system SHALL run all enabled plugins in the background when it first accepts a non-empty text message sent by the owner from a chat connection, including mid-turn messages. The message SHALL be delivered unchanged without waiting for any plugin. The system SHALL NOT run plugins for resent requests with an already accepted `request_id`, messages without a `request_id`, rejected messages, guest messages, messages sent through MCP, scheduled runs, automatic quota resumes, room wake-ups, shell commands, or Telegram chat sessions.
 
 #### Scenario: Slow plugin does not delay the message
 - **WHEN** an enabled plugin takes 10 seconds and the owner sends a message
@@ -58,7 +58,7 @@ The system SHALL run all enabled plugins in the background when it first accepts
 - **THEN** the enabled plugin SHALL run in both sessions
 
 #### Scenario: Newer message replaces the pending run
-- **WHEN** a second message is accepted on the same connection while plugins for the first are still running
+- **WHEN** a second message, including one with only attachments, is accepted on the same connection while plugins for the first are still running
 - **THEN** the system SHALL cancel the first plugin runs and SHALL NOT deliver their results
 
 ### Requirement: Claude Code compatible hook execution
@@ -73,7 +73,7 @@ The system SHALL start the hook executable directly without a shell, in the sess
 - **THEN** both processes SHALL be terminated and the sent message SHALL be unaffected
 
 ### Requirement: Hook output handling
-The system SHALL deliver a non-empty `systemMessage` from a hook that exits with code 0, limited to 10,000 characters, only to the connection that sent the message. Hook output SHALL NOT be stored, broadcast, or added to the model context. When a hook requests a block, the system SHALL deliver a notice stating that the message was already sent, together with the reason. Every other failure SHALL be written to the log without the prompt text and SHALL NOT be shown in the chat.
+The system SHALL deliver a non-empty `systemMessage` from a hook that exits with code 0, limited to 10,000 characters, only to the connection that sent the message. Hook output SHALL NOT be stored, broadcast, or added to the model context. When a hook requests a block, the system SHALL deliver a notice stating that the message was already sent, together with the reason. Exit code 2 with empty stdout and a stderr containing `No such file` or `can't open` SHALL be treated as a missing program file, which is a failure and not a block request. Every other failure SHALL be written to the log without the prompt text and SHALL NOT be shown in the chat.
 
 #### Scenario: Result mapping
 - **WHEN** a hook finishes
@@ -87,6 +87,7 @@ The system SHALL deliver a non-empty `systemMessage` from a hook that exits with
 | 0 | empty | empty | nothing |
 | 0 | `{"decision":"block","reason":"secret found"}` | empty | already-sent notice with `secret found` |
 | 2 | empty | `secret found` | already-sent notice with `secret found` |
+| 2 | empty | `can't open file 'x.py'` | nothing, warning logged |
 | 1 | empty | `traceback` | nothing, warning logged |
 
 ### Requirement: Plugin result panel
@@ -101,7 +102,7 @@ The chat view SHALL show plugin results above the message input as selectable pl
 - **THEN** the panel SHALL display it as literal text
 
 ### Requirement: English coach example plugin
-The repository SHALL include an example plugin that returns grammar problems and better word choices for an English prompt, with short reasons and word meanings in Traditional Chinese and one corrected sentence. The example SHALL NOT call a model when the prompt starts with `/`, contains Chinese, Japanese or Korean characters, or has fewer than three English words. It SHALL produce no output when nothing needs fixing. Its instruction text SHALL be an editable file inside the plugin folder.
+The repository SHALL include an example plugin that returns grammar problems and better word choices for an English prompt, with short reasons and word meanings in Traditional Chinese and one corrected sentence. The example SHALL NOT call a model when the prompt starts with `/`, contains Chinese, Japanese or Korean characters, or has fewer than three English words. It SHALL produce no output when nothing needs fixing. It SHALL NOT run a model CLI found in the session working directory, and SHALL move on to the next CLI when one does not reply in time. Its instruction text SHALL be an editable file inside the plugin folder.
 
 #### Scenario: Local filtering
 - **WHEN** the example receives a prompt from the example table

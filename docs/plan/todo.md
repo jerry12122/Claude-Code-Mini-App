@@ -5,7 +5,7 @@
 ---
 
 ## 🚀 待執行項目
-- [ ] 外掛：相容 Claude Code 的 `UserPromptSubmit` command hook，送出訊息後在輸入框上方顯示外掛訊息；範例為英文文法建議。已實作，待手機／Telegram WebView 實機驗收（格式見 [外掛](../spec/plugins.md)，提案見 `docs/spectra/changes/claude-hook-plugins/`）
+- [ ] 外掛：相容 Claude Code 的 `UserPromptSubmit` command hook，送出訊息後在輸入框上方顯示外掛訊息；範例為英文文法建議。已實作，待手機／Telegram WebView 實機驗收（格式見 [外掛](../spec/plugins.md)，提案見 `docs/spectra/changes/archive/2026-12-28-claude-hook-plugins/`）
 - [ ] 桌面版開機自動啟動：已實作（2026-12-23）。設定頁開關、`--autostart` 縮到系統匣、安裝程式選項；Windows 10／11 安裝版與便攜版實機驗收待補（見 [完成紀錄](done/desktop-autostart.md)）
 - [ ] 插話（#85）：7-1 共用骨架、Claude 與前端已實作。真實 CLI 對假 API 已確認回合中插話會在同一輪讀入並寫進對話紀錄；待使用者在本產品裡用已登入的 Claude 驗證畫面、重新整理與下一輪。7-2：Codex 改走 app-server `turn/steer`，agy ACP 用第二則 `session/prompt`；Cursor 與 agy `/compact`／legacy 不能插話。Kiro 本輪不做。真實已登入 CLI 與手機／Telegram／Windows 實機待使用者驗證。需求文件在草稿 PR 的 `docs/plan/todo/session-steer.md`
 - [ ] Agent 帳號（多帳號）：Claude／Codex 每個會話可選帳號與工作目錄；既有會話不能切換帳號。額度用完改為開新會話接手（見 [規劃](todo/agent-accounts.md)）；待驗：瀏覽器實際畫面

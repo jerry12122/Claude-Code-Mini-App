@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -150,6 +151,17 @@ func TestSlowPluginDoesNotDelayAndIsReplaced(t *testing.T) {
 	time.Sleep(2500 * time.Millisecond)
 	if c.count(pluginMessage("one")) > 0 {
 		t.Fatal("被取代的結果不該送出")
+	}
+}
+
+// 只有附件的訊息不跑外掛，但上一則的結果已經沒有地方顯示，要停掉。
+func TestAttachmentOnlyMessageCancelsPreviousPlugin(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h := &wsConn{connectionCtx: context.Background(), pluginCancel: cancel}
+	h.startPlugins(clientMsg{RequestID: "r2"})
+	if ctx.Err() == nil {
+		t.Fatal("上一則外掛應該被取消")
 	}
 }
 

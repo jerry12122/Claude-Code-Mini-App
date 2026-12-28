@@ -56,7 +56,6 @@
     - internal/ws/conn_steer.go
     - internal/ws/conn_setup.go
     - internal/ws/conn.go
-    - internal/ws/handler.go
     - internal/server/routes.go
     - internal/static/index.html
     - internal/static/js/chat/ChatView.js

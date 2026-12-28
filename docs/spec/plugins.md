@@ -57,6 +57,7 @@ plugins/<名稱>/
 - **不觸發**：訪客、MCP、排程、額度自動繼續、工作室喚醒、背景轉送、Shell 指令、Telegram 會話，以及只有附件的訊息。
 - **取代**：同一個聊天畫面送出下一則訊息時，上一則還沒跑完的外掛會被結束。連線中斷時也會。
 - **啟動**：直接執行 `command`，不經過 shell，工作目錄是會話的工作目錄。`command` 必須是執行檔。
+  工作目錄可能是別人的 repo：外掛裡要再呼叫其他程式時，先切到自己的資料夾（`os.chdir`）或用完整路徑，否則 Windows 可能執行到該目錄裡的同名檔案。
 - **佔位符**：`command` 與 `args` 可用 `${CLAUDE_PLUGIN_ROOT}`（外掛資料夾）與 `${CLAUDE_PROJECT_DIR}`（會話工作目錄），同名環境變數也會設定。
 - **`timeout`**：秒，預設 30，上限 120。逾時會結束整個程序樹。
 
@@ -78,6 +79,7 @@ plugins/<名稱>/
 | 0，`{"systemMessage":"..."}` | 顯示文字，最多 10,000 字元；純文字，不解析 Markdown 或 HTML |
 | 0，空白、純文字或沒有 `systemMessage` | 不顯示 |
 | 2，或 `{"decision":"block","reason":"..."}` | 顯示「外掛要求擋下這則訊息，但訊息已經送出」與原因 |
+| 2，stdout 空白，且 stderr 含 `No such file` 或 `can't open` | 當成找不到程式檔：不顯示，只寫日誌 |
 | 其他結束碼、逾時、無法啟動、無效 JSON | 不顯示，只寫日誌 |
 
 面板只依行首調整排版，文字照原樣顯示：
@@ -113,6 +115,8 @@ stdout 與 stderr 各保留前 64 KiB。結果只送到送出訊息的那個畫�
   ```
   echo {"prompt":"hello world"} | python hello.py
   ```
+
+  這是命令提示字元的寫法。PowerShell、macOS 與 Linux 要加引號：`echo '{"prompt":"hello world"}' | python hello.py`。
 
 - 用 `claude plugin validate <資料夾>` 檢查格式。
 

@@ -1,6 +1,9 @@
 """python test_coach.py          不呼叫真的模型，檢查程式流程
 python test_coach.py --live   用固定句子實際問每一家，換模型或更新 CLI 後跑（會用額度，約 20 秒）"""
+import os
+import subprocess
 import sys
+import tempfile
 import time
 import types
 from concurrent.futures import ThreadPoolExecutor
@@ -69,15 +72,32 @@ for reply, want in [
 ran = []
 
 
-def fake_run(cmd, **kwargs):
+def fake_run(cmd, text, limit):
     ran.append(cmd[0])
     ok = cmd[0] == works
     return types.SimpleNamespace(returncode=0 if ok else 1, stdout="<show>He went.</show>" if ok else "",
                                  stderr="ERROR: model not supported\nAvailable models:")
 
 
+# 卡住的 CLI 到時限就放棄，才輪得到下一家。
+start = time.time()
+stuck = coach.run([sys.executable, "-c", "import time; time.sleep(30)"], "", 1)
+assert stuck.returncode != 0 and "逾時" in coach.reason(stuck) and time.time() - start < 10, stuck
+
+# 會話資料夾裡的假 claude 不能被當成 CLI 執行。
+with tempfile.TemporaryDirectory() as repo:
+    for name in ("claude", "claude.cmd"):
+        with open(os.path.join(repo, name), "w") as f:
+            f.write("exit 1")
+        os.chmod(os.path.join(repo, name), 0o755)
+    env = {**os.environ, "PATH": coach.HERE, "PYTHONPATH": coach.HERE, "PYTHONDONTWRITEBYTECODE": "1"}
+    env.pop("NODEFAULTCURRENTDIRECTORYINEXEPATH", None)  # 有設就不會重現；Windows 複製出來的名稱是全大寫
+    found = subprocess.run([sys.executable, "-c", "import coach; print(coach.shutil.which('claude'))"], cwd=repo, env=env,
+                           capture_output=True, text=True)
+    assert found.stdout.strip() == "None", found
+
 coach.ask = real_ask
-coach.subprocess = types.SimpleNamespace(run=fake_run)
+coach.run = fake_run
 for installed, works, want_ran, want in [
     (["agy"], "agy", ["agy"], "He went."),
     (["claude", "codex", "agy"], "codex", ["claude", "codex"], "He went."),
