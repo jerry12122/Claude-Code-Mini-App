@@ -184,6 +184,7 @@ type serverMsg struct {
 	Author           string             `json:"author,omitempty"`          // 說話者暱稱；空字串＝擁有者。presence 事件中為事件主角
 	Kind             string             `json:"kind,omitempty"`            // user_message／sync：steer＝回合中插話
 	SteerSupported   *bool              `json:"steer_supported,omitempty"` // sync：這個會話的 runner 能不能插話
+	SideSupported    *bool              `json:"side_supported,omitempty"`  // sync：這條連線能不能側問
 	Online           []string           `json:"online,omitempty"`          // presence：目前在線名單
 	Handoff          *manualHandoffInfo `json:"handoff,omitempty"`         // type=handoff_available：自動交接未成功時的手動接手資訊
 

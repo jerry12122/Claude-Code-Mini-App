@@ -25,12 +25,18 @@ func (r *Runner) Name() string { return agent.TypeCodex }
 // SupportsSteer 表示 Codex 可用 app-server 的 turn/steer 把訊息追加進進行中的回合。
 func (r *Runner) SupportsSteer() bool { return true }
 
+// SupportsSide 表示 Codex 可用 app-server 的 thread/fork（ephemeral）回答側問。
+func (r *Runner) SupportsSide() bool { return true }
+
 // SetDefaultCollaborationMode 透過短命 codex app-server 將既定執行緒切回 Default 模式（不啟動新回合）。
 func (r *Runner) SetDefaultCollaborationMode(ctx context.Context, opts agent.RunOptions) error {
 	return runSetDefaultCollaborationMode(ctx, opts)
 }
 
 func (r *Runner) Run(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) error {
+	if opts.Side {
+		return r.runChatAppServer(ctx, opts, cb)
+	}
 	switch mode := optionExtraArg(opts.ExtraArgs, agent.ArgCodexMode); mode {
 	case "", "exec":
 		return r.runChatAppServer(ctx, opts, cb)

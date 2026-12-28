@@ -118,7 +118,7 @@ async function main() {
     pendingInput: null, session: { id: 's' }, composerSessionRef: { current: 's' }, pendingSendRef: { current: null },
     isDisabled: false, inputMode: 'agent', state: 'IDLE', canQueue: false,
     steerSupported: false, preferQueue: false,
-    shouldSteerSend: () => false,
+    shouldSteerSend: () => false, sideCommand: () => null,
     attachmentItemsRef: { current: [file] }, mentionChips: [{ id: 'target' }], mentionChipsRef: { current: [{ id: 'target' }] },
     input: 'original', inputRef: { current: 'original' }, isTGChat: false, sendFollowUntilRef: { current: 0 },
     flushOrToast: () => true, expandMentionPrompt: text => text, socketPayloadError: () => '',

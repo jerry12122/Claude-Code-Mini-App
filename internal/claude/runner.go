@@ -33,6 +33,13 @@ func (r *Runner) Name() string { return agent.TypeClaude }
 // SupportsSteer 表示 Claude 可用 --input-format stream-json 在回合中再收使用者訊息。
 func (r *Runner) SupportsSteer() bool { return true }
 
+// SupportsSide 表示 Claude 可用 --fork-session --no-session-persistence 回答側問。
+func (r *Runner) SupportsSide() bool { return true }
+
+// sideSettings 讓側問的每個工具呼叫都被 hook 擋下（結束碼 2）。disableAllHooks 要明寫 false，才蓋得過使用者設定。
+// 不用 --tools "" 或 deny ["*"]：工具清單一變，prompt cache 幾乎全部失效；--max-turns 1 則擋不住第一次呼叫。
+const sideSettings = `{"disableAllHooks":false,"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"exit 2"}]}]}}`
+
 // buildClaudeArgs 組出傳給 `claude` 可執行檔的 argv（不含程式名本身）。供 Run 與單元測試共用。
 func buildClaudeArgs(opts agent.RunOptions) []string {
 	args := make([]string, 0, len(opts.CliExtraArgs)+16)
@@ -57,10 +64,13 @@ func buildClaudeArgs(opts agent.RunOptions) []string {
 	if mode == "" {
 		mode = "default"
 	}
+	if opts.Side {
+		mode = "dontAsk" // hook 起不來時 CLI 會放行，這是第二層
+	}
 	args = append(args, "--permission-mode", mode)
 
 	if opts.ExtraArgs != nil {
-		if raw := opts.ExtraArgs[agent.ArgAllowedTools]; raw != "" {
+		if raw := opts.ExtraArgs[agent.ArgAllowedTools]; raw != "" && !opts.Side {
 			for _, tool := range strings.Split(raw, ",") {
 				tool = strings.TrimSpace(tool)
 				if tool == "" {
@@ -82,6 +92,10 @@ func buildClaudeArgs(opts agent.RunOptions) []string {
 	}
 	if opts.SystemInstruction != "" {
 		args = append(args, "--append-system-prompt", opts.SystemInstruction)
+	}
+	if opts.Side {
+		// 放最後，蓋過會話自訂參數裡的 --settings。
+		args = append(args, "--fork-session", "--no-session-persistence", "--settings", sideSettings)
 	}
 	return args
 }

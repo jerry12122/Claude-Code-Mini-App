@@ -43,6 +43,10 @@ const SLASH_COMMANDS = [
     command: '/compact',
     description: '壓縮目前上下文',
   },
+  {
+    command: '/btw',
+    description: '側問一句，不寫進對話，執行中也能用',
+  },
 ];
 
 function compactRejectCopy(agentType, inputMode, isGuest, providerSessionID) {

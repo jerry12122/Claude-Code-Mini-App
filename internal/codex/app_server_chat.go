@@ -96,6 +96,9 @@ func openChatThread(ctx context.Context, client *appServerClient, opts agent.Run
 	if err := client.initialize(ctx); err != nil {
 		return "", "", "", err
 	}
+	if opts.Side {
+		return openSideThread(ctx, client, opts)
+	}
 	reqModel := optionExtraArg(opts.ExtraArgs, agent.ArgModel)
 	reqEffort := optionExtraArg(opts.ExtraArgs, agent.ArgEffort)
 	model, effort := reqModel, reqEffort
@@ -143,6 +146,10 @@ func openChatThread(ctx context.Context, client *appServerClient, opts agent.Run
 }
 
 func startChatTurn(ctx context.Context, client *appServerClient, opts agent.RunOptions, threadID, model, effort string) (string, error) {
+	sandbox := "dangerFullAccess"
+	if opts.Side {
+		sandbox = "readOnly"
+	}
 	params := turnStartParams{
 		ThreadID: threadID,
 		Input: []turnInputTextItem{
@@ -151,7 +158,7 @@ func startChatTurn(ctx context.Context, client *appServerClient, opts agent.RunO
 		Model:          model,
 		Effort:         effort,
 		ApprovalPolicy: "never",
-		SandboxPolicy:  &sandboxPolicy{Type: "dangerFullAccess"},
+		SandboxPolicy:  &sandboxPolicy{Type: sandbox},
 	}
 	var res turnStartResult
 	if err := client.call(ctx, appServerMethodTurnStart, params, &res); err != nil {
