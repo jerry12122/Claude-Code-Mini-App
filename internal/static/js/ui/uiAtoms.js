@@ -56,7 +56,8 @@ function compactRejectCopy(agentType, inputMode, isGuest, providerSessionID) {
 
 /**
  * 依 agent_type 回傳可用的 permission_mode 下拉選項。
- * - Claude / Cursor: default / acceptEdits / bypassPermissions
+ * - Claude: default / acceptEdits / auto / bypassPermissions
+ * - Cursor: default / acceptEdits / bypassPermissions
  * - Antigravity: default / acceptEdits / plan / bypassPermissions（對應 --mode／--dangerously-skip-permissions）
  * - Codex: 暫不支援
  * 所有值共用 DB 欄位 `permission_mode`，後端各 runner 自行解釋。
@@ -83,9 +84,12 @@ function permModeOptionsFor(agentType) {
   return [
     { value: 'default', label: '預設' },
     { value: 'acceptEdits', label: '自動編輯' },
+    ...(t === 'claude' ? [{ value: 'auto', label: '自動審查' }] : []),
     { value: 'bypassPermissions', label: '跳過授權 ⚠️' },
   ];
 }
+
+const AUTO_MODE_HINT = '由模型審查後自動執行。不是沙盒：工作目錄內的檔案改動不會審查。';
 
 /** 切換 agent_type 時，若舊的 mode 在新 agent 下不合法，退回 default。 */
 function normalizePermMode(agentType, mode) {
@@ -102,7 +106,7 @@ function PermModeSwitch({ agentType, value, onChange, disabled, title }) {
   const t = String(agentType || 'claude').toLowerCase();
   const ariaLabel =
     title || (t === 'antigravity' ? 'Antigravity 核准模式' : '權限模式');
-  return (
+  return (<>
     <div
       role="radiogroup"
       aria-label={ariaLabel}
@@ -137,7 +141,8 @@ function PermModeSwitch({ agentType, value, onChange, disabled, title }) {
         );
       })}
     </div>
-  );
+    {value === 'auto' && <p className="mt-1 text-xs text-ra-warn">{AUTO_MODE_HINT}</p>}
+  </>);
 }
 
 /** 下拉選單右側的自訂 chevron（蓋掉瀏覽器原生箭頭，appearance-none 後手畫一個） */
@@ -189,8 +194,13 @@ function PermModeSelect({ agentType, value, onChange, disabled, title, id, class
     title || (t === 'antigravity' ? 'Antigravity 核准模式' : '權限模式');
   const selectId = id || `perm-mode-select-${t}`;
   const danger = value === 'bypassPermissions' || value === 'yolo';
-  if (sheet) return <ComposerToolChoice id={selectId} label="權限" value={value} options={opts} onChange={onChange} disabled={disabled} danger={danger} sheet={sheet} />;
-  return (
+  // 輸入列的精簡選單與手機工具面板放不下常駐說明，選到時用提示列講。
+  const pick = (next) => {
+    if (next === 'auto' && (compact || sheet)) showToast(AUTO_MODE_HINT, { duration: 6000 });
+    onChange(next);
+  };
+  if (sheet) return <ComposerToolChoice id={selectId} label="權限" value={value} options={opts} onChange={pick} disabled={disabled} danger={danger} sheet={sheet} />;
+  return (<>
     <div className={selectWrapClass(compact, className)}>
       <span className="ra-select-label" aria-hidden="true">權限</span>
       <select
@@ -198,7 +208,7 @@ function PermModeSelect({ agentType, value, onChange, disabled, title, id, class
         aria-label={ariaLabel}
         value={value}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => pick(e.target.value)}
         className={selectClass(compact, danger, className)}
       >
         {opts.map((opt) => (
@@ -207,7 +217,8 @@ function PermModeSelect({ agentType, value, onChange, disabled, title, id, class
       </select>
       <SelectChevron danger={danger} compact={compact} />
     </div>
-  );
+    {value === 'auto' && !compact && <p className="mt-1 text-xs text-ra-warn">{AUTO_MODE_HINT}</p>}
+  </>);
 }
 
 const MODEL_OPTIONS_EVENT = 'miniapp:model-options';

@@ -124,7 +124,7 @@ type createSessionIn struct {
 	WorkDir        string `json:"work_dir" jsonschema:"session 執行的工作目錄（絕對路徑）"`
 	Name           string `json:"name,omitempty" jsonschema:"顯示名稱，留空則自動產生"`
 	AgentType      string `json:"agent_type,omitempty" jsonschema:"claude/cursor/kiroacp/codex，預設 claude"`
-	PermissionMode string `json:"permission_mode,omitempty" jsonschema:"default/acceptEdits/bypassPermissions，預設 default"`
+	PermissionMode string `json:"permission_mode,omitempty" jsonschema:"default/acceptEdits/auto(僅 claude)/bypassPermissions，預設 default"`
 	Profile        string `json:"profile,omitempty" jsonschema:"agent 帳號名稱（見 list_profiles），留空用預設帳號（沒有預設帳號時用伺服器預設登入），@server 指定伺服器預設登入；只有 claude、codex 支援"`
 }
 
@@ -655,7 +655,7 @@ func (d *deps) respondPermission(_ context.Context, _ *gomcp.CallToolRequest, in
 
 type setPermissionModeIn struct {
 	SessionID string `json:"session_id"`
-	Mode      string `json:"mode" jsonschema:"default/acceptEdits/bypassPermissions"`
+	Mode      string `json:"mode" jsonschema:"default/acceptEdits/auto(僅 claude)/bypassPermissions"`
 }
 
 func (d *deps) setPermissionMode(_ context.Context, _ *gomcp.CallToolRequest, in setPermissionModeIn) (*gomcp.CallToolResult, okOut, error) {

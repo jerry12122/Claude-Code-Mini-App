@@ -12,8 +12,10 @@ func PermissionModes(agentType string) []string {
 		return []string{"default", "bypassPermissions"}
 	case TypeKiro, TypeCodex, TypeTelegram:
 		return []string{"default"}
-	default:
+	case TypeCursor:
 		return []string{"default", "acceptEdits", "bypassPermissions"}
+	default: // claude
+		return []string{"default", "acceptEdits", "auto", "bypassPermissions"}
 	}
 }
 

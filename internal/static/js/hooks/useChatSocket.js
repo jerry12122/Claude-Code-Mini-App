@@ -108,6 +108,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   };
   const [permTools, setPermTools] = useState([]);
   const [permRetryTools, setPermRetryTools] = useState(false);
+  const [permNoAllow, setPermNoAllow] = useState(false);
   const [mode, setMode]           = useState(() => normalizePermMode(agentType, session.permission_mode || 'default'));
   const [modelSel, setModelSel]   = useState(() => session.model || '');
   const [effortSel, setEffortSel] = useState(() => session.effort || '');
@@ -234,6 +235,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     setCodexMode(session.codex_mode === 'questions' ? 'questions' : 'exec');
     clearCodexModeRequest();
     setPermRetryTools(false);
+    setPermNoAllow(false);
     setShellRequest(null);
     setQueue([]);
     clearQueueRunNow();
@@ -906,6 +908,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
         if (msg.type === 'permission_request') {
           setPermTools(msg.tools || []);
           setPermRetryTools(msg.retry_tools === true);
+          setPermNoAllow(msg.no_allow === true);
         }
 
         if (msg.type === 'message_result_text') {
@@ -1402,7 +1405,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     state,
     codexMode, codexModePending, changeCodexMode,
     accountOffer, setAccountOffer,
-    permTools, setPermTools, permRetryTools,
+    permTools, setPermTools, permRetryTools, permNoAllow,
     question, questionError, secretState,
     pluginState, setPluginState,
     mode, setMode,

@@ -717,6 +717,7 @@ function renderMarkdownHTML(html, isStreaming, trustedCode = false) {
 const PERM_MODE_LABEL = {
   default: '預設',
   acceptEdits: '自動編輯',
+  auto: '自動審查',
   bypassPermissions: '⚠️ 跳過授權',
   auto_edit: '自動編輯',
   yolo: '⚠️ YOLO（全自動）',

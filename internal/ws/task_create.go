@@ -323,6 +323,8 @@ func permissionSkipAuth(mode string) bool {
 func permissionRank(mode string) int {
 	switch strings.TrimSpace(mode) {
 	case "bypassPermissions", "yolo":
+		return 3
+	case "auto":
 		return 2
 	case "acceptEdits", "plan":
 		return 1

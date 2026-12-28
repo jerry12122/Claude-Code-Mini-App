@@ -74,7 +74,7 @@ function QuestionCard({ question, error, canAct, connected, send }) {
 /** 聊天頁與工作室共用既有會話的授權／問答，不建立新的任務。 */
 function SessionActionCards({ socket, canAct = true, isGuest = false }) {
   const { state, question, questionError, permTools, setPermTools, permRetryTools,
-    shellPendingCmd, setShellPendingCmd, shellType, shellRequest, connected, send, commitPermMode } = socket;
+    shellPendingCmd, setShellPendingCmd, shellType, shellRequest, connected, send, commitPermMode, permNoAllow: autoReview } = socket;
   const [shellConfirmPending, setShellConfirmPending] = useState(false);
   const actionLock = useRef(false);
   const sendOrToast = (message) => {
@@ -86,6 +86,21 @@ function SessionActionCards({ socket, canAct = true, isGuest = false }) {
     if (actionLock.current) return;
     actionLock.current = true;
     if (!sendOrToast({ type: 'allow_once', tools: permTools.map(t => t.tool_name) })) {
+      actionLock.current = false;
+      return;
+    }
+    setPermTools([]);
+  };
+
+  const handleForceRetry = async () => {
+    const ok = await askConfirm({
+      title: '這一回合跳過授權重跑？',
+      description: '重跑的這一回合完全不審查，Claude 做的任何動作都會直接執行，不限於上面列出的。下一回合恢復自動審查。',
+      confirmLabel: '跳過授權重跑',
+    });
+    if (!ok || actionLock.current) return;
+    actionLock.current = true;
+    if (!sendOrToast({ type: 'force_retry' })) {
       actionLock.current = false;
       return;
     }
@@ -179,19 +194,30 @@ function SessionActionCards({ socket, canAct = true, isGuest = false }) {
           <div className="ra-enter-up rounded-xl border border-yellow-700 bg-yellow-950/40 px-4 py-3 text-sm">
             <div className="text-yellow-400 font-semibold mb-2">需要授權</div>
             {permTools.map((t, i) => <PermToolDetail key={i} tool={t} />)}
-            {permRetryTools && (
+            {autoReview && (
+              <div className="mt-2 text-xs text-yellow-200/90">
+                自動審查擋下了以上動作，這個模式無法個別放行。{isGuest ? '需要由會話擁有者處理。' : '可以讓這一回合跳過授權重跑，或按「關閉」。'}
+              </div>
+            )}
+            {permRetryTools && !autoReview && (
               <div className="mt-2 text-xs text-yellow-200/90">
                 允許後會重試任務，並在本次重試中放行以上工具，不限於畫面上的單一操作。這次允許不會永久記住。
               </div>
             )}
             {!canAct && <div className="mt-2 text-xs text-yellow-200/70">等待有權限的人處理…</div>}
             <div className={canAct ? 'flex flex-wrap gap-2 mt-3' : 'hidden'}>
-              <button type="button" disabled={!connected} onClick={handleAllowOnce}
+              {!autoReview && <button type="button" disabled={!connected} onClick={handleAllowOnce}
                 className="min-h-11 px-3 py-1.5 bg-yellow-700 hover:bg-yellow-600 text-white rounded-lg text-xs">
                 {permRetryTools ? '允許工具並重試' : '允許此操作'}
-              </button>
+              </button>}
+              {autoReview && !isGuest && (
+                <button type="button" disabled={!connected} onClick={handleForceRetry}
+                  className="min-h-11 px-3 py-1.5 bg-orange-700 hover:bg-orange-600 text-white rounded-lg text-xs">
+                  跳過授權重跑
+                </button>
+              )}
               {/* 切到 acceptEdits 只對編輯類工具有效；Bash 等會再被拒一次，所以只在全是編輯工具時顯示 */}
-              {!isGuest && permTools.every((t) => EDIT_TOOL_NAMES.has(t.tool_name)) && (
+              {!autoReview && !isGuest && permTools.every((t) => EDIT_TOOL_NAMES.has(t.tool_name)) && (
                 <button type="button" disabled={!connected} onClick={() => handlePermModeCommitNow('acceptEdits')}
                   className="min-h-11 px-3 py-1.5 bg-orange-700 hover:bg-orange-600 text-white rounded-lg text-xs">
                   允許並自動允許編輯
@@ -199,7 +225,7 @@ function SessionActionCards({ socket, canAct = true, isGuest = false }) {
               )}
               <button type="button" disabled={!connected} onClick={handleDenyOnce}
                 className="min-h-11 px-3 py-1.5 bg-red-900 hover:bg-red-800 text-red-100 rounded-lg text-xs">
-                拒絕
+                {autoReview ? '關閉' : '拒絕'}
               </button>
             </div>
           </div>

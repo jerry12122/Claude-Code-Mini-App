@@ -100,7 +100,7 @@ func (h *wsConn) restoreState() {
 	}
 
 	if h.isClaude && h.sess.PendingDenials != "" {
-		h.send(serverMsg{Type: "permission_request", Tools: json.RawMessage(h.sess.PendingDenials), RetryTools: true})
+		h.send(retryPermissionMsg(h.database, h.sessionID, json.RawMessage(h.sess.PendingDenials)))
 		slog.Info(fmt.Sprintf("[ws] restored pending_denials session=%s", h.sessionID))
 	}
 	if tools, ok := permPending(h.sessionID); ok {

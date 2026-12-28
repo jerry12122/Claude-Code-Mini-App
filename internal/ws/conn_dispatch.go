@@ -65,6 +65,8 @@ func (h *wsConn) handleMsg(msg clientMsg) {
 		h.onShellCancel()
 	case "question_answer":
 		h.onQuestionAnswer(msg)
+	case "force_retry":
+		h.onForceRetry()
 	case "allow_once":
 		h.onAllowOnce(msg)
 	case "deny_once":
