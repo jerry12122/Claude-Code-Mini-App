@@ -8,7 +8,10 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# 外掛在會話的工作目錄啟動，而 Windows 找執行檔會先看目前資料夾：不換掉的話，別人 repo 裡的假 claude.cmd 會被執行。
+os.chdir(HERE)
 AGENTS = ["claude", "codex", "agy"]  # 依序試，用第一個能用的；想固定用哪一家就只留它
+LIMITS = {"claude": 15, "codex": 20, "agy": 60}  # 秒；總和要小於 hooks.json 的 timeout，才來得及換下一家
 MODEL = "sonnet"  # 只用在 claude，其他用它們自己的預設模型
 # 固定規則放程式裡，使用者改 instruction.txt 時不會弄壞輸出：模型可以先想，只取標籤內的內容。
 ENVELOPE = (
@@ -39,6 +42,22 @@ def command(agent):
     return ["--mode", "plan", "--sandbox", "--output-format", "text"]
 
 
+def run(cmd, text, limit):
+    """跑一家 CLI；到時限就結束它，當成失敗。"""
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            encoding="utf-8", errors="replace", cwd=tempfile.gettempdir())
+    try:
+        out, err = proc.communicate(text, timeout=limit)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":  # .cmd 啟動檔底下還有子程序，只結束外層會繼續等它們
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+        else:
+            proc.kill()
+        proc.communicate()
+        return subprocess.CompletedProcess(cmd, 1, "", f"逾時（{limit} 秒沒有回覆）")
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
 def reason(result):
     """從 CLI 的輸出挑一行當失敗原因：各家位置不同，stdout 沒有就找 stderr 裡最後一行像錯誤的。"""
     if result.returncode == 0:
@@ -61,8 +80,7 @@ def ask(prompt, agents):
             failed.append(f"{agent}：沒有安裝")
             continue
         # 指示和原文都走 stdin：Windows 的 .cmd 啟動檔會把參數裡的尖括號當成重新導向。
-        result = subprocess.run([path, *command(agent)], input=f"{instruction}\n\n<prompt>\n{prompt}\n</prompt>", capture_output=True,
-                                encoding="utf-8", errors="replace", cwd=tempfile.gettempdir())
+        result = run([path, *command(agent)], f"{instruction}\n\n<prompt>\n{prompt}\n</prompt>", LIMITS[agent])
         if result.returncode == 0 and "<show>" in result.stdout:
             return result.stdout, failed
         failed.append(f"{agent}：{reason(result)}")

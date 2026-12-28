@@ -7,8 +7,8 @@
 - Python 3
 - `claude`、`codex`、`agy` 至少一個已安裝並登入（建議由它產生，會用到它的額度）
 
-伺服器上有哪個就用哪個，和你在哪一種會話打字無關。依 `claude` → `codex` → `agy` 的順序試，沒裝或失敗（沒登入、模型下架）就換下一個，全部不行時面板會列出各家的原因。
-實測 `claude` 約 3 秒，`codex` 約 8 到 10 秒，`agy` 約 16 到 19 秒。沒有支援 Cursor 和 Kiro。
+伺服器上有哪個就用哪個，和你在哪一種會話打字無關。依 `claude` → `codex` → `agy` 的順序試，沒裝或失敗（沒登入、模型下架、太久沒回覆）就換下一個，全部不行時面板會列出各家的原因。
+實測 `claude` 約 3 秒，`codex` 約 8 到 10 秒，`agy` 約 16 到 40 秒。沒有支援 Cursor 和 Kiro。
 
 ## 安裝
 
@@ -25,6 +25,7 @@
 | 哪些訊息要跳過 | `coach.py` 的 `should_check` |
 | 用哪一家、先後順序 | `coach.py` 的 `AGENTS` |
 | `claude` 使用的模型 | `coach.py` 的 `MODEL` |
+| 每一家最多等多久 | `coach.py` 的 `LIMITS`，總和要小於 `hooks/hooks.json` 的 `timeout` |
 
 存檔後下一則訊息就生效，不必重啟。
 
