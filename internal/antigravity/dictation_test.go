@@ -388,7 +388,7 @@ func TestDictationKeepsOnePreparedProcess(t *testing.T) {
 	waitFor(t, "第一個預備完成", func() bool { return len(eventsOf(log, "session/set_model")) == 1 })
 	d.Prepare(testModel)
 	waitFor(t, "舊的收拾掉", func() bool { return len(eventsOf(log, "clean")) == 1 })
-	waitFor(t, "第二個啟動", func() bool { return len(eventsOf(log, "start")) == 2 })
+	waitFor(t, "第二個預備完成", func() bool { return len(eventsOf(log, "session/set_model")) == 2 })
 	if clean := checkNothingLeft(t, d, log); len(clean) != 2 {
 		t.Fatalf("清理=%+v", clean)
 	}
