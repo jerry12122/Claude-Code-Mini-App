@@ -148,7 +148,7 @@ function SessionActionCards({ socket, canAct = true, isGuest = false }) {
   }, [shellConfirmPending]);
   return (<>
         {/* Shell 指令批准對話框 */}
-        {state === 'SHELL_AWAITING_APPROVAL' && shellPendingCmd && canAct && (
+        {state === 'SHELL_AWAITING_APPROVAL' && shellPendingCmd && canAct && !isGuest && (
           <div className="ra-enter-up rounded-xl border border-amber-700/60 bg-amber-950/30 px-4 py-3 text-sm">
             <div className="text-amber-400 font-semibold mb-2">⚠️ 即將執行 Shell 指令</div>
             <div className="text-gray-400 text-xs mb-1">Shell：{shellPendingCmd.shell_type || shellType}</div>
@@ -205,7 +205,7 @@ function SessionActionCards({ socket, canAct = true, isGuest = false }) {
           </div>
         )}
 
-        {state === 'AWAITING_SHELL_CONFIRM' && shellRequest && canAct && (
+        {state === 'AWAITING_SHELL_CONFIRM' && shellRequest && canAct && !isGuest && (
           <div className="ra-enter-up rounded-xl border border-orange-700/90 bg-orange-950/35 px-4 py-3 text-sm">
             <div className="text-orange-300 font-semibold mb-2">允許執行 Shell 指令？</div>
             <div className="text-gray-200 text-xs font-mono break-words mb-1 whitespace-pre-wrap">{shellRequest.line}</div>

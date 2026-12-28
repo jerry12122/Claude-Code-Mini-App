@@ -19,6 +19,12 @@ func (h *wsConn) handleMsg(msg clientMsg) {
 	}
 	defer unlock()
 
+	// Shell 直接在主機上執行，不經過 agent 的權限模式：只給擁有者，訪客畫面也沒有開關。
+	if h.isGuest && (strings.HasPrefix(msg.Type, "shell_") || msg.Type == "set_input_mode") {
+		h.send(serverMsg{Type: "error", Content: "訪客無法使用 Shell"})
+		return
+	}
+
 	switch msg.Type {
 	case "room_drain":
 		h.onRoomDrain()
