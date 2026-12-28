@@ -5,6 +5,8 @@
 ---
 
 ## 🚀 待執行項目
+- [ ] Telegram 授權按鈕與側問（`/btw`）：已實作並合併（2026-12-28，#130、#131）。真實 Claude 與 Antigravity 搭配假的 Bot API 已驗；待真實 Telegram 與手機驗收：允許一次、拒絕、App 先回答、超長內容、App 鎖定，以及手機上的側問浮層
+- [ ] Antigravity 在 `default` 模式改檔不會詢問：2026-12-28 實測，執行指令會要求授權，改檔不會，與下方「授權每次都問」不符。待決定要在介面說明或改用其他限制
 - [ ] 外掛：相容 Claude Code 的 `UserPromptSubmit` command hook，送出訊息後在輸入框上方顯示外掛訊息；範例為英文文法建議。已實作，待手機／Telegram WebView 實機驗收（格式見 [外掛](../spec/plugins.md)，提案見 `docs/spectra/changes/archive/2026-12-28-claude-hook-plugins/`）
 - [ ] 桌面版開機自動啟動：已實作（2026-12-23）。設定頁開關、`--autostart` 縮到系統匣、安裝程式選項；Windows 10／11 安裝版與便攜版實機驗收待補（見 [完成紀錄](done/desktop-autostart.md)）
 - [ ] 插話（#85）：7-1 共用骨架、Claude 與前端已實作。真實 CLI 對假 API 已確認回合中插話會在同一輪讀入並寫進對話紀錄；待使用者在本產品裡用已登入的 Claude 驗證畫面、重新整理與下一輪。7-2：Codex 改走 app-server `turn/steer`，agy ACP 用第二則 `session/prompt`；Cursor 與 agy `/compact`／legacy 不能插話。Kiro 本輪不做。真實已登入 CLI 與手機／Telegram／Windows 實機待使用者驗證。需求文件在草稿 PR 的 `docs/plan/todo/session-steer.md`
