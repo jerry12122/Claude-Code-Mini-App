@@ -95,7 +95,7 @@ function VoiceButton({ voice, disabled = false }) {
   if (!voice.visible) return null;
   return (
     <button type="button" aria-label="語音輸入" title="語音輸入" onClick={voice.start} disabled={disabled}
-      className="shrink-0 flex items-center justify-center w-8 h-8 rounded-[8px] text-ra-t3 transition-colors hover:bg-ra-raised hover:text-violet-300 disabled:opacity-40">
+      className="shrink-0 flex items-center justify-center w-8 h-8 rounded-full text-ra-t3 transition-colors hover:bg-ra-raised hover:text-violet-300 disabled:opacity-40">
       <RaIcon name="mic" className="h-4 w-4" />
     </button>
   );
