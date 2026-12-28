@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -89,10 +90,18 @@ func fakeDictation(mode string) {
 		os.Exit(5)
 	}
 	dir, _ := os.Getwd()
+	if os.Args[1] == "tool" { // 扮演 agy 自己啟動的 MCP 工具：主程序結束後還會活著
+		dictationLog(dictationEvent{Event: "start", Dir: dir, Addr: ln.Addr().String()})
+		time.Sleep(20 * time.Second)
+		return
+	}
 	files, _ := os.ReadDir(dir)
 	starts := len(eventsOf(log, "start"))
 	session := fmt.Sprintf("voice-%d", starts+1)
 	dictationLog(dictationEvent{Event: "start", Args: os.Args[1:], Dir: dir, Files: len(files), ID: session, Addr: ln.Addr().String()})
+	if has("starts-tool") {
+		_ = exec.Command(os.Args[0], "tool").Start()
+	}
 	if has("dies-first") && starts == 0 {
 		os.Exit(1)
 	}
@@ -348,6 +357,35 @@ func TestDictationCancelledRequestIsCleaned(t *testing.T) {
 	if clean := checkNothingLeft(t, d, log); len(clean) != 1 || clean[0].Alive {
 		t.Fatalf("清理=%+v", clean)
 	}
+}
+
+// 對話建立後、拿到編號前就取消，也不能留下空對話。
+func TestDictationCancelledWhileOpeningIsCleaned(t *testing.T) {
+	d, log := newDictationTest(t, "slow-start")
+	d.Prepare(testModel)
+	waitFor(t, "開始建立對話", func() bool { return len(eventsOf(log, "session/new")) == 1 })
+	d.Discard()
+	if clean := checkNothingLeft(t, d, log); len(clean) != 1 {
+		t.Fatalf("清理=%+v", clean)
+	}
+}
+
+func TestDictationUnavailableModelIsCleaned(t *testing.T) {
+	d, log := newDictationTest(t, "ok")
+	if _, err := d.Transcribe(context.Background(), "gone", nil, []byte("sound"), "audio/mp4"); err == nil {
+		t.Fatal("模型不存在應回錯誤")
+	}
+	if clean := checkNothingLeft(t, d, log); len(clean) != 1 {
+		t.Fatalf("清理=%+v", clean)
+	}
+}
+
+func TestDictationStopsToolsStartedByCLI(t *testing.T) {
+	d, log := newDictationTest(t, "starts-tool")
+	d.Prepare(testModel)
+	waitFor(t, "工具啟動", func() bool { return len(eventsOf(log, "start")) == 2 })
+	waitFor(t, "預備完成", func() bool { return len(eventsOf(log, "session/set_model")) == 1 })
+	checkNothingLeft(t, d, log)
 }
 
 func TestDictationCleanupRetriesOnce(t *testing.T) {

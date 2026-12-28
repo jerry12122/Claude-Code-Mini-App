@@ -63,7 +63,7 @@ The system SHALL provide a voice plugin page with a provider selector offering, 
 | vocabulary | 200 terms of 50 characters | 201 terms, one term of 51 characters |
 
 ### Requirement: Antigravity subscription transcription
-When Antigravity subscription is selected, the system SHALL transcribe through the unmodified Antigravity CLI installed on the server, using the login already held by that CLI, and SHALL NOT read or store its credentials. No API key SHALL be required. Each recording SHALL use its own CLI process and conversation, started in an empty temporary folder without MCP servers and with telemetry disabled. The system SHALL delete the CLI conversation it created, and only that conversation, after the process ends.
+When Antigravity subscription is selected, the system SHALL transcribe through the unmodified Antigravity CLI installed on the server, using the login already held by that CLI, and SHALL NOT read or store its credentials. No API key SHALL be required. Each recording SHALL use its own CLI process and conversation, started in an empty temporary folder with telemetry disabled and without any MCP server supplied by the system. MCP servers that the CLI starts from the user's own configuration SHALL be stopped together with the process. The system SHALL delete the CLI conversation it created, and only that conversation, after the process ends.
 
 #### Scenario: Transcribe with an existing login
 - **WHEN** the owner selects Antigravity subscription on a server where the CLI is installed and logged in
