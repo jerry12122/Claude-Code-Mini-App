@@ -181,13 +181,14 @@ function useVoiceInput(sessionId, { guest, inputMode, textareaRef, setInput }) {
   insertRef.current = (text) => {
     const el = textareaRef.current;
     let cursor = 0;
-    setInput((value) => {
+    // 等文字真的進輸入框才移動游標，否則位置會錯。
+    ReactDOM.flushSync(() => setInput((value) => {
       const next = insertTranscript(value, el?.selectionStart ?? value.length, el?.selectionEnd ?? value.length, text);
       cursor = next.cursor;
       return next.text;
-    });
+    }));
     // 只移動游標、不搶焦點，手機才不會彈出鍵盤。
-    requestAnimationFrame(() => textareaRef.current?.setSelectionRange(cursor, cursor));
+    el?.setSelectionRange(cursor, cursor);
   };
   useEffect(() => {
     rec.view = (text) => insertRef.current(text);

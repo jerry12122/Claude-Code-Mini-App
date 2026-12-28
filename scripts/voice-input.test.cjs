@@ -277,6 +277,7 @@ test('ChatView 接上錄音器', () => {
   assert.match(chat, /<VoiceButton /);
   assert.match(chat, /<VoiceBar /);
   assert.match(chat, /onKeyDown=\{voice\.active \? undefined : handleKeyDown\}/, '錄音中按 Enter 不會送出半則草稿');
+  assert.ok(chat.indexOf('<VoiceButton') < chat.indexOf('onClick={handleInterrupt}'), '麥克風不在停止與送出中間，避免按錯');
 });
 
 // ── 真瀏覽器：外掛頁、設定頁、輸入框 ─────────────────────────────

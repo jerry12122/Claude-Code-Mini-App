@@ -489,7 +489,7 @@
       gap: 6px 10px;
       background: oklch(var(--ra-card));
       border: 1px solid oklch(var(--ra-line));
-      border-radius: 14px;
+      border-radius: 24px;
       padding: 8px 12px;
       min-width: 0;
     }
@@ -654,8 +654,8 @@
     }
     html.ra-kb-open .ra-dialog-settings.mobile { height: var(--ra-vvh, 100dvh); max-height: var(--ra-vvh, 100dvh); margin-top: var(--ra-vvt, 0px); }
     .ra-composer-plus, .ra-tools-icon { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex-shrink: 0; border: 0; border-radius: 12px; background: transparent; color: oklch(var(--ra-t3)); cursor: pointer; }
-    .ra-composer-plus { grid-column: 1; grid-row: 1; align-self: end; }
-    .ra-chat-composer .ra-cmd-bar:has(> .ra-composer-plus) { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: end; border-radius: 16px; gap: 0 4px; padding: 4px; }
+    .ra-composer-plus { grid-column: 1; grid-row: 1; align-self: end; border-radius: 50%; }
+    .ra-chat-composer .ra-cmd-bar:has(> .ra-composer-plus) { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: end; border-radius: 27px; gap: 0 4px; padding: 4px; }
     .ra-cmd-bar:has(> .ra-composer-plus) .ra-composer-input { grid-column: 2; grid-row: 1; align-self: center; }
     .ra-cmd-bar:has(> .ra-composer-plus) .ra-composer-actions { grid-column: 3; grid-row: 1; }
     .ra-cmd-bar:has(> .ra-composer-plus) .ra-composer-spacer { display: none; }
@@ -843,8 +843,6 @@
       section[aria-label="即時執行狀態"] { padding: 10px 16px 4px; border-top: 1px solid oklch(var(--ra-line-soft) / 0.65); }
       section[aria-label="即時執行狀態"] + .ra-chat-composer { border-top: 0; padding-top: 6px; }
       body .ra-chat-composer { padding-left: 12px; padding-right: 12px; }
-      body .ra-composer-actions { gap: 4px; }
-      .ra-composer-actions > button { border-radius: 12px; }
       .ra-composer-actions > button[aria-label="中斷"] { background: rgb(var(--red-400) / 0.1); color: rgb(var(--red-300)); border: 1px solid rgb(var(--red-400) / 0.2); }
       .ra-composer-actions > button[aria-label="再按一次強制停止"] { border: 1px solid rgb(var(--red-400)); }
       .ra-composer-actions > button > svg { width: 18px; height: 18px; }
@@ -852,7 +850,7 @@
         display: grid;
         grid-template-columns: 44px minmax(0, 1fr) auto;
         align-items: end;
-        border-radius: 16px;
+        border-radius: 27px;
         gap: 0 4px;
         padding: 4px;
       }
@@ -995,9 +993,9 @@
       overscroll-behavior-y: contain;
     }
     .ra-plugin-panel { --ra-plugin-bg: var(--ra-card); margin-bottom: 12px; overflow: hidden; border: 1px solid oklch(var(--ra-line)); border-radius: 16px; background: oklch(var(--ra-plugin-bg)); }
-    /* 下一個就是輸入框時，面板墊到輸入框後面；中間有佇列、附件還原等提示就維持分開（@ 選單是浮層，不算）。 */
-    .ra-plugin-panel:has(+ div > :is(.ra-cmd-bar:first-child, [role="listbox"]:first-child + .ra-cmd-bar)) {
-      --ra-plugin-bg: var(--ra-sunken); margin-bottom: -16px; padding-bottom: 16px; border-bottom: 0; border-radius: 16px 16px 0 0;
+    /* 下一個就是輸入框時，面板墊到輸入框後面；中間有佇列、附件還原等提示就維持分開（@ 選單是浮層、語音狀態是隱藏文字，不算）。 */
+    .ra-plugin-panel:has(+ div > .ra-cmd-bar:nth-child(1 of :not(.sr-only, [role="listbox"]))) {
+      --ra-plugin-bg: var(--ra-sunken); margin-bottom: -28px; padding-bottom: 28px; border-bottom: 0; border-radius: 16px 16px 0 0;
     }
     /* 外掛面板：下方還有內容時，底緣淡入底色提示可以捲。不支援 scroll() 時只是少了提示。 */
     @supports (animation-timeline: scroll()) {

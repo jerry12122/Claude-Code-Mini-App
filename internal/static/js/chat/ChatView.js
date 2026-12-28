@@ -1614,7 +1614,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                       disabled={sending || isDisabled}
                       aria-label="附加圖片或檔案"
                       title="附加圖片或檔案"
-                      className={sheet ? 'ra-tool-row ra-tool-attach' : 'shrink-0 flex items-center justify-center w-8 h-8 rounded-[8px] text-ra-t3 hover:bg-ra-raised hover:text-violet-300 disabled:opacity-40 transition-colors'}>
+                      className={sheet ? 'ra-tool-row ra-tool-attach' : 'shrink-0 flex items-center justify-center w-8 h-8 rounded-full text-ra-t3 hover:bg-ra-raised hover:text-violet-300 disabled:opacity-40 transition-colors'}>
                       {uploading ? (
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="w-4 h-4 animate-spin motion-reduce:animate-none" aria-hidden="true">
                           <path d="M21 12a9 9 0 1 1-6.22-8.56" />
@@ -1678,19 +1678,20 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
               {/* 把中斷／送出推到按鈕列右側 */}
               <div className="ra-composer-spacer flex-1" aria-hidden="true" />
               <div className="ra-composer-actions flex shrink-0 items-center gap-2">
+                {/* 麥克風靠近文字；放在停止與送出中間會按錯。 */}
+                <VoiceButton voice={voice} disabled={isDisabled} />
                 {(agentRunning || lingering || planAwaitingInput || codexModePending || (taskRunning && !canQueue)) && (
                   <button type="button" onClick={handleInterrupt}
                     aria-label={codexModePending ? '取消切換 Codex 模式' : interrupting ? '再按一次強制停止' : '中斷'}
                     title={codexModePending ? '取消切換 Codex 模式' : interrupting ? '再按一次強制停止' : '中斷'}
-                    className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-[8px] bg-red-900/70 hover:bg-red-800 text-red-200 text-sm ${interrupting ? 'animate-pulse motion-reduce:animate-none' : ''}`}>
+                    className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-red-900/70 hover:bg-red-800 text-red-200 text-sm ${interrupting ? 'animate-pulse motion-reduce:animate-none' : ''}`}>
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" /></svg>
                   </button>
                 )}
-                <VoiceButton voice={voice} disabled={isDisabled} />
                 <button type="button" onClick={() => handleSend()} disabled={!!pendingInput || sending || isDisabled || (!input.trim() && (inputMode === 'shell' || attachments.length === 0)) || (inputMode !== 'shell' && attachments.some(a => a.status !== 'ready'))}
                   aria-label={sendLabel}
                   title={sending ? '送出中…' : inputMode !== 'shell' && attachments.some(a => a.status !== 'ready') ? '請等待附件上傳完成，或移除失敗的附件' : sendLabel + (coarsePointer ? '' : '（Enter）')}
-                  className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-[8px] ${inputMode === 'shell' ? 'bg-amber-700 hover:bg-amber-600' : 'bg-[oklch(0.62_0.19_275)] hover:brightness-110'} disabled:opacity-30 text-white transition-colors text-sm`}>
+                  className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-full ${inputMode === 'shell' ? 'bg-amber-700 hover:bg-amber-600' : 'bg-[oklch(0.62_0.19_275)] hover:brightness-110'} disabled:opacity-30 text-white transition-colors text-sm`}>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4" aria-hidden="true"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
                 </button>
               </div>

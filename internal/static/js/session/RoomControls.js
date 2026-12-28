@@ -508,7 +508,7 @@ function RoomComposer({ roomId, pm, members, sessions, onAccepted, onDelivery, o
           </div>
           <div className="ra-composer-tools flex items-center">
             <input id={filesId} name="files" type="file" multiple disabled={sending} className="room-file-input sr-only" onChange={pickFiles} />
-            <label htmlFor={filesId} title="加入附件" className="room-file-label shrink-0 flex items-center justify-center w-8 h-8 sm:w-8 sm:h-8 max-sm:w-11 max-sm:h-11 rounded-[8px] max-sm:rounded-xl text-ra-t3 hover:bg-ra-raised hover:text-violet-300 disabled:opacity-40 transition-colors cursor-pointer">
+            <label htmlFor={filesId} title="加入附件" className="room-file-label shrink-0 flex items-center justify-center w-8 h-8 sm:w-8 sm:h-8 max-sm:w-11 max-sm:h-11 rounded-full text-ra-t3 hover:bg-ra-raised hover:text-violet-300 disabled:opacity-40 transition-colors cursor-pointer">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
               <span className="sr-only">加入附件</span>
             </label>
@@ -517,7 +517,7 @@ function RoomComposer({ roomId, pm, members, sessions, onAccepted, onDelivery, o
           <div className="ra-composer-actions flex shrink-0 items-center gap-2">
             <button type="submit" disabled={sending || (!draft.trim() && !files.length && !mentions.length)}
               aria-label="傳給 PM" title={sending ? '傳送中…' : '傳給 PM'}
-              className="room-send shrink-0 flex items-center justify-center w-8 h-8 rounded-[8px] bg-[oklch(0.62_0.19_275)] hover:brightness-110 disabled:opacity-30 text-white transition-colors text-sm">
+              className="room-send shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-[oklch(0.62_0.19_275)] hover:brightness-110 disabled:opacity-30 text-white transition-colors text-sm">
               <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-7 7 7-7 7 7" /></svg>
             </button>
           </div>
