@@ -381,7 +381,7 @@ func (t *runTurn) onPermDenied(e agent.Event) {
 		slog.Info(fmt.Sprintf("[ws] UpdateSessionStatus awaiting_confirm: %v", err))
 	}
 	h.broadcast(serverMsg{Type: "status", Value: StateAwaitingConfirm})
-	h.broadcast(serverMsg{Type: "permission_request", Tools: pending, RetryTools: true})
+	h.broadcast(retryPermissionMsg(h.database, h.sessionID, pending))
 	noteTaskSessionAttention(h.database, h.sessionID)
 	notifyTaskAsync(h.botToken, h.confirmNotifyID(), h.notifyConfig(), tg.TaskAlert{
 		SessionName: h.sess.Name,

@@ -59,6 +59,11 @@ func (t *runTurn) failToStart(err error) {
 // allowedOnce：僅「允許此操作」該次 retry 帶入 --allowedTools，不可寫入 DB（否則變成永久 allowlist）。
 // userMsgID：本次 prompt 對應的本機 user 訊息 ID（0 表示非使用者輸入，例如重試提示）；Telegram 發送據此綁定本機列。
 func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, tgFiles []string, interrupted ...bool) {
+	h.runAgentAs("", prompt, allowedOnce, userMsgID, tgFiles, interrupted...)
+}
+
+// runAgentAs：modeOnce 非空時只覆蓋這一回合的權限模式，不寫回會話。
+func (h *wsConn) runAgentAs(modeOnce, prompt string, allowedOnce []string, userMsgID int64, tgFiles []string, interrupted ...bool) {
 	// 閘門必須在第一個 cancel 與任何寫入之前：維護中直接拒絕，不取消、不寫 running、不取出佇列。
 	release, err := admitWork()
 	if err != nil {
@@ -99,6 +104,9 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 	}
 	h.mu.Lock()
 	pm := s.PermissionMode
+	if modeOnce != "" {
+		pm = modeOnce
+	}
 	agSid := s.AgentSessionID
 	wdir := s.WorkDir
 	var cliExtra []string
@@ -176,7 +184,8 @@ func (h *wsConn) runAgent(prompt string, allowedOnce []string, userMsgID int64, 
 		return
 	}
 	t.runner = runner
-	if agent.SupportsSteer(runner) {
+	// 跳過授權的單回合不收插話：訪客或任務回報不得混進不審查的回合，改排隊等下一輪。
+	if modeOnce == "" && agent.SupportsSteer(runner) {
 		ch := make(chan agent.SteerRequest, 8)
 		t.opts.Steer = ch
 		t.steerBox = &steerInbox{ch: ch, turn: t, done: make(chan struct{})}

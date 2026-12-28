@@ -147,6 +147,7 @@ type serverMsg struct {
 	ID             int64              `json:"id,omitempty"`
 	ReplyID        int64              `json:"reply_id,omitempty"`
 	Tools          interface{}        `json:"tools,omitempty"`
+	NoAllow        bool               `json:"no_allow,omitempty"`    // auto 模式的重跑放行無效，前端不給「允許」
 	RetryTools     bool               `json:"retry_tools,omitempty"` // 舊 Claude 重跑：本輪放行整個工具，而非單次操作
 	Messages       json.RawMessage    `json:"messages,omitempty"`
 	AutoAllows     []db.AutoAllow     `json:"auto_allows,omitempty"`
@@ -339,4 +340,10 @@ func NewHandler(database *db.DB, botToken string, shellCfg ShellOpts, quotaSvc *
 		h.connectionCtx = ctx
 		h.readLoop()
 	}
+}
+
+// retryPermissionMsg 組出「重跑型」授權請求；是否能放行取決於會話當下的權限模式。
+func retryPermissionMsg(database *db.DB, sessionID string, tools any) serverMsg {
+	s, err := database.GetSession(sessionID)
+	return serverMsg{Type: "permission_request", Tools: tools, RetryTools: true, NoAllow: err == nil && s.PermissionMode == "auto"}
 }

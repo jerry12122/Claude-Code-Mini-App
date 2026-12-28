@@ -22,3 +22,11 @@ func TestNormalizePermissionMode(t *testing.T) {
 		t.Fatalf("kiroacp acceptEdits = %q", got)
 	}
 }
+
+func TestAutoModeIsClaudeOnly(t *testing.T) {
+	for agentType, want := range map[string]string{TypeClaude: "auto", TypeCursor: "default", TypeCodex: "default"} {
+		if got := NormalizePermissionMode(agentType, "auto"); got != want {
+			t.Errorf("%s auto = %q, want %q", agentType, got, want)
+		}
+	}
+}

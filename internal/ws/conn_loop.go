@@ -212,6 +212,15 @@ func (h *wsConn) onAllowOnce(msg clientMsg) {
 		h.broadcast(serverMsg{Type: "error", Content: "請先處理待確認的 Shell 指令"})
 		return
 	}
+	// auto 模式會丟棄整個工具的放行規則，重跑只會再被擋一次。
+	if sAllow.PermissionMode == "auto" {
+		h.broadcast(serverMsg{Type: "error", Content: "自動審查模式無法個別放行，請改用其他權限模式"})
+		if sAllow.PendingDenials != "" {
+			h.broadcast(serverMsg{Type: "status", Value: StateAwaitingConfirm})
+			h.broadcast(retryPermissionMsg(h.database, h.sessionID, json.RawMessage(sAllow.PendingDenials)))
+		}
+		return
+	}
 	once := make([]string, 0, len(msg.Tools))
 	for _, t := range msg.Tools {
 		t = strings.TrimSpace(t)
@@ -234,6 +243,29 @@ func (h *wsConn) onAllowOnce(msg clientMsg) {
 			slog.Info(fmt.Sprintf("[ws] UpdateAllowedTools: %v", err))
 		}
 		h.runAgent("please retry the previous operation", once, 0, nil)
+	})
+}
+
+// onForceRetry：auto 模式擋下動作後，擁有者讓「這一回合」跳過授權重跑；會話的模式不變。
+func (h *wsConn) onForceRetry() {
+	if !h.isClaude || h.isGuest || h.mcpAgent || h.roomWake {
+		return
+	}
+	s, err := h.database.GetSession(h.sessionID)
+	if err != nil || s.PermissionMode != "auto" {
+		return
+	}
+	if strings.TrimSpace(s.ShellPending) != "" {
+		h.broadcast(serverMsg{Type: "error", Content: "請先處理待確認的 Shell 指令"})
+		return
+	}
+	withWorkAdmission(h.send, "", func() {
+		if claimed, err := h.database.ClaimPendingDenials(h.sessionID); err != nil || !claimed {
+			slog.Info(fmt.Sprintf("[ws] force_retry 略過：授權已被處理或不存在 (err=%v)", err))
+			return
+		}
+		slog.Info("[ws] force_retry: 本回合改用 bypassPermissions", "session", h.sessionID)
+		h.runAgentAs("bypassPermissions", "The user has switched this one turn to bypassPermissions mode, so the earlier permission block no longer applies to it. Make the blocked tool call again now, exactly as before.", nil, 0, nil)
 	})
 }
 
@@ -263,6 +295,11 @@ func (h *wsConn) onDenyOnce(msg clientMsg) {
 }
 
 func (h *wsConn) onSetMode(msg clientMsg) {
+	// 權限模式會寫回會話、影響之後每一回合，畫面只給擁有者，伺服器也要擋。
+	if h.isGuest {
+		h.send(serverMsg{Type: "error", Content: "訪客無法變更權限模式"})
+		return
+	}
 	if h.agentType != agent.TypeClaude && h.agentType != agent.TypeCursor && h.agentType != agent.TypeAntigravity && h.agentType != agent.TypeGemini && h.agentType != agent.TypeKiro && h.agentType != agent.TypeKiroACP {
 		slog.Info(fmt.Sprintf("[ws] agent=%s: set_mode ignored", h.agentType))
 		return
