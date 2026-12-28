@@ -97,13 +97,23 @@ func desktopUpdateOwnerOnly(c *fiber.Ctx) error {
 	return c.Next()
 }
 
+// sameOrigin 判斷請求是否來自自己的頁面。Sec-Fetch-Site 由瀏覽器填、網頁改不了，優先採用：
+// HTTPS 在前面的代理結束時，伺服器不一定知道外面是 https，只比對 Origin 會誤擋。
+func sameOrigin(c *fiber.Ctx) bool {
+	switch c.Get("Sec-Fetch-Site") {
+	case "same-origin":
+		return true
+	case "cross-site":
+		return false
+	}
+	origin := c.Get("Origin")
+	return origin == "" || origin == c.Protocol()+"://"+c.Get("Host")
+}
+
 // desktopUpdateSameOrigin 擋跨站請求：登入狀態可能放在 cookie，所以寫入動作要求同源與 JSON，
 // 跨站表單無法在沒有預檢的情況下送出 application/json。
 func desktopUpdateSameOrigin(c *fiber.Ctx) error {
-	if origin := c.Get("Origin"); origin != "" && origin != c.Protocol()+"://"+c.Get("Host") {
-		return c.SendStatus(fiber.StatusForbidden)
-	}
-	if c.Get("Sec-Fetch-Site") == "cross-site" {
+	if !sameOrigin(c) {
 		return c.SendStatus(fiber.StatusForbidden)
 	}
 	mediaType, _, err := mime.ParseMediaType(c.Get("Content-Type"))
