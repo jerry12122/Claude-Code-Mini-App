@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
@@ -27,25 +28,29 @@ func (h *wsConn) confirmNotifyID() int64 {
 // askUser：中途授權共用流程（kiroacp 的 RequestPermission 與 Claude 的 --permission-prompt-tool 都走這裡）。
 // 廣播 permission_request 給前端並阻塞，直到使用者 allow_once/deny_once 或 rctx 取消。
 func (h *wsConn) askUser(rctx context.Context, tools any) bool {
-	pe := &pendingPermEntry{ch: make(chan bool, 1), tools: tools}
+	return h.askUserDetail(rctx, tools, permDetailOf(tools))
+}
+
+func (h *wsConn) askUserDetail(rctx context.Context, tools any, detail permDetail) bool {
+	pe := newPendingPerm(tools)
 	permSet(h.sessionID, pe)
 
 	_ = h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusAwaitingConfirm)
 	h.broadcast(serverMsg{Type: "status", Value: StateAwaitingConfirm})
 	h.broadcast(serverMsg{Type: "permission_request", Tools: tools})
-	notifyTaskAsync(h.botToken, h.confirmNotifyID(), h.notifyConfig(), tg.TaskAlert{
-		SessionName: h.sess.Name,
-		Outcome:     tg.OutcomeConfirm,
-	})
+	h.notifyPermission(pe, detail)
 
-	var allow bool
+	allow, outcome := false, "❌ 已拒絕"
 	select {
 	case allow = <-pe.ch:
+		if allow {
+			outcome = "✅ 已允許"
+		}
 	case <-rctx.Done():
-		allow = false
+		outcome = "⏹ 已取消，未執行"
 	}
 
-	permClear(h.sessionID, pe)
+	permFinish(h.sessionID, pe, outcome)
 	if rctx.Err() == nil {
 		_ = h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusRunning)
 		h.broadcast(serverMsg{Type: "status", Value: StateStreaming})
@@ -59,7 +64,12 @@ func (h *wsConn) requestACPPermission(rctx context.Context, req agent.Permission
 	if title == "" {
 		title = "工具授權請求"
 	}
-	allow := h.askUser(rctx, []map[string]string{{"tool_name": title}})
+	detail := permDetail{Name: title}
+	// 沒有「允許一次」可選時，允許會變成永久放行，不能在通知上一鍵決定。
+	if slices.ContainsFunc(req.Options, func(o agent.PermissionOption) bool { return o.Kind == "allow_once" }) {
+		detail.Input = req.RawInput
+	}
+	allow := h.askUserDetail(rctx, []map[string]string{{"tool_name": title}}, detail)
 	if !allow && errors.Is(rctx.Err(), context.DeadlineExceeded) && taskIsActive(h.sessionID) {
 		_ = h.database.UpdateSessionStatus(h.sessionID, db.SessionStatusRunning)
 		h.broadcast(serverMsg{Type: "status", Value: StateStreaming})

@@ -32,7 +32,7 @@
 - [ ] Supervisor 工作室：虛擬群組檢視 + @ 路由 + 共享脈絡（見 `todo/supervisor-room.md`；第一期為零程式碼）— M
 
 ## Phase 4 — 自動化
-- [ ] TG 通知 inline 授權（callback_query + 白名單驗證）— M
+- [x] TG 通知 inline 授權（callback_query + 白名單驗證）— M（待手機與真實 Telegram 驗收）
 - [ ] 排程（額度低於門檻自動暫停）— M
 - [ ] 結構化輸出驗收迴圈（有迭代上限）— M
 

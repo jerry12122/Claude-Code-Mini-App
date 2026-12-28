@@ -260,8 +260,9 @@ func (s *acpRunState) permission(ctx context.Context, callback func(context.Cont
 	var params struct {
 		SessionID string `json:"sessionId"`
 		ToolCall  struct {
-			ToolCallID string `json:"toolCallId"`
-			Title      string `json:"title"`
+			ToolCallID string          `json:"toolCallId"`
+			Title      string          `json:"title"`
+			RawInput   json.RawMessage `json:"rawInput"`
 		} `json:"toolCall"`
 		Options []struct {
 			OptionID string `json:"optionId"`
@@ -277,7 +278,7 @@ func (s *acpRunState) permission(ctx context.Context, callback func(context.Cont
 	active := s.active && params.SessionID == s.sessionID
 	s.mu.Unlock()
 	if callback != nil && active && ctx.Err() == nil {
-		req := agent.PermissionRequest{ToolCallID: params.ToolCall.ToolCallID, Title: params.ToolCall.Title}
+		req := agent.PermissionRequest{ToolCallID: params.ToolCall.ToolCallID, Title: params.ToolCall.Title, RawInput: params.ToolCall.RawInput}
 		for _, option := range params.Options {
 			req.Options = append(req.Options, agent.PermissionOption{OptionID: option.OptionID, Name: option.Name, Kind: option.Kind})
 		}

@@ -17,6 +17,7 @@ type handlerOptions struct {
 	roomBridge         func(sessionID string) (url, token string)
 	quotaResumeRefresh func(context.Context, string) (quota.Snapshot, error)
 	notifyConfig       func() tg.NotifyConfig
+	telegramButtons    func() (on, allow bool)
 }
 
 // WithNotifyConfig 讓 Telegram 任務通知每次發送時才讀設定，設定頁改了不必重新連線或重啟。

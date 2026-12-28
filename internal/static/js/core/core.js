@@ -272,7 +272,7 @@ async function putAppearance(appearance) {
 const GENERAL_DEFAULTS = {
   vscodeNoAdmin: false, claudeAutoAllowAsk: false, autoResumeOnQuota: false,
   quotaGuardEnabled: true, quotaGuardPercent: 90, queueDelivery: 'batch',
-  replyOptionsDisabled: false, taskGlobalLimit: 3, taskPerAgentLimit: 2,
+  replyOptionsDisabled: false, telegramPermissionButtons: false, taskGlobalLimit: 3, taskPerAgentLimit: 2,
 };
 
 async function getGeneralSettings() {
@@ -294,6 +294,7 @@ async function putGeneralSettings(general) {
     quotaGuardPercent: Number(general.quotaGuardPercent),
     queueDelivery: general.queueDelivery === 'each' ? 'each' : 'batch',
     replyOptionsDisabled: !!general.replyOptionsDisabled,
+    telegramPermissionButtons: !!general.telegramPermissionButtons,
   };
   // 只送有改的那個上限；沒在畫面改過的繼續跟 config.yaml，也不會被另一格的超範圍值拖累。
   if (general.saveTaskGlobalLimit) payload.taskGlobalLimit = Number(general.taskGlobalLimit);

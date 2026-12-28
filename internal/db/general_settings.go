@@ -26,6 +26,8 @@ type GeneralSettings struct {
 	QueueDelivery string `json:"queueDelivery"`
 	// ReplyOptionsDisabled：關掉「回覆附可點選項」（不再在回合加上選項規則）。預設開，所以存的是關閉旗標；缺欄位即開。
 	ReplyOptionsDisabled bool `json:"replyOptionsDisabled"`
+	// TelegramPermissionButtons：在 Telegram 通知附上授權內容與按鈕。預設關；內容會經過 Telegram 的伺服器。
+	TelegramPermissionButtons bool `json:"telegramPermissionButtons"`
 	// TaskGlobalLimit／TaskPerAgentLimit：任務同時執行上限。0 表示畫面還沒存過，有效值改由 config 或預設 3／2 決定。
 	TaskGlobalLimit   int `json:"taskGlobalLimit"`
 	TaskPerAgentLimit int `json:"taskPerAgentLimit"`

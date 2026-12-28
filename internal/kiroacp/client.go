@@ -160,8 +160,9 @@ func (b sessionUpdateBody) images() []imageBlock {
 type permissionParams struct {
 	SessionID string `json:"sessionId"`
 	ToolCall  struct {
-		ToolCallID string `json:"toolCallId"`
-		Title      string `json:"title"`
+		ToolCallID string          `json:"toolCallId"`
+		Title      string          `json:"title"`
+		RawInput   json.RawMessage `json:"rawInput"`
 	} `json:"toolCall"`
 	Options []struct {
 		OptionID string `json:"optionId"`

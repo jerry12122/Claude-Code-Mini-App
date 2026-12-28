@@ -218,7 +218,8 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	lock.register(app, authMiddleware, passwordLimit)
 	sh := registerSessionRoutes(app, authMiddleware, database, assets)
 	sh.SyncModelOptions = func() []string { return syncModelOptions(database) }
-	registerSettingsRoutes(app, authMiddleware, database, cfg, authH)
+	permReceiver := newTelegramReceiver(database, cfg.BotToken, lock)
+	registerSettingsRoutes(app, authMiddleware, database, cfg, authH, permReceiver)
 	prefs.register(app, authMiddleware)
 	registerServerSettings(app, authMiddleware, cfg)
 	registerDesktopUpdateRoutes(app, authMiddleware)
@@ -261,7 +262,7 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 	sh.TelegramHistory = tgMgr.HistoryPage
 	sh.TelegramMedia = tgMgr.OpenMedia
 
-	registerSockets(app, authMiddleware, database, cfg, quotaSvc, roomRuntime, external, prefs)
+	registerSockets(app, authMiddleware, database, cfg, quotaSvc, roomRuntime, external, prefs, permReceiver)
 	registerMCP(app, authMiddleware, database, cfg, quotaSvc, mcpRT)
 	registerMCPSettings(app, authMiddleware, passwordLimit, cfg, lock, mcpRT)
 
@@ -285,8 +286,10 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 		url:  fmt.Sprintf("http://127.0.0.1:%d", cfg.Server.Port),
 		done: make(chan struct{}),
 	}
+	stopPolling := permReceiver.start(ctx)
 	go func() {
 		err := roomRuntime.listen(ctx, app, ln)
+		stopPolling()
 		_ = database.Close()
 		s.finish(err)
 	}()

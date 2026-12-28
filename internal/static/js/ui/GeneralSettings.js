@@ -1,7 +1,7 @@
 // ── 設定 → 一般、Agent 指令、權限與自動化：三頁共用同一份 /settings/general，開關即時 PUT ─────────
 //   一般：模型清單（放最上面，新模型沒出現時找得到）、任務模式上限、佇列送出方式、開機自動啟動（僅桌面版）、VS Code。
 //   Agent 指令：全域指令、回答附上可點的選項。
-//   權限與自動化：無人看管時的自動繼續、額度守門、自動允許 ask（開啟前在頁內確認）。
+//   權限與自動化：無人看管時的自動繼續、額度守門、自動允許 ask 與 Telegram 授權按鈕（兩者開啟前在頁內確認）。
 // 必須在 SettingsModal.js 之前載入。
 
 function GlobalInstructionSettings() {
@@ -93,6 +93,67 @@ function GlobalInstructionSettings() {
 
 // 開啟「自動允許 ask」前的說明；改在頁內確認卡顯示，不再用瀏覽器的 confirm 視窗。
 const AUTO_ALLOW_ASK_WARNING = 'ask 規則原本是要先問你的指令（例如刪除檔案、對外連線）。開啟後，權限模式為「跳過授權」的 Claude 會話會直接放行這些詢問，不再跳出面板。確定要開啟？';
+
+const TELEGRAM_BUTTONS_WARNING = '開啟後，指令、檔案內容等完整的授權內容會經過 Telegram 的伺服器，並留在聊天紀錄裡。啟用 App 鎖定時，在 Telegram 上只能拒絕。確定要開啟？';
+
+/** 接收狀態的說明。還沒讀到狀態、或剛開啟還在連線時都顯示連線中。 */
+function telegramButtonsStatusText(status) {
+  if (!status) return '正在讀取接收狀態…';
+  if (status.state === 'conflict') return '收不到按鈕：這個 bot 已設定 webhook，或有另一個程式正在接收更新。授權通知會先照原本的方式送出，每分鐘重試一次；App 內的授權不受影響。';
+  if (status.state === 'error') return '暫時連不上 Telegram，正在自動重試。App 內的授權不受影響。';
+  if (status.state !== 'ok') return '正在連線到 Telegram…';
+  return status.app_lock ? '已連線。App 鎖定已啟用，在 Telegram 上只能拒絕。' : '已連線，可以在 Telegram 回答。';
+}
+
+function TelegramButtonsSetting({ enabled, busy, onChange }) {
+  const [status, setStatus] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+
+  // 接收端在背景重試，狀態隨時會變，所以開啟期間每 3 秒重讀一次。
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer = 0;
+    const load = async () => {
+      try {
+        const res = await apiFetch('/settings/telegram-buttons', { signal: controller.signal });
+        if (res.ok) setStatus(await res.json());
+      } catch (_) {}
+      if (enabled && !controller.signal.aborted) timer = setTimeout(load, 3000);
+    };
+    load();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [enabled]);
+
+  const unavailable = !!status && !status.available;
+  return (
+    <>
+      <SettingRow htmlFor="telegram-permission-buttons" name="在 Telegram 通知回答授權" hintId="telegram-permission-buttons-hint" disabled={unavailable}
+        hint={unavailable
+          ? '尚未設定 bot token，無法使用。'
+          : '回合中途要求授權時，通知會附上完整內容與「允許一次」「拒絕」。內容太長或看不到完整內容時只能拒絕。預設關閉。'}
+        control={<SettingSwitch id="telegram-permission-buttons" describedBy="telegram-permission-buttons-hint" checked={enabled} disabled={busy || !status || (unavailable && !enabled)}
+          onChange={(e) => {
+            if (!e.target.checked) { onChange(false); return; }
+            e.target.checked = false; // 受控元件：等待確認時先彈回，且不送 PUT。
+            setConfirming(true);
+          }} />} />
+      {confirming && !enabled && (
+        <div className="ra-set-confirm" role="group" aria-label="確認開啟 Telegram 授權按鈕">
+          <p>{TELEGRAM_BUTTONS_WARNING}</p>
+          <div>
+            <button type="button" autoFocus className="ra-btn" onClick={() => setConfirming(false)}>取消</button>
+            <button type="button" className="ra-btn ra-btn-primary" disabled={busy} onClick={() => { setConfirming(false); onChange(true); }}>開啟</button>
+          </div>
+        </div>
+      )}
+      {enabled && !unavailable && (
+        <SettingRow sub stack name="接收狀態">
+          <span role="status" className="ra-set-hint">{telegramButtonsStatusText(status)}</span>
+        </SettingRow>
+      )}
+    </>
+  );
+}
 
 /** 「一般」設定頁：開關即時 PUT，與外觀設定分開存。 */
 function formatQuotaPercent(value) {
@@ -322,6 +383,8 @@ function GeneralSection({ part = 'general' } = {}) {
             </div>
           </div>
         )}
+        <TelegramButtonsSetting enabled={!!general.telegramPermissionButtons} busy={busy}
+          onChange={(on) => saveGeneral({ ...general, telegramPermissionButtons: on })} />
       </SettingsGroup>
     </div>
   );
