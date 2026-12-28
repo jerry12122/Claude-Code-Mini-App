@@ -6,6 +6,18 @@
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-27
+
+### 新增
+- 外掛：把外掛資料夾放進伺服器工作目錄的 `plugins/`，到「設定 → 外掛」開啟。之後在聊天送出訊息時，外掛會在背景執行，結果顯示在輸入框上方；原文照常立刻送出，結果不存進對話，也不會給模型看到
+  - 預設全部關閉，只有擁有者能管理。外掛擁有伺服器帳號的權限，也看得到你送出的訊息，只開啟你信任的
+  - 格式相容 Claude Code 的 `UserPromptSubmit` command hook，Claude、Codex、Cursor、Antigravity、Kiro ACP 會話都能用；Telegram 會話、排程、訪客、MCP 送出的訊息不觸發
+  - 開發方式見 `docs/spec/plugins.md`（英文版 `docs/spec/plugins.en.md`）
+- 範例外掛 `docs/examples/plugins/english-coach`：送出英文後指出文法問題與更適合的單字。需要 Python 3，以及 `claude`、`codex`、`agy` 至少一個已登入，會用到它的額度
+
+### 修正
+- 用 HTTP 網址開網頁時，對話框裡的複製按鈕（分享連結、邀請、PIN 等）顯示已複製，其實沒有複製到
+
 ## [0.33.0] - 2026-12-26
 
 ### 升級注意
