@@ -136,10 +136,8 @@ func (c *acpClient) openACPSession(ctx context.Context, opts agent.RunOptions) (
 	if sess.SessionID == "" {
 		return nil, errors.New("antigravity ACP session/new omitted sessionId")
 	}
-	if err := c.applySessionOptions(ctx, &sess, opts.ExtraArgs); err != nil {
-		return nil, err
-	}
-	return &sess, nil
+	// 設定失敗時對話已經建立，仍要交出編號，呼叫端才刪得掉。
+	return &sess, c.applySessionOptions(ctx, &sess, opts.ExtraArgs)
 }
 
 func (c *acpClient) applySessionOptions(ctx context.Context, sess *acpSession, extra map[string]string) error {

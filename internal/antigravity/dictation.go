@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/proc"
 )
 
 const (
@@ -21,6 +22,8 @@ const (
 	dictationTerms = "\n以下是這個人常用的詞，只在聽起來相符時採用，不要硬套："
 
 	conversationCleanTimeout = 20 * time.Second
+	// 取消時最多再等多久拿對話編號；實測建立對話約 1 秒。
+	dictationOpenGrace = 5 * time.Second
 )
 
 // dictation 是為一次聽寫開好的 agy 程序與對話，只用一次。
@@ -62,10 +65,17 @@ func (d *dictation) open(ctx context.Context, opts agent.RunOptions) error {
 	if !d.client.audio {
 		return errors.New("agy 版本過舊，不能附錄音")
 	}
-	sess, err := d.client.openACPSession(ctx, opts)
+	// 途中取消也要等到回覆，否則不知道編號，會留下一筆空對話。
+	openCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
+	defer stop()
+	defer context.AfterFunc(ctx, func() { time.AfterFunc(dictationOpenGrace, stop) })()
+	sess, err := d.client.openACPSession(openCtx, opts)
 	if sess != nil {
 		d.session = sess.SessionID
 		d.client.setSessionID(sess.SessionID)
+	}
+	if err == nil {
+		err = ctx.Err()
 	}
 	return err
 }
@@ -146,6 +156,12 @@ func (d *dictation) transcribe(ctx context.Context, terms []string, audio []byte
 // close 結束程序、刪掉它留下的對話與暫存資料夾。程序還在時對話刪不掉，所以順序不能換。
 func (d *dictation) close() {
 	if d.client != nil {
+		// agy 會自己啟動使用者設定的 MCP 工具。趁 agy 還在先結束整串程序，否則工具會多活幾秒並占住暫存資料夾。
+		select {
+		case <-d.client.waitDone:
+		default:
+			_ = proc.KillTree(d.client.cmd.Process.Pid)
+		}
 		if err := d.client.close(); err != nil {
 			slog.Warn("[antigravity] 聽寫程序沒有正常結束", "err", err)
 		}
