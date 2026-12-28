@@ -133,6 +133,7 @@ type PermissionOption struct {
 type PermissionRequest struct {
 	ToolCallID string             `json:"tool_call_id"`
 	Title      string             `json:"title"`
+	RawInput   json.RawMessage    `json:"raw_input,omitempty"` // 工具的完整參數；agent 沒給就是空的
 	Options    []PermissionOption `json:"options"`
 }
 

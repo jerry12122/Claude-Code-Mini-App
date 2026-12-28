@@ -14,6 +14,8 @@ type SettingsHandler struct {
 	quotaGuardConfigPercent float64
 	taskGlobalConfig        int
 	taskPerAgentConfig      int
+	// OnGeneralSaved 在一般設定存好之後呼叫；nil 表示不需要。
+	OnGeneralSaved func()
 }
 
 func NewSettingsHandler(database *db.DB, quotaGuardConfigPercent float64) *SettingsHandler {
@@ -99,6 +101,9 @@ func (h *SettingsHandler) PutGeneral(c *fiber.Ctx) error {
 	}
 	// 上限立刻套到排程；調低只影響之後開始的任務，不中斷已在跑的。
 	ws.ApplyTaskLimits(effective.TaskGlobalLimit, effective.TaskPerAgentLimit)
+	if h.OnGeneralSaved != nil {
+		h.OnGeneralSaved()
+	}
 	return c.JSON(effective)
 }
 

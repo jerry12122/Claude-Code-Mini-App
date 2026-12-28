@@ -154,12 +154,14 @@ func registerSessionRoutes(app *fiber.App, authMiddleware fiber.Handler, databas
 }
 
 // registerSettingsRoutes 掛外觀、一般設定、全域指示與 /config。
-func registerSettingsRoutes(app *fiber.App, authMiddleware fiber.Handler, database *db.DB, cfg *config.Config, authH *api.AuthHandler) {
+func registerSettingsRoutes(app *fiber.App, authMiddleware fiber.Handler, database *db.DB, cfg *config.Config, authH *api.AuthHandler, permReceiver *telegramReceiver) {
 	sth := api.NewSettingsHandler(database, cfg.QuotaGuardPercent)
 	limits := taskLimitsFromConfig(cfg)
 	sth.SetTaskLimitConfig(limits.Global, limits.PerAgent)
 	app.Get("/settings/appearance", authMiddleware, sth.GetAppearance)
 	app.Put("/settings/appearance", authMiddleware, settingsOwnerOnly, sth.PutAppearance)
+	sth.OnGeneralSaved = permReceiver.settingsChanged
+	app.Get("/settings/telegram-buttons", authMiddleware, settingsOwnerOnly, permReceiver.getStatus)
 	app.Get("/settings/general", authMiddleware, sth.GetGeneral)
 	app.Put("/settings/general", authMiddleware, settingsOwnerOnly, sth.PutGeneral)
 	app.Get("/settings/global-instruction", authMiddleware, sth.GetGlobalInstruction)
@@ -222,7 +224,7 @@ func requireWebSocketUpgrade(c *fiber.Ctx) error {
 }
 
 // registerSockets 掛會話 WebSocket、事件推播、日誌串流與日誌等級。
-func registerSockets(app *fiber.App, authMiddleware fiber.Handler, database *db.DB, cfg *config.Config, quotaSvc *quota.Service, rooms roomRuntime, external isolatedExternal, prefs *prefsRuntime) {
+func registerSockets(app *fiber.App, authMiddleware fiber.Handler, database *db.DB, cfg *config.Config, quotaSvc *quota.Service, rooms roomRuntime, external isolatedExternal, prefs *prefsRuntime, permReceiver *telegramReceiver) {
 	app.Use("/sessions/:id/ws", requireWebSocketUpgrade)
 	shellOpts := ws.ShellOpts{
 		Enabled:         cfg.Shell.Enabled,
@@ -256,6 +258,7 @@ func registerSockets(app *fiber.App, authMiddleware fiber.Handler, database *db.
 			return gs.QuotaGuardEnabled, gs.QuotaGuardPercent
 		}),
 		ws.WithRoomBridge(rooms.bridge),
+		ws.WithTelegramButtons(permReceiver.buttons),
 	}
 	if external.refresh != nil {
 		handlerOpts = append(handlerOpts, ws.WithQuotaResumeRefresh(external.refresh))

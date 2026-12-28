@@ -158,6 +158,7 @@ func (r *Runner) runOnce(ctx context.Context, opts agent.RunOptions, cb agent.Ev
 			req := agent.PermissionRequest{
 				ToolCallID: p.ToolCall.ToolCallID,
 				Title:      p.ToolCall.Title,
+				RawInput:   p.ToolCall.RawInput,
 			}
 			for _, o := range p.Options {
 				req.Options = append(req.Options, agent.PermissionOption{

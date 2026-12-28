@@ -2,6 +2,7 @@ package ws
 
 import (
 	"context"
+	"crypto/rand"
 	"log/slog"
 	"sync"
 	"time"
@@ -45,8 +46,30 @@ func dispatchLock(sessionID string) *sync.Mutex {
 // 不能放在單一 WS 連線的 closure：發起任務的分頁斷線／重連、別的分頁或 MCP loopback 連線送來的
 // allow_once/deny_once 會找不到通道，runner 就永遠卡在等授權。
 type pendingPermEntry struct {
-	ch    chan bool // true=allow, false=deny
+	ch    chan bool // true=allow, false=deny；容量 1，只送一次
 	tools any       // 重連時重送 permission_request 用
+
+	// 以下由 pendingPerms.mu 保護；outcome 在關閉 done 之前寫好，之後不再變。
+	id      string // 這一次請求的隨機識別碼，Telegram 按鈕用它認出是哪一次
+	decided bool   // 已有決定或已取消，之後的回答一律無效
+	tgUser  int64  // 收到按鈕通知的使用者；0 代表沒有送按鈕
+	tgAllow bool   // 那則通知有沒有「允許」
+	done    chan struct{}
+	outcome string
+}
+
+func newPendingPerm(tools any) *pendingPermEntry {
+	return &pendingPermEntry{ch: make(chan bool, 1), tools: tools, id: rand.Text(), done: make(chan struct{})}
+}
+
+// decide 先到先贏；回傳這次的決定有沒有生效。呼叫端須持有 pendingPerms.mu。
+func (e *pendingPermEntry) decide(allow bool) bool {
+	if e.decided {
+		return false
+	}
+	e.decided = true
+	e.ch <- allow
+	return true
 }
 
 var pendingPerms struct {
@@ -82,16 +105,62 @@ func permPending(sessionID string) (tools any, ok bool) {
 // permResolve 把決定交給等待中的 runner；回傳 false 表示沒有等待中的請求。
 func permResolve(sessionID string, allow bool) bool {
 	pendingPerms.mu.Lock()
+	defer pendingPerms.mu.Unlock()
 	e, ok := pendingPerms.m[sessionID]
-	pendingPerms.mu.Unlock()
 	if !ok {
 		return false
 	}
-	select {
-	case e.ch <- allow:
-	default: // 已有決定在途（重複點擊），忽略
-	}
+	e.decide(allow) // 已有決定在途（重複點擊）就忽略
 	return true
+}
+
+// permFinish 結束一次請求：之後的回答無效，並公布結果給 Telegram 訊息。
+func permFinish(sessionID string, e *pendingPermEntry, outcome string) {
+	permClear(sessionID, e)
+	pendingPerms.mu.Lock()
+	e.decided = true
+	e.outcome = outcome
+	pendingPerms.mu.Unlock()
+	close(e.done)
+}
+
+// permOfferTelegram 記下按鈕通知送給誰、有沒有給「允許」。要在送出訊息之前呼叫。
+func permOfferTelegram(e *pendingPermEntry, userID int64, allow bool) {
+	pendingPerms.mu.Lock()
+	e.tgUser, e.tgAllow = userID, allow
+	pendingPerms.mu.Unlock()
+}
+
+type permAnswer int
+
+const (
+	permAnswerExpired permAnswer = iota
+	permAnswerOK
+	permAnswerForbidden
+	permAnswerNeedsApp
+)
+
+// permAnswerByID 只回答識別碼相符的那一次請求，比對與決定在同一把鎖內完成。
+func permAnswerByID(id string, userID int64, allow, lockAllows bool) permAnswer {
+	pendingPerms.mu.Lock()
+	defer pendingPerms.mu.Unlock()
+	for _, e := range pendingPerms.m {
+		if e.id == "" || e.id != id {
+			continue
+		}
+		if e.tgUser == 0 || e.tgUser != userID {
+			return permAnswerForbidden
+		}
+		// callback 資料由用戶端送來，沒給過「允許」的訊息也可能送來允許。
+		if allow && !(e.tgAllow && lockAllows) {
+			return permAnswerNeedsApp
+		}
+		if e.decide(allow) {
+			return permAnswerOK
+		}
+		return permAnswerExpired
+	}
+	return permAnswerExpired
 }
 
 // taskStartWithDone 在同一次登記內保留通知，避免中斷先移除 entry 後取不到舊通道。
@@ -231,10 +300,7 @@ func dropStalePrompts(sessionID string) bool {
 	pendingPerms.mu.Lock()
 	if e, ok := pendingPerms.m[sessionID]; ok {
 		delete(pendingPerms.m, sessionID)
-		select { // 若還有人在等就放行為拒絕，避免 goroutine 懸著
-		case e.ch <- false:
-		default:
-		}
+		e.decide(false) // 若還有人在等就放行為拒絕，避免 goroutine 懸著
 		dropped = true
 	}
 	pendingPerms.mu.Unlock()
