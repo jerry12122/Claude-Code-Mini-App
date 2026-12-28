@@ -835,7 +835,7 @@ function App() {
           selectSession(hit);
         }}
       />}
-      {authed && !appLocked && <QuickSwitcher sessions={sidebarSortedSessions} onSelect={selectSession} />}
+      {authed && !appLocked && <><WhatsNewDialog /><QuickSwitcher sessions={sidebarSortedSessions} onSelect={selectSession} /></>}
     </>
   );
 }

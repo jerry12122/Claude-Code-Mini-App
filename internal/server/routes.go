@@ -165,6 +165,10 @@ func registerSettingsRoutes(app *fiber.App, authMiddleware fiber.Handler, databa
 	app.Get("/settings/global-instruction", authMiddleware, sth.GetGlobalInstruction)
 	app.Put("/settings/global-instruction", authMiddleware, settingsOwnerOnly, sth.PutGlobalInstruction)
 
+	wnh := api.NewWhatsNewHandler(database)
+	app.Get("/whats-new", authMiddleware, settingsOwnerOnly, wnh.Get)
+	app.Post("/whats-new/seen", authMiddleware, settingsOwnerOnly, wnh.Seen)
+
 	plh := api.NewPluginsHandler(database)
 	app.Get("/settings/plugins", authMiddleware, settingsOwnerOnly, plh.List)
 	app.Put("/settings/plugins/:name", smallJSONBody, authMiddleware, settingsOwnerOnly, plh.Put)
