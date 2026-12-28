@@ -34,16 +34,15 @@ jobs:
         run: |
           echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
           echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
-          echo "version=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+          echo "key=ci-${{ matrix.part }}-$(go env GOVERSION)-${{ hashFiles('go.sum') }}" >> "$GITHUB_OUTPUT"
+      - name: 讀取 Go 快取
+        uses: actions/cache/restore@v4
         with:
           path: |
             ${{ steps.go.outputs.build }}
             ${{ steps.go.outputs.mod }}
-          key: ci-${{ matrix.part }}-${{ steps.go.outputs.version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
-          restore-keys: |
-            ci-${{ matrix.part }}-${{ steps.go.outputs.version }}-${{ hashFiles('go.sum') }}-
-            ci-${{ matrix.part }}-${{ steps.go.outputs.version }}-
+          key: ${{ steps.go.outputs.key }}-${{ github.sha }}
+          restore-keys: ${{ steps.go.outputs.key }}-
 
       # .gitattributes 已固定 eol=lf，檢出後 gofmt 不應有差異
       - name: gofmt
@@ -89,5 +88,15 @@ jobs:
       - name: 後端測試（含 internal/arch 分層檢查）
         if: matrix.part == 'backend'
         run: go test -count=1 -timeout 3m ./internal/... ./cmd/...
+
+      # 只有 main 存：PR 都讀得到 main 的快取，各自再存只會佔滿 10 GB 額度
+      - name: 儲存 Go 快取
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ steps.go.outputs.build }}
+            ${{ steps.go.outputs.mod }}
+          key: ${{ steps.go.outputs.key }}-${{ github.sha }}
 
       # scripts/*.test.py 需要 Playwright 與本機瀏覽器，不在 CI 跑（見 CONTRIBUTING.md）
