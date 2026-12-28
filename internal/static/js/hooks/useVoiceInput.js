@@ -5,7 +5,7 @@ const VOICE_LIMIT_MS = 180000;
 // 伺服器自己有 60 秒上限，這裡另外留時間給上傳。
 const VOICE_REQUEST_MS = 120000;
 const VOICE_IDLE = { phase: 'idle', message: '' };
-const VOICE_SETTINGS_CODES = ['voice_not_configured', 'voice_key_rejected', 'voice_login_required'];
+const VOICE_SETTINGS_CODES = ['voice_not_configured', 'voice_key_rejected', 'voice_login_required', 'voice_model_unavailable'];
 
 function voiceMicError(err) {
   if (err?.name === 'NotAllowedError') return '沒有麥克風權限，請在瀏覽器或系統設定允許後再試一次';

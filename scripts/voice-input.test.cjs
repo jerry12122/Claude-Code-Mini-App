@@ -168,8 +168,8 @@ test('捨棄後釋放錄音，重試不會再送', async () => {
   assert.equal(h.sent().length, 1);
 });
 
-test('key 無效、Antigravity 未登入、尚未設定：指到語音設定', async () => {
-  for (const [status, code] of [[502, 'voice_key_rejected'], [502, 'voice_login_required'], [409, 'voice_not_configured']]) {
+test('key 無效、Antigravity 未登入、模型下架、尚未設定：指到語音設定', async () => {
+  for (const [status, code] of [[502, 'voice_key_rejected'], [502, 'voice_login_required'], [502, 'voice_model_unavailable'], [409, 'voice_not_configured']]) {
     const h = harness({ respond: (url) => (url === '/voice/transcriptions' ? { status, body: { error: '原因', code } } : null) });
     const rec = h.context.createVoiceRecorder(() => {});
     rec.start(); await h.settle(); rec.stop(); await h.settle();

@@ -107,7 +107,7 @@ OpenRouter 預設情境句：「我在 Codex 裡用 Sonnet 和 Opus 寫程式。
 
 - Antigravity：接在聽寫指示後面，並註明「只在聽起來相符時採用，不要硬套」。實測在同一個對話裡連續聽寫時，沒有這句的寫法曾把 English Coach 聽成 Claude Code。
 - Gemini API：放在 `transcription_config.custom_vocabulary`。
-- OpenRouter，模型支援 `keyterms`：詞彙放 `keyterms`，情境句放 `prompt`。
+- OpenRouter，模型支援 `keyterms`：詞彙放 `keyterms`，情境句放 `prompt`。詞彙超過模型公布的上限時只送前面的，多的不送。
 - OpenRouter，模型不支援 `keyterms`：情境句後面換行接上以頓號分隔的詞彙，一起放 `prompt`。不支援的模型收到 `keyterms` 會回 400，所以不能一律送。
 
 是否支援取自 OpenRouter 公開的轉錄模型清單，伺服器在記憶體保留 24 小時。清單拿不到時當作不支援，辨識仍可進行。OpenRouter 會忽略部分供應商的 `prompt`，設定頁要說明情境句不是每個模型都有用。
@@ -141,13 +141,13 @@ Antigravity 會把對話連同錄音存在本機，每筆約 1 MB。程序結束
 
 ### API key 只寫不讀
 
-key 存在本機 SQLite 的 `settings` 表，和 `config.yaml` 裡的 bot token 一樣是明文，不宣稱加密。讀取設定只回「是否已設定」與末 4 碼。儲存時 key 留空代表沿用，另有「移除」動作。頁面不是安全連線時不能輸入 key，因為那個網址本來就不能錄音。
+key 存在本機 SQLite 的 `settings` 表，和 `config.yaml` 裡的 bot token 一樣是明文，不宣稱加密。讀取設定只回「是否已設定」與末 4 碼；key 不到 12 個字元時不回末 4 碼，避免露出太多。儲存時 key 留空代表沿用，另有「移除」動作。頁面不是安全連線時不能輸入 key，因為那個網址本來就不能錄音。
 
 不使用現有的限時密文庫，它只存在記憶體，重啟就會消失。
 
 ### 錄音只經過記憶體
 
-瀏覽器把 `MediaRecorder` 的輸出原樣送到 `POST /voice/transcriptions`，伺服器在記憶體編碼後轉送，不轉檔、不寫檔。日誌只記服務、模型、耗時、大小與結果代碼，不記文字、詞彙、key 或上游回應全文。對 Gemini API 的請求帶 `store: false`。Antigravity 以 ACP 的音訊附件傳送，不寫暫存檔。
+瀏覽器把 `MediaRecorder` 的輸出原樣送到 `POST /voice/transcriptions`，伺服器在記憶體編碼後轉送，不轉檔、不寫檔。日誌只記服務、模型、耗時、大小與結果代碼，不記文字、詞彙、key 或上游回應全文；唯一例外是 Antigravity 對話刪除失敗時記下對話 ID，方便手動刪除。對 Gemini API 的請求帶 `store: false`。Antigravity 以 ACP 的音訊附件傳送，不寫暫存檔。
 
 ### 錄音時換掉輸入框下排
 
@@ -216,6 +216,7 @@ key 存在本機 SQLite 的 `settings` 表，和 `config.yaml` 裡的 bot token 
 | 格式不支援 | 415 `voice_unsupported_type` | 這個瀏覽器的錄音格式不支援 |
 | 超過 10 MiB | 413 | 錄音太長 |
 | key 無效 | 502 `voice_key_rejected` | API key 無效，請到「設定 → 外掛 → 語音輸入」更新 |
+| 模型下架或不能用 | 502 `voice_model_unavailable` | 這個模型目前不能用，請到「設定 → 外掛 → 語音輸入」換一個 |
 | 額度不足 | 502 `voice_quota` | 服務額度不足 |
 | 重試後仍限流 | 503 `voice_busy` | 服務忙線，請重試 |
 | 逾時 | 504 `voice_timeout` | 等太久，請重試 |
@@ -240,11 +241,12 @@ key 存在本機 SQLite 的 `settings` 表，和 `config.yaml` 裡的 bot token 
 
 - [聽錯但看起來通順，例如漏掉「不要」] → 不自動送出，使用者一定會先看到文字。
 - [錄音可能包含機密，並送到境外供應商] → 預設關閉；設定頁在選擇服務的地方寫明錄音會送去哪裡，Gemini API 免費版與 Antigravity 個人帳號另外註明資料可能用於改進產品，也可能有人工審閱。Antigravity 可在它自己的設定關閉。
-- [Antigravity 會消耗訂閱額度，每句用量沒有精確量到] → 測試 70 句期間，5 小時額度從 8% 升到 23%，但包含其他會話的用量，所以每句最多約 0.2%。手動驗收時在沒有其他用量時連錄 20 句，量出實際數字。
+- [Antigravity 會消耗訂閱額度，每句用量沒有精確量到] → 測試 70 句期間，5 小時額度從 8% 升到 23%，但包含其他會話的用量，所以每句最多約 0.2%。驗收時沒有單獨量，實際數字仍未知。
 - [Antigravity 偶爾改寫用詞，例如「快滿了」變成「快沒了」] → 指示要求逐字，並由使用者確認後才送出。
 - [`agy` 改版後音訊附件或清理指令改變] → 失敗會明確顯示，使用者可以改選其他服務。
 - [key 以明文存在資料庫，本機上的 agent 可能讀得到] → 在隱私文件寫明，並建議在服務端替 key 設額度上限。
-- [Telegram 的 iOS 與 Android WebView 沒測過麥克風] → 列入手動驗收；不支援時按鈕不會出現，或顯示權限錯誤。
+- [Telegram 的 Android WebView 沒測過麥克風，iOS 已實測可用] → 不支援時按鈕不會出現，或顯示權限錯誤。
+- [錄音或辨識途中伺服器被強制結束] → 來不及清理，Antigravity 會留下一筆對話，可用 `agy conversations clean` 手動刪除。
 - [iPhone 切到背景會中斷錄音] → 視為結束錄音，並辨識已錄到的部分。
 - [OpenRouter 下架模型] → 辨識失敗時提示到設定頁換模型，不自動改用別的模型，避免錄音送到使用者沒選的供應商。
 

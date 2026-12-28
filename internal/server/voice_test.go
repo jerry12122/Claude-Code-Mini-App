@@ -78,7 +78,7 @@ func TestVoiceSettings(t *testing.T) {
 	}
 
 	// 換服務、只改開關都不動其他值；key 只回末 4 碼。
-	raw, _ := json.Marshal(put(`{"provider":"gemini","gemini":{"model":"gemini-x","apiKey":" secret-gemini-key-1a2b\n"}}`))
+	raw, _ := json.Marshal(put(`{"provider":"gemini","openrouter":{"language":"zh-TW"},"gemini":{"model":"gemini-x","apiKey":" secret-gemini-key-1a2b\n"}}`))
 	if strings.Contains(string(raw), "secret-gemini") {
 		t.Fatalf("回應含完整 key: %s", raw)
 	}
@@ -86,6 +86,9 @@ func TestVoiceSettings(t *testing.T) {
 	got = put(`{"enabled":true}`)
 	if g := part(got, "gemini"); g["model"] != "gemini-x" || g["language"] != "zh-TW" || g["keySet"] != true || g["keyLast4"] != "1a2b" {
 		t.Fatalf("切換後 gemini=%v", g)
+	}
+	if o := part(got, "openrouter"); o["language"] != "zh-TW" {
+		t.Fatalf("zh-TW 應可儲存: %v", o)
 	}
 	if got["enabled"] != true || got["provider"] != "openrouter" || got["ready"] != false || got["taiwan"] != false || fmt.Sprint(got["vocabulary"]) != "[Codex README]" {
 		t.Fatalf("got=%v", got)
@@ -375,7 +378,7 @@ func TestVoiceTranscriptionFailures(t *testing.T) {
 	}{
 		{401, 502, "voice_key_rejected", 1},
 		{402, 502, "voice_quota", 1},
-		{404, 502, "voice_failed", 1},
+		{404, 502, "voice_model_unavailable", 1},
 		{429, 503, "voice_busy", 2},
 		{200, 200, "", 1},
 	} {

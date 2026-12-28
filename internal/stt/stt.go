@@ -16,6 +16,7 @@ import (
 const (
 	CodeKeyRejected   = "voice_key_rejected"
 	CodeLoginRequired = "voice_login_required"
+	CodeModel         = "voice_model_unavailable"
 	CodeQuota         = "voice_quota"
 	CodeBusy          = "voice_busy"
 	CodeTimeout       = "voice_timeout"
@@ -194,6 +195,9 @@ func failureCode(status int, body string) string {
 		return CodeKeyRejected
 	case status == http.StatusTooManyRequests, status == http.StatusServiceUnavailable:
 		return CodeBusy
+	case status == http.StatusNotFound,
+		status == http.StatusBadRequest && strings.Contains(body, "not a valid model ID"): // OpenRouter 不認得的模型
+		return CodeModel
 	}
 	return CodeFailed
 }

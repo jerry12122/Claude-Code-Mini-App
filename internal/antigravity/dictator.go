@@ -166,6 +166,8 @@ func dictationError(err error) error {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return &stt.Error{Code: stt.CodeTimeout}
+	case errors.Is(err, errModelUnavailable):
+		return &stt.Error{Code: stt.CodeModel}
 	case errors.As(err, &rpc) && (strings.Contains(rpc.Message, "RESOURCE_EXHAUSTED") || strings.Contains(strings.ToLower(rpc.Message), "quota")):
 		return &stt.Error{Code: stt.CodeQuota}
 	case errors.As(err, &rpc) && rpc.Code == -32000: // ACP 定義的「需要登入」
