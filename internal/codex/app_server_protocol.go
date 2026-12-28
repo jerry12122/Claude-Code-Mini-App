@@ -25,6 +25,7 @@ const (
 	appServerMethodInitialized      = "initialized"
 	appServerMethodThreadStart      = "thread/start"
 	appServerMethodThreadResume     = "thread/resume"
+	appServerMethodThreadFork       = "thread/fork"
 	appServerMethodTurnStart        = "turn/start"
 	appServerMethodTurnSteer        = "turn/steer"
 	appServerMethodConfigRead       = "config/read"

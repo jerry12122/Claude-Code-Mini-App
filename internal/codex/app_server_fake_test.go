@@ -315,15 +315,20 @@ func (h *fakeAppServerHarness) handshake() (bool, int) {
 		return false, h.exitWith(12)
 	}
 	for msg.Method == "config/read" {
-		h.emitLine(map[string]any{
-			"id": msg.ID,
-			"result": map[string]any{
-				"config": map[string]any{
-					"model":                  "gpt-default",
-					"model_reasoning_effort": "medium",
+		if h.scenario == "chat_side_config_error" {
+			h.emitLine(map[string]any{"id": msg.ID, "error": map[string]any{"code": -32603, "message": "config unavailable"}})
+		} else {
+			h.emitLine(map[string]any{
+				"id": msg.ID,
+				"result": map[string]any{
+					"config": map[string]any{
+						"model":                  "gpt-default",
+						"model_reasoning_effort": "medium",
+						"mcp_servers":            map[string]any{"fake-mcp": map[string]any{"url": "http://127.0.0.1:1"}},
+					},
 				},
-			},
-		})
+			})
+		}
 		msg, ok = h.waitMsg(5 * time.Second)
 		if !ok {
 			return false, h.exitWith(12)
@@ -349,6 +354,16 @@ func (h *fakeAppServerHarness) handshake() (bool, int) {
 			return false, h.exitWith(13)
 		}
 		h.emitThreadResult(msg.ID, h.threadID, h.cwd, "")
+		return true, 0
+	case "thread/fork":
+		forkID := h.threadID
+		if h.scenario == "chat_side_same_thread" {
+			forkID = tp.ThreadID
+		}
+		if h.scenario == "chat_side_writable" {
+			h.sandbox = "danger-full-access"
+		}
+		h.emitThreadResult(msg.ID, forkID, h.cwd, "")
 		return true, 0
 	case "thread/resume":
 		if tp.ThreadID != "" {

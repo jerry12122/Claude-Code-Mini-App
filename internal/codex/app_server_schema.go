@@ -48,6 +48,18 @@ type threadResumeParams struct {
 	ExcludeTurns          bool   `json:"excludeTurns"`
 }
 
+type threadForkParams struct {
+	ThreadID              string         `json:"threadId"`
+	Model                 string         `json:"model,omitempty"`
+	CWD                   string         `json:"cwd,omitempty"`
+	Ephemeral             bool           `json:"ephemeral"`
+	ApprovalPolicy        string         `json:"approvalPolicy"`
+	Sandbox               string         `json:"sandbox"`
+	DeveloperInstructions string         `json:"developerInstructions,omitempty"`
+	ExcludeTurns          bool           `json:"excludeTurns"`
+	Config                map[string]any `json:"config"`
+}
+
 type sandboxPolicy struct {
 	Type string `json:"type"`
 }
@@ -61,6 +73,8 @@ type configReadResult struct {
 	Config struct {
 		Model                string `json:"model"`
 		ModelReasoningEffort string `json:"model_reasoning_effort"`
+		// 只取名稱：側問要逐一關掉。內容可能含密鑰，不解析。
+		MCPServers map[string]json.RawMessage `json:"mcp_servers"`
 	} `json:"config"`
 }
 

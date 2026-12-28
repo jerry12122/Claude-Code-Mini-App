@@ -39,6 +39,10 @@ func (h *wsConn) handleMsg(msg clientMsg) {
 	case "steer":
 		// 插話可能等到 Ack；不可擋住同一條連線後面的停止。同一條連線依序處理，避免兩則對調。
 		h.enqueueSteer(msg)
+	case "side_question":
+		h.startSide(msg)
+	case "side_question_cancel":
+		h.cancelSide(msg.RequestID)
 	case "queue_remove":
 		h.onQueueRemove(msg)
 	case "queue_resume":

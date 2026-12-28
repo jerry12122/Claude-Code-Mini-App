@@ -66,6 +66,8 @@ func (h *wsConn) sendInitialSync(entry *connEntry) bool {
 	syncMsg.Lingering = syncData.UIState == StateIdle && taskIsActive(h.sessionID)
 	steerOK := agent.AgentSupportsSteer(h.agentType)
 	syncMsg.SteerSupported = &steerOK
+	sideOK := h.canRunPlugins() && agent.AgentSupportsSide(h.agentType)
+	syncMsg.SideSupported = &sideOK
 	h.send(syncMsg.withTaskTiming(h.sessionID))
 	if h.canUseCodexQuestions() && codexCleanupBlocked(h.sess) {
 		h.send(serverMsg{Type: "error", Code: codexCleanupCode, Content: codexCleanupMessage})

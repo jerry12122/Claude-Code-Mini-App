@@ -167,6 +167,8 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
   // 回覆選項保底：伺服器說這個會話適用（sync 帶 reply_options）且設定開著，才補「好／先不要」。設定頁存檔時跟著更新。
   const [replyFallback, setReplyFallback] = useState(false);
   const [steerSupported, setSteerSupported] = useState(false);
+  const [sideSupported, setSideSupported] = useState(false);
+  const [sideQuestion, setSideQuestion] = useState(null);
   const replyEligibleRef = useRef(false);
   useEffect(() => {
     const onGeneral = (e) => {
@@ -227,6 +229,8 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     setQuotaRefreshing(false);
     setState('IDLE');
     setSteerSupported(false);
+    setSideSupported(false);
+    setSideQuestion(null);
     setOnline([]);
     setPermTools([]);
     setQuestion(null);
@@ -544,6 +548,10 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
           setPluginState((s) => pluginReduce(s, msg));
           return;
         }
+        if (msg.type === 'side_answer') {
+          setSideQuestion((s) => sideReduce(s, msg));
+          return;
+        }
 
         if (msg.type === 'presence') {
           setOnline(Array.isArray(msg.online) ? msg.online : []);
@@ -632,6 +640,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
         if (msg.type === 'sync') {
  if (msg.max_message_bytes > 0) socketMessageLimit = msg.max_message_bytes;
           setSteerSupported(!!msg.steer_supported);
+          setSideSupported(!!msg.side_supported);
           receivedSync = true;
           clearTimeout(syncTimer);
           setSyncedSessionId(session.id);
@@ -1051,6 +1060,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
         }
         if (!isCurrent() || wsRef.current !== ws) return;
         setConnected(false);
+        setSideQuestion(sideDisconnected);
         setQuestion(prev => prev?.native ? null : prev);
         const scheduleReconnect = () => {
           const delay = Math.min(400 * 2 ** attempt, 3000);
@@ -1408,6 +1418,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     permTools, setPermTools, permRetryTools, permNoAllow,
     question, questionError, secretState,
     pluginState, setPluginState,
+    sideSupported, sideQuestion, setSideQuestion,
     mode, setMode,
     modelSel, setModelSel,
     effortSel, setEffortSel,

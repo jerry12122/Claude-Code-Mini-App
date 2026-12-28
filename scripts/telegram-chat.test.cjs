@@ -237,6 +237,7 @@ function createHarness() {
   vm.runInContext(read('hooks/quotaResumeBanner.js'), ctx);
   vm.runInContext(read('hooks/secretPrompts.js'), ctx);
   vm.runInContext(read('hooks/autoAllowTrail.js'), ctx);
+  vm.runInContext(read('hooks/sideQuestion.js'), ctx);
   vm.runInContext(read('hooks/useChatSocket.js'), ctx);
 
   function mount(props) {
