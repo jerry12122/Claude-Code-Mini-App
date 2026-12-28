@@ -497,6 +497,19 @@
       background: #120d00;
       border-color: rgba(180, 83, 9, 0.45);
     }
+    /* 語音輸入中：上面是草稿，下面一排換成取消、聲波、停止、送出 */
+    .ra-chat-composer .ra-cmd-bar.voice { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border-radius: 28px; }
+    .ra-cmd-bar.voice .ra-composer-input { flex: 1 0 100%; padding: 0 8px; }
+    .ra-cmd-bar.voice:focus-within:not(:has(textarea:focus)) { outline: none; }
+    .ra-voice-bar { display: flex; flex: 1 1 100%; align-items: center; gap: 8px; min-width: 0; }
+    .ra-voice-btn { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); cursor: pointer; }
+    .ra-voice-btn:hover:not(:disabled) { background: oklch(var(--ra-line-strong)); }
+    .ra-voice-btn:focus-visible { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: 2px; }
+    .ra-voice-btn.send { background: oklch(0.62 0.19 275); color: #fff; }
+    .ra-voice-btn:disabled { opacity: .35; cursor: not-allowed; }
+    .ra-voice-wave { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 3px; min-width: 0; height: 28px; padding: 0 4px; overflow: hidden; }
+    .ra-voice-wave > i { flex: 0 0 3px; height: 3px; border-radius: 2px; background: oklch(var(--ra-t1)); transition: height .07s linear; }
+    @media (prefers-reduced-motion: reduce) { .ra-voice-wave > i { transition: none; } }
     .ra-composer-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
     /* 原生 modal 的滾動遏止（modern-web-guidance「dialog」，兩條都是必要的：::backdrop 本身不是
        捲動容器，不設 overflow 就會忽略 overscroll-behavior）。不可改用 html／body 的
@@ -1195,6 +1208,8 @@
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/forwardPrompt.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/useAppLock.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/mcpSettings.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/hooks/voiceSettings.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/hooks/useVoiceInput.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/icons.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/uiAtoms.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/FolderPickButton.js"></script>
@@ -1220,6 +1235,8 @@
 <script type="text/babel" data-presets="react-classic" src="./js/ui/ScheduleSettings.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/AgentProfileSettings.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/MCPSettings.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/ui/VoiceControls.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/ui/VoiceSettings.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/PluginSettings.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/RuntimePrefsSettings.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/ui/ServerSettings.js"></script>

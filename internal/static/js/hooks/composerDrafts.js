@@ -37,6 +37,15 @@ function restoreComposerDraft(sessionId, text, attachments = [], mentions = []) 
   window.dispatchEvent(new CustomEvent('miniapp:draft-restored', { detail: { sessionId, composer: true, text: restored } }));
 }
 
+/** 把文字接在會話草稿後面；會話沒開著時也能用。 */
+function appendComposerDraft(sessionId, text) {
+  const current = composerDrafts.get(sessionId) || {};
+  let existing = current.text || '';
+  try { existing = localStorage.getItem(draftInputStorageKey(sessionId)) ?? existing; } catch (_) {}
+  composerDrafts.set(sessionId, { ...current, text: existing + text });
+  try { localStorage.setItem(draftInputStorageKey(sessionId), existing + text); } catch (_) {}
+}
+
 function draftInputStorageKey(sessionId) {
   const scope = isGuestMode ? `share:${SHARE_TOKEN_FROM_URL}:${readGuestAuth()?.nickname || ''}:` : '';
   return DRAFT_INPUT_STORAGE_PREFIX + scope + String(sessionId || '');

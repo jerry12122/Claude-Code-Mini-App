@@ -14,6 +14,10 @@ import (
 
 // 測試執行檔扮演 agy，不需要安裝或登入真實 CLI。
 func TestMain(m *testing.M) {
+	if mode := os.Getenv("FAKE_AGY_DICTATION"); mode != "" {
+		fakeDictation(mode)
+		os.Exit(0)
+	}
 	if mode := os.Getenv("FAKE_AGY_ACP"); mode != "" {
 		fakeACPProcess(mode)
 		os.Exit(0)

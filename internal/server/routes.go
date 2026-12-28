@@ -185,6 +185,21 @@ func registerSettingsRoutes(app *fiber.App, authMiddleware fiber.Handler, databa
 	app.Get("/config", authMiddleware, authH.Config)
 }
 
+// newVoiceHandler 由測試換成假的辨識服務。
+var newVoiceHandler = api.NewVoiceHandler
+
+// registerVoiceRoutes 掛語音輸入的設定與辨識。伺服器結束時要關閉回傳的 Dictator。
+func registerVoiceRoutes(app *fiber.App, authMiddleware fiber.Handler, database *db.DB) *api.VoiceHandler {
+	vh := newVoiceHandler(database)
+	app.Get("/settings/voice", authMiddleware, settingsOwnerOnly, vh.GetSettings)
+	app.Put("/settings/voice", smallJSONBody, authMiddleware, settingsOwnerOnly, vh.PutSettings)
+	app.Get("/settings/voice/models", authMiddleware, settingsOwnerOnly, vh.Models)
+	app.Post("/voice/prepare", authMiddleware, settingsOwnerOnly, vh.Prepare)
+	app.Delete("/voice/prepare", authMiddleware, settingsOwnerOnly, vh.CancelPrepare)
+	app.Post(voiceTranscribePath, authMiddleware, settingsOwnerOnly, vh.Transcribe)
+	return vh
+}
+
 // registerWorkspaceRoutes 掛 git、開啟編輯器／資料夾與附件上傳。
 func registerWorkspaceRoutes(app *fiber.App, authMiddleware fiber.Handler, database *db.DB) {
 	oh := api.NewOpenHandler(database)

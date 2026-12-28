@@ -11,6 +11,19 @@ MINIAPP runs plugins itself instead of going through the agent CLI, so they work
 > **A plugin has the permissions of the server's account and sees every message you send.** Only install and enable plugins you trust.
 > The contents of an enabled plugin are not locked: any person or agent that can write to `plugins/` can change the program it runs.
 
+## Built-in plugin: voice input
+
+The entries under "內建外掛" (Built-in) at the top of Settings → 外掛 (Plugins) do not live in the `plugins/` folder. Their code is part of MINIAPP, so they cannot be installed, removed or shared separately.
+Voice input is currently the only one. It does not use hooks, and a folder plugin with the same name does not affect it.
+
+The rest of this document applies only to plugins you put in `plugins/` yourself. **Those plugins can only react after a message is sent. They cannot record audio, add buttons to the UI, or have their own settings page.**
+
+- The switch only controls whether voice input can be used; it changes no other setting. While it is off, the server rejects every transcription request, and test recording in Settings is unavailable too.
+- If the selected service is not usable yet (`agy` is not found, or no API key is set), the entry is marked "還沒設定好" (not set up yet) and no microphone appears in the input box.
+- Your custom terms are sent to the service together with the recording. The context sentence is used by OpenRouter only, and not every model supports it.
+- With Antigravity, each recording gets its own `agy` process and conversation, runs in an empty folder, refuses every permission request, and has its conversation deleted afterwards.
+- For where recordings go and how API keys are stored, see [Privacy](../privacy.md#voice-input).
+
 ## Build a plugin in five minutes
 
 1. In the server's working directory (the folder containing `config.yaml`), create `plugins/hello/hooks/hooks.json`:
