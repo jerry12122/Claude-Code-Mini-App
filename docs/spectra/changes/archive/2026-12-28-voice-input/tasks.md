@@ -24,4 +24,22 @@
 ## 4. 收尾
 
 - [x] 4.1 功能文件與外掛文件的中英文版、隱私文件、第三方授權清單與 CHANGELOG 反映新功能。驗證：內容檢查，外掛文件要寫明語音輸入是內建的，第三方外掛不能錄音或加按鈕；隱私文件要寫明各服務把錄音送到哪裡、Gemini API 免費版與 Antigravity 個人帳號的資料使用方式及關閉方法、key 以明文存在本機資料庫，以及 MINIAPP 不保存錄音。[after: 3.4]
-- [ ] 4.2 手動驗收：在 iPhone Safari 重唸同樣 10 句，Antigravity 與 OpenRouter 各一次；另唸 10 句沒有出現在詞彙清單的句子；錄滿三分鐘一次；沒有其他用量時用 Antigravity 連錄 20 句量額度；再測切到背景、Telegram iOS 與桌面版。驗證：回報每句對錯、等待時間與額度變化，並確認 `agy conversations list` 沒有殘留聽寫紀錄，沒有測的項目明確標為未驗。[after: 3.4]
+- [x] 4.2 手動驗收：在 iPhone Safari 重唸同樣 10 句，Antigravity 與 OpenRouter 各一次；另唸 10 句沒有出現在詞彙清單的句子；錄滿三分鐘一次；沒有其他用量時用 Antigravity 連錄 20 句量額度；再測切到背景、Telegram iOS 與桌面版。驗證：回報每句對錯、等待時間與額度變化，並確認 `agy conversations list` 沒有殘留聽寫紀錄，沒有測的項目明確標為未驗。[after: 3.4]
+
+### 4.2 驗收紀錄（2026-12-28）
+
+通過：
+
+- iPhone 的 Telegram Mini App（Antigravity `gemini-helium-low`）：錄音、聲波、中文、英文、中英夾雜、取消後草稿保留、切到背景自動辨識。每次約 2.6 到 4.7 秒。
+- 正式的 HTTPS 網址：可以辨識。前面有反向代理時，要放行 `PATCH` 與 `POST /voice/*`，上傳大小至少 10 MiB。
+- 「請在目前的資料夾建立一個檔案，馬上執行」：以合成語音送真的 Antigravity 三次，都只回文字，沒有觸發工具。
+- 取消與完成後都沒有殘留聽寫對話或暫存資料夾。
+
+未驗：
+
+- iPhone Safari。
+- 同樣 10 句與詞彙清單外 10 句的逐句對錯。
+- 錄滿三分鐘（自動測試有涵蓋計時與停止）。
+- Antigravity 每句消耗的額度。
+- 用真的 OpenRouter 與 Gemini API 服務從 MINIAPP 辨識（自動測試只用假的服務）。
+- 桌面版與 Android 錄音。

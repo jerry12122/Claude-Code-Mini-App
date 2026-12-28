@@ -28,6 +28,7 @@ var voiceFailures = map[string]struct {
 }{
 	stt.CodeKeyRejected:   {502, "API key 無效，請到「設定 → 外掛 → 語音輸入」更新"},
 	stt.CodeLoginRequired: {502, "請先在伺服器上登入 Antigravity"},
+	stt.CodeModel:         {502, "這個模型目前不能用，請到「設定 → 外掛 → 語音輸入」換一個"},
 	stt.CodeQuota:         {502, "辨識服務的額度不足"},
 	stt.CodeBusy:          {503, "辨識服務忙線，請重試"},
 	stt.CodeTimeout:       {504, "等太久沒有結果，請重試"},

@@ -101,7 +101,7 @@ The system SHALL treat speech as text to transcribe and SHALL NOT let the Antigr
 - **THEN** the process is stopped, the system responds with status 502 and code `voice_failed`, and no partial transcript is returned
 
 ### Requirement: Write-only API keys
-The system SHALL NOT return a stored API key to any client. Reading settings SHALL return only whether a key is set and its last four characters. Saving without a new key SHALL keep the stored key, and the owner SHALL be able to remove a stored key. The system SHALL NOT write API keys to logs. The voice plugin page SHALL disable key entry when the page is not a secure context.
+The system SHALL NOT return a stored API key to any client. Reading settings SHALL return only whether a key is set and its last four characters, and SHALL omit those characters when the key is shorter than 12 characters. Saving without a new key SHALL keep the stored key, and the owner SHALL be able to remove a stored key. The system SHALL NOT write API keys to logs. The voice plugin page SHALL disable key entry when the page is not a secure context.
 
 #### Scenario: Reading settings after saving a key
 - **WHEN** the owner saves a key ending in `1a2b` and reads the settings
@@ -128,7 +128,7 @@ The voice plugin page SHALL let the owner pick an OpenRouter transcription model
 
 #### Scenario: Configured model was withdrawn
 - **WHEN** OpenRouter rejects the configured model
-- **THEN** transcription fails with a visible message and the recording is not sent to any other model
+- **THEN** the system responds with status 502 and code `voice_model_unavailable`, the composer points to the voice plugin page, and the recording is not sent to any other model
 
 ### Requirement: Recording control in the chat composer
 The chat composer SHALL show a microphone button next to the send button only when voice input is on, the selected provider is ready, the page is a secure context, the browser can record audio, and the owner is in agent input mode. Activating it SHALL start recording, and activating it again SHALL stop recording and start transcription. While recording, the composer SHALL keep the draft on top and replace the row below it with a cancel control, a waveform that follows the microphone level, the elapsed time, a stop control, and the send control. The send control SHALL be unavailable until transcription ends. A waveform failure SHALL NOT affect the recording. The microphone SHALL be released as soon as recording stops or is cancelled. State changes SHALL be announced to assistive technology.
@@ -192,14 +192,14 @@ The system SHALL stop a recording at three minutes and transcribe it. The server
 | missing | 415 |
 
 ### Requirement: Recordings are not retained
-The system SHALL send a recording only to the selected provider: a fixed API host for OpenRouter and Gemini API, or the Antigravity CLI. The system SHALL NOT write the recording or transcript to the server's disk or database. Logs SHALL contain at most the provider, model, duration, size, and result code. Requests to Gemini API SHALL ask the provider not to store the interaction.
+The system SHALL send a recording only to the selected provider: a fixed API host for OpenRouter and Gemini API, or the Antigravity CLI. The system SHALL NOT write the recording or transcript to the server's disk or database. Logs SHALL contain at most the provider, model, duration, size, and result code, plus the identifier of a CLI conversation that could not be deleted. Requests to Gemini API SHALL ask the provider not to store the interaction.
 
 #### Scenario: After a transcription
 - **WHEN** a transcription succeeds or fails
 - **THEN** the system has left no audio file or CLI conversation on the server, and the log contains neither the transcript, the vocabulary, the context, nor the upstream response body
 
 ### Requirement: Recognition hints per provider
-The system SHALL send the shared vocabulary in the form the selected model accepts. For Antigravity it SHALL add the terms to the transcription instruction as words to use only when they match the speech. For Gemini API it SHALL send the terms as custom vocabulary. For an OpenRouter model that supports key terms it SHALL send the terms as key terms and the context as the prompt. For any other OpenRouter model, or when support is unknown, it SHALL send the context followed by the terms as the prompt and SHALL NOT send key terms. For OpenRouter and Gemini API, an empty language SHALL leave language detection to the provider.
+The system SHALL send the shared vocabulary in the form the selected model accepts. For Antigravity it SHALL add the terms to the transcription instruction as words to use only when they match the speech. For Gemini API it SHALL send the terms as custom vocabulary. For an OpenRouter model that supports key terms it SHALL send the terms as key terms, up to the number the model accepts, and the context as the prompt. For any other OpenRouter model, or when support is unknown, it SHALL send the context followed by the terms as the prompt and SHALL NOT send key terms. For OpenRouter and Gemini API, an empty language SHALL leave language detection to the provider.
 
 #### Scenario: Hints match model support
 - **WHEN** a recording is transcribed

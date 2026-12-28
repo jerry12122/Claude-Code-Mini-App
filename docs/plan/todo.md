@@ -5,6 +5,7 @@
 ---
 
 ## 🚀 待執行項目
+- [ ] 語音輸入：已實作並合併（2026-12-28，#133、#135、#136），iPhone 的 Telegram Mini App 已驗。待驗：iPhone Safari、實際錄滿三分鐘（失敗就調低上限）、Antigravity 每句消耗的額度、真的 OpenRouter 與 Gemini API、桌面版與 Android 錄音
 - [ ] Telegram 授權按鈕與側問（`/btw`）：已實作並合併（2026-12-28，#130、#131）。真實 Claude 與 Antigravity 搭配假的 Bot API 已驗；待真實 Telegram 與手機驗收：允許一次、拒絕、App 先回答、超長內容、App 鎖定，以及手機上的側問浮層
 - [ ] Antigravity 在 `default` 模式改檔不會詢問：2026-12-28 實測，執行指令會要求授權，改檔不會，與下方「授權每次都問」不符。待決定要在介面說明或改用其他限制
 - [ ] 外掛：相容 Claude Code 的 `UserPromptSubmit` command hook，送出訊息後在輸入框上方顯示外掛訊息；範例為英文文法建議。已實作，待手機／Telegram WebView 實機驗收（格式見 [外掛](../spec/plugins.md)，提案見 `docs/spectra/changes/archive/2026-12-28-claude-hook-plugins/`）

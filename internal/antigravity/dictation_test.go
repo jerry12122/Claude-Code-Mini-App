@@ -372,8 +372,10 @@ func TestDictationCancelledWhileOpeningIsCleaned(t *testing.T) {
 
 func TestDictationUnavailableModelIsCleaned(t *testing.T) {
 	d, log := newDictationTest(t, "ok")
-	if _, err := d.Transcribe(context.Background(), "gone", nil, []byte("sound"), "audio/mp4"); err == nil {
-		t.Fatal("模型不存在應回錯誤")
+	_, err := d.Transcribe(context.Background(), "gone", nil, []byte("sound"), "audio/mp4")
+	var failed *stt.Error
+	if !errors.As(err, &failed) || failed.Code != stt.CodeModel {
+		t.Fatalf("模型不存在應提示換模型: %v", err)
 	}
 	if clean := checkNothingLeft(t, d, log); len(clean) != 1 {
 		t.Fatalf("清理=%+v", clean)

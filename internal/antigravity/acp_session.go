@@ -11,6 +11,8 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 )
 
+var errModelUnavailable = errors.New("這個會話存的模型目前的 agy 沒有提供，請在輸入列改選其他模型後再送")
+
 // ErrACPSessionLoad 表示既有 session/load 失敗；呼叫端可改開新 ACP 會話。
 var ErrACPSessionLoad = errors.New("antigravity ACP session/load failed")
 
@@ -182,7 +184,7 @@ func (c *acpClient) applySessionOptions(ctx context.Context, sess *acpSession, e
 				}
 			}
 			if !found {
-				return errors.New("這個會話存的模型目前的 agy 沒有提供，請在輸入列改選其他模型後再送")
+				return errModelUnavailable
 			}
 			if _, err := c.setupRequest(ctx, "session/set_model", map[string]any{"sessionId": sess.SessionID, "modelId": model}); err != nil {
 				return err
