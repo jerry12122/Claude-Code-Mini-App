@@ -37,7 +37,7 @@ var layerOf = map[string]int{
 	// L1 領域工具：解析、計算、外部程序查詢
 	"internal/fsbrowse": 1, "internal/gitinfo": 1, "internal/model": 1, "internal/opener": 1,
 	"internal/quota": 1, "internal/shell": 1, "internal/sysmon": 1, "internal/vault": 1,
-	"internal/mcpinstall": 1,
+	"internal/mcpinstall": 1, "internal/stt": 1,
 
 	// L2 外掛：經 shell.RunDirect 執行 command hook，自己不 spawn 子進程
 	"internal/plugins": 2,

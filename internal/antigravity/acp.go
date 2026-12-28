@@ -72,17 +72,22 @@ type acpClient struct {
 	workerCtx    context.Context
 	workerCancel context.CancelFunc
 	permWaiting  atomic.Bool
+	audio        bool // initialize 回報可附錄音
 }
 
 func startACP(ctx context.Context, opts agent.RunOptions, handlers ...acpHandlers) (*acpClient, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	// The caller's context is watched below so shutdown owns process-tree cleanup.
 	args := []string{"acp"}
 	if mode := strings.TrimSpace(opts.ExtraArgs[agent.ArgPermissionMode]); mode == "bypassPermissions" || mode == "yolo" {
 		args = append(args, "--dangerously-skip-permissions")
 	}
+	return startACPArgs(ctx, args, opts, handlers...)
+}
+
+func startACPArgs(ctx context.Context, args []string, opts agent.RunOptions, handlers ...acpHandlers) (*acpClient, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// The caller's context is watched below so shutdown owns process-tree cleanup.
 	slog.Info("[antigravity] acp: agy " + strings.Join(args, " "))
 	cmd := exec.CommandContext(context.Background(), Binary(), args...)
 	configureCmd(cmd)

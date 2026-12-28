@@ -14,6 +14,7 @@ import (
 
 const apiBodyLimit = 16 << 20
 const smallBodyLimit = 64 << 10
+const voiceTranscribePath = "/voice/transcriptions"
 
 // Stream after 64 KiB; authentication runs before consuming large bodies.
 func requestLimits(h *fasthttp.RequestHeader) fasthttp.RequestConfig {
@@ -21,7 +22,8 @@ func requestLimits(h *fasthttp.RequestHeader) fasthttp.RequestConfig {
 }
 
 func readJSONBody(c *fiber.Ctx, limit int) error {
-	if c.Method() == "GET" || c.Method() == "HEAD" || (c.Method() == "POST" && strings.HasSuffix(c.Path(), "/uploads")) {
+	// 附件與錄音由 handler 自己讀，各有上限。
+	if c.Method() == "GET" || c.Method() == "HEAD" || (c.Method() == "POST" && (strings.HasSuffix(c.Path(), "/uploads") || c.Path() == voiceTranscribePath)) {
 		return nil
 	}
 	if c.Context().Request.Header.ContentLength() > limit {

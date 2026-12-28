@@ -1,5 +1,51 @@
-// 設定 → 外掛：列出伺服器 plugins/ 資料夾裡的外掛，逐一開關。格式見 docs/spec/plugins.md。
+// 設定 → 外掛：內建的語音輸入，以及伺服器 plugins/ 資料夾裡的外掛，逐一開關。格式見 docs/spec/plugins.md。
+
+/** 內建外掛的程式在 MINIAPP 裡，不靠外掛資料夾，資料夾讀不到時也能用。 */
+function BuiltinPlugins({ voice, onOpen, focusOpen }) {
+  const [pending, setPending] = useState(null); // 儲存中先顯示新狀態
+  const [error, setError] = useState('');
+  const openRef = useRef(null);
+  const { settings } = voice;
+  useEffect(() => { if (focusOpen) openRef.current?.focus(); }, []);
+  const toggle = async (enabled) => {
+    if (pending !== null) return;
+    setPending(enabled); setError('');
+    try { await requestVoiceSettings({ enabled }); }
+    catch (err) { setError(err.message); }
+    finally { setPending(null); }
+  };
+  const provider = settings && voiceProvider(settings.provider);
+  const enabled = pending ?? settings?.enabled;
+  return (
+    <SettingsGroup title="內建外掛">
+      {!settings && <p role="status" className={settingsHintCls}>{voice.error || '載入中…'}</p>}
+      {!settings && voice.error && <button type="button" className={`${settingsBtnCls} mt-2`} onClick={voice.load}>重試</button>}
+      {settings && <>
+        <SettingRow htmlFor="plugin-builtin-voice" name="語音輸入" hintId="plugin-builtin-voice-hint"
+          badge={enabled && !settings.ready ? <SettingBadge>還沒設定好</SettingBadge> : null}
+          hint="在會話輸入框按麥克風說話，轉成文字後由你確認再送出。"
+          control={<SettingSwitch id="plugin-builtin-voice" describedBy="plugin-builtin-voice-hint" checked={enabled} onChange={(e) => toggle(e.target.checked)} />} />
+        <SettingRow sub hint={`辨識服務：${provider.name}，錄音會送到 ${provider.sentTo}。`}
+          control={<button type="button" ref={openRef} className={settingsBtnCls} onClick={onOpen}>設定</button>} />
+      </>}
+      {error && <p role="alert" className="text-[13px] leading-5 text-red-400">{error}</p>}
+    </SettingsGroup>
+  );
+}
+
 function PluginSettings() {
+  const voice = useVoiceSettings();
+  const [page, setPage] = useState(''); // ''、'voice'、'back'（剛從語音設定回來，焦點還給「設定」）
+  if (page === 'voice') return <VoiceSettings settings={voice.settings} onBack={() => setPage('back')} />;
+  return (
+    <div className="ra-set-body">
+      <BuiltinPlugins voice={voice} onOpen={() => setPage('voice')} focusOpen={page === 'back'} />
+      <FolderPlugins />
+    </div>
+  );
+}
+
+function FolderPlugins() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,12 +77,16 @@ function PluginSettings() {
     showToast(ok ? '已複製位置' : '複製失敗，請手動選取', { error: !ok });
   };
 
-  if (!data) return <p role="status" className={settingsHintCls}>{error || '載入中…'}</p>;
+  if (!data) {
+    return (
+      <SettingsGroup title="已放入的外掛"><p role="status" className={settingsHintCls}>{error || '載入中…'}</p></SettingsGroup>
+    );
+  }
   return (
-    <div className="ra-set-body">
-      {error && <p role="alert" className="text-[13px] leading-5 text-red-400">{error}</p>}
-      <p className="ra-set-intro">你送出訊息後，外掛會在背景執行，結果顯示在輸入框上方。訊息會照常送出，外掛不能擋下或修改。</p>
+    <>
       <SettingsGroup title="已放入的外掛">
+        {error && <p role="alert" className="text-[13px] leading-5 text-red-400">{error}</p>}
+        <p className="ra-set-intro">你送出訊息後，外掛會在背景執行，結果顯示在輸入框上方。訊息會照常送出，外掛不能擋下或修改。</p>
         <p className="ra-set-intro">外掛擁有伺服器帳號的權限，也看得到你送出的每則訊息。只開啟你信任的外掛。</p>
         {data.plugins.length === 0 && (
           <div className="ra-acct">
@@ -68,6 +118,6 @@ function PluginSettings() {
         <SettingRow name="更新清單" hint="放入或移除外掛後按一下。改外掛的內容不用按，下一則訊息就會生效。"
           control={<button type="button" className={settingsBtnCls} disabled={busy} onClick={load}>重新讀取</button>} />
       </SettingsGroup>
-    </div>
+    </>
   );
 }

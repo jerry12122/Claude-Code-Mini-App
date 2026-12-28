@@ -201,6 +201,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
   const lastKeyRef = useRef(null);
   const [hasNewBelow, setHasNewBelow] = useState(false);
   const chatInputRef = useRef(null);
+  const voice = useVoiceInput(session.id, { guest: isGuest, inputMode, textareaRef: chatInputRef, setInput });
   const [preferQueue, setPreferQueue] = useState(false);
   const [queueEdit, setQueueEdit] = useState(null);
   const queueEditRef = useRef(null);
@@ -1522,6 +1523,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             {inputMode !== 'shell' && (
               <MentionChips items={mentionChips} onRemove={handleMentionChipRemove} />
             )}
+            <VoiceStatus voice={voice} />
             {mentionOpen && !slashMenuOpen && (
               <MentionMenu
                 items={mentionItems}
@@ -1530,7 +1532,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
               />
             )}
             <div
-              className={(inputMode === 'shell' ? 'ra-cmd-bar shell' : 'ra-cmd-bar') + ' w-full' + (dragOver ? ' ring-2 ring-violet-500/70' : '')}
+              className={(inputMode === 'shell' ? 'ra-cmd-bar shell' : 'ra-cmd-bar') + ' w-full' + (voice.active ? ' voice' : '') + (dragOver ? ' ring-2 ring-violet-500/70' : '')}
               // 點到外框空白處：WebView2 會在 placeholder 後面畫出游標卻沒聚焦，改為攔下並聚焦輸入框
               onMouseDown={(e) => {
                 if (e.target.closest('button,select,input,textarea,a,[role="menu"],[role="listbox"]')) return;
@@ -1579,10 +1581,10 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                     }
                   }}
                   onSelect={(e) => syncComposerMenus(e.target.value, e.target.selectionStart, inputMode)}
-                  onKeyDown={handleKeyDown}
+                  onKeyDown={voice.active ? undefined : handleKeyDown}
                   onPaste={handlePaste}
                   disabled={isDisabled && !sending}
-                  placeholder={taskRunning && !canQueue ? '執行中…可按右邊的停止鈕中斷' : inputMode === 'shell' ? `輸入 ${shellType || 'Shell'} 指令…` : canQueue ? (sendLabel === '插話' ? '執行中…送出會插話' : '執行中…送出會排入佇列') : attachments.length ? '想請我如何處理這些附件？（可直接送出）' : '輸入指令… @ 標記會話'}
+                  placeholder={voice.active ? (voice.state.phase === 'working' ? '正在把錄音轉成文字…' : '請說話…') : taskRunning && !canQueue ? '執行中…可按右邊的停止鈕中斷' : inputMode === 'shell' ? `輸入 ${shellType || 'Shell'} 指令…` : canQueue ? (sendLabel === '插話' ? '執行中…送出會插話' : '執行中…送出會排入佇列') : attachments.length ? '想請我如何處理這些附件？（可直接送出）' : '輸入指令… @ 標記會話'}
                   rows={1}
                   className={[
                     'w-full min-w-0 resize-none border-0 bg-transparent px-1 py-1.5 text-[13.5px] leading-relaxed placeholder-ra-t5 focus:outline-none disabled:opacity-40 min-h-[2rem] max-h-[240px] box-border app-scroll',
@@ -1591,6 +1593,11 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                 />
               </div>
               <input ref={fileInputRef} type="file" multiple hidden onChange={handleFilesPicked} onCancel={() => { pickerRequestRef.current = null; }} />
+              {voice.active && <VoiceBar voice={voice}>
+                {/* 文字還沒出來，先不能送；錄音結束後由使用者看過再按。 */}
+                <button type="button" className="ra-voice-btn send" disabled aria-label={sendLabel} title="辨識完成後才能送出"><RaIcon name="send" className="h-5 w-5" /></button>
+              </VoiceBar>}
+              {!voice.active && <>
               <ComposerTools key={session.id} open={toolsOpen && toolsSessionRef.current === session.id} setOpen={updateToolsOpen} enabled={canAct && !shareOver && isFocused}>
                 {sheet => {
                   const modeControl = !isGuest && (
@@ -1679,6 +1686,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" /></svg>
                   </button>
                 )}
+                <VoiceButton voice={voice} disabled={isDisabled} />
                 <button type="button" onClick={() => handleSend()} disabled={!!pendingInput || sending || isDisabled || (!input.trim() && (inputMode === 'shell' || attachments.length === 0)) || (inputMode !== 'shell' && attachments.some(a => a.status !== 'ready'))}
                   aria-label={sendLabel}
                   title={sending ? '送出中…' : inputMode !== 'shell' && attachments.some(a => a.status !== 'ready') ? '請等待附件上傳完成，或移除失敗的附件' : sendLabel + (coarsePointer ? '' : '（Enter）')}
@@ -1686,6 +1694,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4" aria-hidden="true"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
                 </button>
               </div>
+              </>}
             </div>
           </div>
       </div>

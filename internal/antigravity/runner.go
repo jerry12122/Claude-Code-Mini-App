@@ -421,6 +421,12 @@ func Binary() string {
 	return "agy"
 }
 
+// Installed 回報找不找得到 agy；不代表已登入。
+func Installed() bool {
+	_, err := exec.LookPath(Binary())
+	return err == nil
+}
+
 type runnerError struct {
 	stderr  string
 	waitErr error

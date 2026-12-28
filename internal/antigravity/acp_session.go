@@ -67,8 +67,11 @@ func (c *acpClient) initializeACP(ctx context.Context, opts agent.RunOptions) er
 	var initialized struct {
 		ProtocolVersion   int `json:"protocolVersion"`
 		AgentCapabilities struct {
-			LoadSession bool `json:"loadSession"`
-			Meta        struct {
+			LoadSession        bool `json:"loadSession"`
+			PromptCapabilities struct {
+				Audio bool `json:"audio"`
+			} `json:"promptCapabilities"`
+			Meta struct {
 				Antigravity struct {
 					SystemPrompt struct {
 						Append bool `json:"append"`
@@ -80,6 +83,7 @@ func (c *acpClient) initializeACP(ctx context.Context, opts agent.RunOptions) er
 	if json.Unmarshal(raw, &initialized) != nil || initialized.ProtocolVersion != 1 {
 		return errors.New("antigravity ACP initialize response is unsupported; update agy")
 	}
+	c.audio = initialized.AgentCapabilities.PromptCapabilities.Audio
 	if opts.SystemInstruction != "" && !initialized.AgentCapabilities.Meta.Antigravity.SystemPrompt.Append {
 		return errors.New("antigravity ACP lacks system instruction append support; update agy")
 	}
