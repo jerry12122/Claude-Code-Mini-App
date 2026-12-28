@@ -124,7 +124,7 @@ function VoiceSettings({ settings, onBack }) {
       <div className="mt-4">
         <h4 id="voice-settings-title" ref={headingRef} tabIndex={-1} className="text-lg font-medium text-ra-t1 !outline-none">語音輸入</h4>
         <p className="ra-set-intro">在會話輸入框按麥克風說話，辨識出的文字會放進輸入框，由你看過再送出。</p>
-        {!secure && <p className="mt-2 rounded-lg border border-amber-700/50 px-3 py-2 text-[13px] leading-5 text-ra-t2">這個網址不是 HTTPS，瀏覽器不開放麥克風，也不能在這裡輸入 API key。請改用 HTTPS 網址開啟 MINIAPP。</p>}
+        {!secure && <p className="mt-2 rounded-lg border border-amber-700/50 px-3 py-2 text-[13px] leading-5 text-ra-t2">這個網址不是 HTTPS，瀏覽器不開放麥克風，也不能在這裡輸入 API key。請改用 HTTPS 網址，或在主機上用桌面版或 localhost 開啟 MINIAPP。</p>}
       </div>
 
       <fieldset className="mt-5 min-w-0">
