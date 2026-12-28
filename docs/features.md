@@ -20,6 +20,7 @@
 - **Live streaming** — WebSocket chat with Markdown; multi-tab sync
 - **Code blocks** — syntax highlighting with language tag, one-click copy
 - **Attachments** — 📎 upload or paste images / text files; they show as removable chips (with thumbnails) above the input and are handed to the agent by path (stored under `workspace/uploads/`, not your `work_dir`); drag & drop on desktop
+- **Side questions (`/btw`)** — Type `/btw your question` to get a one-off answer from the current conversation. The answer appears in a dialog only; nothing is added to the conversation, history or queue, and it works while a task is running. A side question cannot use any tools and does not see the reply still being generated. Claude and Codex only, owner only; it uses the session account's quota, and your own Claude hooks still run
 - **Message actions** — Copy / forward buttons sit beside each message's timestamp; long-press a message for a floating menu (copy, plus forward on incoming messages)
 - **Input bar controls** — Model, effort and permission mode are chips in the input bar (not the header), so you can change them right before sending
 - **Chat UX** — IME-safe Enter, Enter inserts a newline on touch devices, scrolling up isn't yanked back by streaming (with a "jump to latest" button), deleted sessions can be undone for 5 seconds

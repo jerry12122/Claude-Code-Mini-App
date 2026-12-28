@@ -110,6 +110,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     codexMode, codexModePending, changeCodexMode,
     accountOffer, setAccountOffer,
     pluginState, setPluginState,
+    sideSupported, sideQuestion, setSideQuestion,
     mode, setMode,
     modelSel, setModelSel,
     effortSel, setEffortSel,
@@ -649,7 +650,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     if (String(value || '').startsWith('/')) {
       const q = String(value).toLowerCase();
       const filtered = SLASH_COMMANDS.filter(
-        (c) => (!c.modes || c.modes.includes(mode)) && c.command.toLowerCase().startsWith(q)
+        (c) => (!c.modes || c.modes.includes(mode)) && (c.command !== '/btw' || sideSupported) && c.command.toLowerCase().startsWith(q)
       ).map((c) => {
         if (c.command !== '/compact') return c;
         const reason = compactRejectCopy(agentType, mode, isGuest, session.agent_session_id);
@@ -759,6 +760,19 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
       closeComposerMenus();
       return;
     }
+    // 傳給真人的 Telegram 訊息不攔截。
+    const side = quick || inputMode === 'shell' || isTGChat ? null : sideCommand(trimmed);
+    if (side !== null) {
+      const reason = sideRejectCopy(side, { supported: sideSupported, isGuest });
+      if (reason) { showToast(reason, { error: true }); return; }
+      const requestId = newInputRequestID();
+      if (!sendOrToast({ type: 'side_question', request_id: requestId, data: side })) return;
+      setSideQuestion(sideStart(session.id, requestId, side));
+      clearDraftInputForSession(session.id);
+      setInput('');
+      closeComposerMenus();
+      return;
+    }
     if (inputMode === 'shell') {
       if (state !== 'SHELL_IDLE' && state !== 'IDLE') return;
       if (!flushOrToast()) return;
@@ -818,6 +832,11 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
   const handleSlashSelect = (command) => {
     if (command === '/compact') {
       handleSend('/compact');
+      return;
+    }
+    if (command === '/btw') {
+      applySuggestion('/btw ');
+      closeComposerMenus();
       return;
     }
     setInput(command);
@@ -1670,6 +1689,19 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             </div>
           </div>
       </div>
+      )}
+
+      {sideQuestion?.sessionId === session.id && (
+        <SideQuestionDialog
+          key={sideQuestion.requestId}
+          side={sideQuestion}
+          onProseClick={handleProseClick}
+          onClose={() => {
+            if (sideQuestion.status === 'pending') send({ type: 'side_question_cancel', request_id: sideQuestion.requestId });
+            setSideQuestion(null);
+            if (!coarsePointer) focusChatInput();
+          }}
+        />
       )}
 
       <ForwardModal

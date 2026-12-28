@@ -51,6 +51,9 @@ type RunOptions struct {
 	Steer <-chan SteerRequest
 	// OnSteerClosed 在 runner 關閉 stdin、不再接受插話時呼叫一次。nil 表示不需要。
 	OnSteerClosed func()
+	// Side 表示這是側問：從 SessionID 分叉一份不落地的對話來回答，原對話不變，工具一律擋下。
+	// 只能傳給 AgentSupportsSide 為 true 的 agent。
+	Side bool
 }
 
 const (

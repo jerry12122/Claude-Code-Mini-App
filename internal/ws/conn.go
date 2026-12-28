@@ -58,6 +58,8 @@ type wsConn struct {
 	steerWake       chan struct{}
 	pluginMu        sync.Mutex
 	pluginCancel    context.CancelFunc // 取消上一則訊息還在跑的外掛
+	sideID          string             // 進行中側問的 request_id；只在讀取迴圈讀寫
+	sideCancel      context.CancelFunc
 }
 
 func filterGuestQueue(items []db.QueuedMessage, readOnly bool) []db.QueuedMessage {
