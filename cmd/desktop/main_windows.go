@@ -31,6 +31,9 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/ws"
 )
 
+// asfwAny 是 Win32 的 ASFW_ANY：允許任何程序設定前景視窗。
+const asfwAny = 0xFFFFFFFF
+
 func main() {
 	// helper 模式必須最先處理：在此之前不得改工作目錄、讀設定、初始化 log/DB 或綁 port。
 	// 非 helper 行程下為 no-op，一般啟動行為不變。
@@ -58,54 +61,15 @@ func main() {
 	defer syncLogs()
 	diag := imediag.New()
 
-	started, err := server.Start(context.Background())
-	if err != nil {
-		slog.Error(err.Error())
-		messageBox("MiniApp", err.Error())
-		os.Exit(1)
-	}
-
 	icon := favicon()
 
-	// 清掉 Wails 更新後留在 exe 旁的舊檔（<exe>.old.<時間戳>），一個都不留。
-	// 背景執行、失敗只記錄（下次啟動再試），不影響啟動；規則見 desktopupdate.CleanOldAsides。
-	if exe, err := os.Executable(); err == nil {
-		go func() {
-			removed, err := desktopupdate.CleanOldAsides(exe)
-			for _, p := range removed {
-				slog.Info("已清除舊的更新殘留檔: " + p)
-			}
-			if err != nil {
-				slog.Info("清除舊的更新殘留檔時有檔案無法刪除（稍後再試）: " + err.Error())
-			}
-		}()
-	}
-
-	// 桌面自我更新：只在桌面端建立；初始化失敗僅記錄，不影響一般功能。
-	var (
-		updates *desktopupdate.Manager
-		bridge  *desktopupdate.Bridge
-		quitApp func() // app 建立後才綁定；Wails Restart 經 host.Quit 呼叫，轉為正常關閉流程
-	)
-	if exe, err := os.Executable(); err != nil {
-		slog.Error("無法取得執行檔路徑，停用自我更新: " + err.Error())
-	} else if m, err := desktopupdate.New(version.Version, version.Revision(), exe, desktopWorkGate, func() {
-		if quitApp != nil {
-			application.InvokeAsync(quitApp)
-		}
-	}); err != nil {
-		slog.Error("初始化自我更新失敗，停用: " + err.Error())
-	} else {
-		updates = m
-		bridge = desktopupdate.NewBridge(m, started.URL()+"/")
-		// 瀏覽器與 Telegram 的擁有者經 /desktop-update/* 操作同一個協調器（見 server.registerDesktopUpdateRoutes）。
-		server.SetDesktopUpdater(m)
-	}
-	// 開機啟動開關：純伺服器版不註冊，/desktop-autostart 回 404。
-	server.SetDesktopAutostart(desktopAutostart{})
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 
 	var (
+		started      *server.Server
+		updates      *desktopupdate.Manager
+		bridge       *desktopupdate.Bridge
+		quitApp      func() // app 建立後才綁定；Wails Restart 經 host.Quit 呼叫，轉為正常關閉流程
 		show         func()
 		handleFolder func(application.Window, string, *application.OriginInfo) bool // 視窗建立後才綁定
 	)
@@ -175,7 +139,49 @@ func main() {
 		appOpts.Windows.WebviewUserDataPath = profile
 	}
 	e2eApplyOptions(&appOpts)
+	// Windows 只讓使用者剛開啟的程式把視窗帶到最前面；先讓出這個權限，已在執行的那個才能跳出來。
+	_, _, _ = syscall.NewLazyDLL("user32.dll").NewProc("AllowSetForegroundWindow").Call(asfwAny)
+	// 已有另一個在執行時，New 會通知它顯示視窗並結束本程序，所以必須早於開資料庫與綁 port。
 	app := application.New(appOpts)
+
+	started, err = server.Start(context.Background())
+	if err != nil {
+		slog.Error(err.Error())
+		messageBox("MiniApp", err.Error())
+		os.Exit(1)
+	}
+
+	// 清掉 Wails 更新後留在 exe 旁的舊檔（<exe>.old.<時間戳>），一個都不留。
+	// 背景執行、失敗只記錄（下次啟動再試），不影響啟動；規則見 desktopupdate.CleanOldAsides。
+	if exe, err := os.Executable(); err == nil {
+		go func() {
+			removed, err := desktopupdate.CleanOldAsides(exe)
+			for _, p := range removed {
+				slog.Info("已清除舊的更新殘留檔: " + p)
+			}
+			if err != nil {
+				slog.Info("清除舊的更新殘留檔時有檔案無法刪除（稍後再試）: " + err.Error())
+			}
+		}()
+	}
+
+	// 桌面自我更新：只在桌面端建立；初始化失敗僅記錄，不影響一般功能。
+	if exe, err := os.Executable(); err != nil {
+		slog.Error("無法取得執行檔路徑，停用自我更新: " + err.Error())
+	} else if m, err := desktopupdate.New(version.Version, version.Revision(), exe, desktopWorkGate, func() {
+		if quitApp != nil {
+			application.InvokeAsync(quitApp)
+		}
+	}); err != nil {
+		slog.Error("初始化自我更新失敗，停用: " + err.Error())
+	} else {
+		updates = m
+		bridge = desktopupdate.NewBridge(m, started.URL()+"/")
+		// 瀏覽器與 Telegram 的擁有者經 /desktop-update/* 操作同一個協調器（見 server.registerDesktopUpdateRoutes）。
+		server.SetDesktopUpdater(m)
+	}
+	// 開機啟動開關：純伺服器版不註冊，/desktop-autostart 回 404。
+	server.SetDesktopAutostart(desktopAutostart{})
 	if profile != "" {
 		app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 			if err := syncInstalledVersion(uninstallKey, version.Version); err != nil {
