@@ -168,6 +168,16 @@ func TestDesktopUpdateRejectsGuestsAndAgents(t *testing.T) {
 	}
 }
 
+// HTTPS 在前面的反向代理結束，而且代理不在 trusted_proxies：伺服器看到的是 http，瀏覽器仍標明同源。
+func TestDesktopUpdateAcceptsSameOriginBehindProxy(t *testing.T) {
+	app := newDesktopUpdateApp(t, newFakeDesktopUpdater())
+	code, _ := doDesktopUpdate(t, app, http.MethodPost, "/desktop-update/check",
+		map[string]string{"Origin": "https://miniapp.test", "Sec-Fetch-Site": "same-origin"})
+	if code != http.StatusAccepted {
+		t.Fatalf("同源請求 = %d, want 202", code)
+	}
+}
+
 func TestDesktopUpdateRejectsCrossSiteWrites(t *testing.T) {
 	f := newFakeDesktopUpdater()
 	app := newDesktopUpdateApp(t, f)
@@ -177,6 +187,7 @@ func TestDesktopUpdateRejectsCrossSiteWrites(t *testing.T) {
 		want    int
 	}{
 		{"other origin", map[string]string{"Origin": "https://evil.example"}, http.StatusForbidden},
+		{"same-site subdomain", map[string]string{"Origin": "https://other.miniapp.test", "Sec-Fetch-Site": "same-site"}, http.StatusForbidden},
 		{"cross-site fetch", map[string]string{"Sec-Fetch-Site": "cross-site"}, http.StatusForbidden},
 		{"form body", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, http.StatusUnsupportedMediaType},
 		{"no content type", map[string]string{"Content-Type": ""}, http.StatusUnsupportedMediaType},

@@ -54,10 +54,7 @@ func (p *webPassword) register(app *fiber.App, cfg *config.Config, nets []net.IP
 			return c.SendStatus(403)
 		}
 		// 明確 Bearer + JSON；不採 cookie/query/TG/MCP/guest，也不放行跨來源表單。
-		if origin := c.Get("Origin"); origin != "" && origin != c.Protocol()+"://"+c.Get("Host") {
-			return c.SendStatus(403)
-		}
-		if site := c.Get("Sec-Fetch-Site"); site == "cross-site" {
+		if !sameOrigin(c) {
 			return c.SendStatus(403)
 		}
 		header := c.Get("Authorization")
