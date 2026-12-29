@@ -211,7 +211,8 @@ func (c *appServerClient) closeStdout() {
 
 func (c *appServerClient) readLoop(stdout io.Reader) {
 	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	// 單行可能帶 MCP 截圖的 base64，上限與其他 runner 對齊為 16MB；超過會中斷整個回合。
+	sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	for sc.Scan() {
 		c.lastReadSeq.Add(1)
 		line := bytes.TrimSpace(sc.Bytes())

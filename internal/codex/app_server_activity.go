@@ -1,9 +1,11 @@
 package codex
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/media"
 )
 
 func appServerReasoningText(item *appServerItemPayload) string {
@@ -23,6 +25,41 @@ func appServerReasoningText(item *appServerItemPayload) string {
 		return text
 	}
 	return "思考中…"
+}
+
+// appServerItemImages 取出看圖、MCP 工具與產生圖片帶回的圖，回傳要接進回覆的 markdown。
+func appServerItemImages(item *appServerItemPayload, images *media.TurnImages) string {
+	switch item.Type {
+	case "imageView":
+		return images.File(item.Path)
+	case "imageGeneration":
+		if text := images.File(item.SavedPath); text != "" {
+			return text
+		}
+		var data string
+		if json.Unmarshal(item.Result, &data) != nil || data == "" {
+			return ""
+		}
+		return images.Base64(data)
+	case "mcpToolCall":
+		var result struct {
+			Content []struct {
+				Type string `json:"type"`
+				Data string `json:"data"`
+			} `json:"content"`
+		}
+		if json.Unmarshal(item.Result, &result) != nil {
+			return ""
+		}
+		var out strings.Builder
+		for _, block := range result.Content {
+			if block.Type == "image" {
+				out.WriteString(images.Base64(block.Data))
+			}
+		}
+		return out.String()
+	}
+	return ""
 }
 
 func appServerItemActivity(item *appServerItemPayload) string {

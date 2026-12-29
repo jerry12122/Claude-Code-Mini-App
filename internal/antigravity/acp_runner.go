@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/media"
 )
 
 type acpRunState struct {
@@ -22,6 +23,7 @@ type acpRunState struct {
 	started   bool
 	tools     map[string]*agent.ToolCall
 	completed map[string]bool
+	images    media.TurnImages
 	cb        agent.EventCallback
 	client    *acpClient
 }
@@ -248,6 +250,9 @@ func (s *acpRunState) update(msg acpMessage) error {
 			}
 			copy := *tool
 			s.cb(agent.Event{Type: agent.EventToolCompleted, Tool: &copy})
+			if tool.OK {
+				s.showImages(update.Kind, tool)
+			}
 		}
 	}
 	return nil

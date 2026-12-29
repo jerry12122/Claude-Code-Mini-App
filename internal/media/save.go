@@ -34,16 +34,19 @@ func SaveBase64Image(mediaType, b64Data string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("media: decode base64 image: %w", err)
 	}
+	ext := extByMediaType[strings.ToLower(mediaType)]
+	if ext == "" {
+		ext = ".png"
+	}
+	return saveImage(ext, data)
+}
+
+func saveImage(ext string, data []byte) (string, error) {
 	if len(data) == 0 {
 		return "", fmt.Errorf("media: empty image data")
 	}
 	if len(data) > maxImageBytes {
 		return "", fmt.Errorf("media: image too large (%d bytes > %d)", len(data), maxImageBytes)
-	}
-
-	ext := extByMediaType[strings.ToLower(mediaType)]
-	if ext == "" {
-		ext = ".png"
 	}
 
 	if err := os.MkdirAll(uploadDir, 0o755); err != nil {
