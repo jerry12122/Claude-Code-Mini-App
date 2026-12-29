@@ -11,6 +11,7 @@ import (
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/cmdguard"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 )
 
 func bashInput(cmd string) json.RawMessage {
@@ -145,5 +146,22 @@ func TestClaudeAsker_turnAllowance(t *testing.T) {
 	}
 	if ask("rm -rf " + base); asks != 2 {
 		t.Fatalf("刪掉整個資料夾不在同意範圍: asks=%d", asks)
+	}
+}
+
+// 核准好幾張卡之後，審查仍要看得到使用者一開始的要求，而且看不到系統通知裡的「使用者已核准」。
+func TestPickReviewContext(t *testing.T) {
+	msgs := []*db.Message{{Role: "user", Content: "更早的閒聊"}, {Role: "claude", Content: "舊回報"},
+		{Role: "user", Content: "幫我檢查測試機"}, {Role: "claude", Content: "好"}}
+	for range 6 {
+		msgs = append(msgs, &db.Message{Role: "user", Content: "[系統通知] 使用者已核准指令"}, &db.Message{Role: "claude", Content: "回報"})
+	}
+	msgs = append(msgs, &db.Message{Role: "user", Author: "別的 AI", Content: "轉述"})
+	var got []string
+	for _, m := range pickReviewContext(msgs) {
+		got = append(got, m.Content)
+	}
+	if want := "更早的閒聊,幫我檢查測試機,回報,回報,回報,轉述"; strings.Join(got, ",") != want {
+		t.Fatalf("got %v", got)
 	}
 }

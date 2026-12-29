@@ -117,3 +117,16 @@ func TestRunWithSecret_review(t *testing.T) {
 		t.Fatalf("使用者剛拒絕過，不能換個寫法就由審查放行: %+v 審查 %d 次", out, reviews)
 	}
 }
+
+// 用完整路徑呼叫已安裝的工具，不能被當成來路不明；放在別處的同名檔案仍要標出來。
+func TestCollectSources_installedTool(t *testing.T) {
+	bin, other := t.TempDir(), t.TempDir()
+	t.Setenv("PATH", bin)
+	for dir, installed := range map[string]bool{bin: true, other: false} {
+		exe := filepath.Join(dir, "rdcli.exe")
+		_, notes := collectSources(runWithSecretIn{Executable: exe}, exe, other)
+		if got := len(notes) == 1 && strings.Contains(notes[0], "已安裝的命令列工具"); got != installed || len(notes) != 1 {
+			t.Errorf("%s 已安裝應為 %v：%v", exe, installed, notes)
+		}
+	}
+}

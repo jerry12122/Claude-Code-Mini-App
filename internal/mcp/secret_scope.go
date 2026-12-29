@@ -49,7 +49,7 @@ func approvalScope(executable, exePath string, args []string, workdir string) (s
 			return "", ""
 		}
 		key = append(key, "script", script, sum)
-		label = "用 " + base + " 執行 " + script + "（參數可以不同；檔案內容改過就會再問）"
+		label = "用 " + base + " 執行 " + filepath.Base(script) + "（參數可以不同；檔案內容改過就會再問）"
 	case netTools[base]:
 		if base == "curl" && usesCurlConfig(args) {
 			return "", "" // 設定檔裡可以改寫網址，內容又不在參數裡

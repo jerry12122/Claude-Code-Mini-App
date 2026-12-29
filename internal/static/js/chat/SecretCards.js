@@ -108,15 +108,17 @@ function CommandApprovalCard({ approval, error, connected, send }) {
       <div id={titleId} className="text-amber-300 font-semibold mb-2">⚠️ 要用密碼執行這個指令嗎？</div>
       <ReviewNote review={approval.review} />
       {!approval.review?.summary && approval.purpose && <div className="mb-1 text-gray-100 break-words">AI 的說明：{approval.purpose}</div>}
+      <RawAction review={approval.review}>
       <div className="text-xs text-gray-400">密文 <code>{approval.secret_id}</code>，{injection}</div>
       <pre className="mt-2 rounded bg-gray-900 p-2 text-xs whitespace-pre-wrap break-all text-gray-100">
         {[approval.executable, ...(approval.args || [])].map((a) => JSON.stringify(a)).join(' ')}
       </pre>
       {approval.work_dir && <div className="text-xs text-gray-400 mt-1">工作目錄 <code className="break-all">{approval.work_dir}</code></div>}
-      {approval.remember && (
-        <div className="text-xs text-gray-200 mt-2 break-words">選「之後不再問」，在這份密文過期、撤銷或更換之前都會自動放行：<strong>{approval.remember}</strong></div>
-      )}
       <div className="text-xs text-gray-400 mt-1">說明是 AI 寫的，可能有錯，請以指令為準。逾時視為拒絕。</div>
+      </RawAction>
+      {approval.remember && (
+        <div className="text-xs text-gray-200 mt-2 break-words">「之後不再問」會放行（到這份密文失效為止）：<strong>{approval.remember}</strong></div>
+      )}
       {remoteError && <div role="alert" className="text-red-300 mt-2">{remoteError}</div>}
       <div className="flex flex-wrap gap-2 mt-3">
         {approval.remember && (

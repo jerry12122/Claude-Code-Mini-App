@@ -605,6 +605,8 @@
     .ra-ask-title { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; line-height: 1.35; }
     .ra-ask-title > svg { color: oklch(var(--ra-warn)); }
     .ra-ask-code { max-height: 10rem; overflow: auto; padding: 10px 12px; border-radius: 8px; background: oklch(var(--ra-bg)); color: oklch(var(--ra-t1)); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ra-raw-action > summary { width: fit-content; padding: 4px 0; color: oklch(var(--ra-t3)); font-size: 12px; cursor: pointer; }
+    @media (pointer: coarse) { .ra-raw-action > summary { padding: 13px 0; } }
     .ra-ask-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
     .ra-ask-actions > .ra-btn { min-width: 6.5rem; border-radius: 9999px; font-weight: 600; }
     .ra-ask-actions > .ra-btn:not(.ra-btn-primary) { border-color: transparent; background: oklch(var(--ra-raised)); }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -82,10 +83,12 @@ func ReviewEnabled(database *db.DB) bool {
 
 // ReviewContext 組出審查要知道的「使用者要求了什麼」：最近幾則對話。使用者可能只回「好」，要看得到前一則在問什麼。
 func ReviewContext(database *db.DB, sessionID string) string {
-	msgs, err := database.RecentConversation(sessionID, reviewContextRows+1)
+	// 每核准一張卡就多一則系統通知和一則回報，只看最近幾則會看不到使用者真正的要求，所以多讀一些再挑。
+	msgs, err := database.RecentConversation(sessionID, reviewContextRows*10)
 	if err != nil {
 		return ""
 	}
+	msgs = pickReviewContext(msgs)
 	var b strings.Builder
 	for _, m := range msgs {
 		text := strings.TrimSpace(m.Content)
@@ -108,6 +111,27 @@ func ReviewContext(database *db.DB, sessionID string) string {
 		fmt.Fprintf(&b, "%s：\n%s\n\n", who, text)
 	}
 	return b.String()
+}
+
+// pickReviewContext 留下最近 reviewContextRows+1 則，並補上更早的使用者訊息，湊滿 reviewContextRows 則使用者的話。
+// 系統通知不留：那是 miniapp 送的，裡面的「使用者已核准」會被審查當成有人假冒核准。
+func pickReviewContext(msgs []*db.Message) []*db.Message {
+	var out []*db.Message
+	kept, asked := 0, 0
+	for _, m := range slices.Backward(msgs) {
+		notice := m.Role == "user" && strings.HasPrefix(strings.TrimSpace(m.Content), "[系統通知]")
+		mine := m.Role == "user" && m.Author == ""
+		if notice || kept > reviewContextRows && (!mine || asked >= reviewContextRows) {
+			continue
+		}
+		kept++
+		if mine {
+			asked++
+		}
+		out = append(out, m)
+	}
+	slices.Reverse(out)
+	return out
 }
 
 // ReviewAccount 是審查用的 Claude 帳號：Claude 會話用自己的，其他 agent 用預設的。

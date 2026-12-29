@@ -1766,11 +1766,17 @@ const EDIT_TOOL_NAMES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 function ReviewNote({ review }) {
   if (!review || (!review.summary && !review.reason)) return null;
   return (
-    <div className="mb-2 text-sm break-words">
-      {review.summary && <div className="text-ra-t1"><span className="text-ra-t3">要做什麼：</span>{review.summary}</div>}
-      {review.reason && <div className="mt-1 text-ra-t1"><span className="text-ra-t3">為什麼問你：</span>{review.reason}</div>}
+    <div className="mb-2 text-sm break-words text-ra-t1">
+      {review.summary && <div className="font-semibold">{review.summary}</div>}
+      {review.reason && <div className="mt-1"><span className="text-ra-t3">為什麼問你：</span>{review.reason}</div>}
     </div>
   );
+}
+
+/** 原始內容：有審查的白話說明才收起來；沒有就攤開，否則使用者不知道自己在核准什麼。 */
+function RawAction({ review, children }) {
+  if (!review?.summary) return children;
+  return <details className="ra-raw-action"><summary>看完整內容</summary>{children}</details>;
 }
 
 /** 授權面板的單一工具：Bash 顯示完整指令，編輯類顯示檔名與內容，其餘退回格式化 JSON。長內容可捲動。 */
@@ -1794,12 +1800,14 @@ function PermToolDetail({ tool }) {
   return (
     <div>
       <ReviewNote review={tool.review} />
+      <RawAction review={tool.review}>
       <div className="text-ra-t3 text-xs font-mono font-semibold">{tool.tool_name}</div>
       {/* 沒有獨立審查的說明時才用這句；它是 agent 自己寫的，不能當成安全依據，所以標明來源並保留完整指令 */}
       {!tool.review?.summary && typeof input?.description === 'string' && input.description.trim() && (
         <div className="mt-1 text-sm text-ra-t1 break-words">AI 的說明：{input.description}</div>
       )}
       {body}
+      </RawAction>
     </div>
   );
 }

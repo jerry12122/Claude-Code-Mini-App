@@ -73,6 +73,10 @@ func secretSubject(in runWithSecretIn, exePath, workdir string) cmdguard.Subject
 	if info, ok := ws.SecretVault().Info(in.SecretID); ok && info.Description != "" {
 		facts = append(facts, "當初向使用者要這份密文時寫的用途："+info.Description)
 	}
+	// 參數裡常有公開金鑰之類的長字串，審查分不出來，會以為密碼寫在指令裡。
+	if args := strings.Join(in.Args, "\n"); ws.SecretVault().Redact(args) == args {
+		facts = append(facts, "伺服器比對過：參數裡沒有密文本身，看起來像金鑰的字串不是這份密文")
+	}
 	files, notes := collectSources(in, exePath, workdir)
 	return cmdguard.Subject{Kind: "secret", WorkDir: workdir, Tool: "用密文執行（不經 shell，參數原樣傳入）",
 		Content: strings.Join(append([]string{in.Executable}, in.Args...), "\n"), Facts: append(facts, notes...), Files: files}
@@ -94,8 +98,10 @@ func collectSources(in runWithSecretIn, exePath, workdir string) (files []cmdgua
 	}
 	if sourceExt.MatchString(exePath) {
 		add(workdir, exePath)
-	} else if filepath.Base(in.Executable) != in.Executable {
-		notes = append(notes, "執行檔不是系統安裝的程式，看不到它的內容："+exePath)
+	} else if inPath(exePath) {
+		notes = append(notes, "執行檔是這台電腦已安裝的命令列工具（在 PATH 裡）")
+	} else {
+		notes = append(notes, "執行檔不是已安裝的程式，看不到它的內容："+exePath)
 	}
 	for _, name := range taskFiles[baseName(in.Executable)] {
 		add(workdir, name)
@@ -144,6 +150,18 @@ func collectSources(in runWithSecretIn, exePath, workdir string) (files []cmdgua
 		}
 	}
 	return files, notes
+}
+
+// inPath 看執行檔是不是放在 PATH 的資料夾裡，也就是使用者平常就能直接打名稱執行的工具。
+func inPath(exePath string) bool {
+	dir, err := os.Stat(filepath.Dir(exePath))
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(filepath.SplitList(os.Getenv("PATH")), func(p string) bool {
+		st, err := os.Stat(p)
+		return err == nil && filepath.IsAbs(p) && os.SameFile(dir, st)
+	})
 }
 
 // addPython 把 import 換成本機檔案；找不到的當成標準庫或安裝的套件。

@@ -277,6 +277,7 @@ def main():
                 push({"type": "command_approval", "approval": APPROVAL})
                 appr = page.get_by_role("group", name="⚠️ 要用密碼執行這個指令嗎？")
                 expect(appr).to_be_visible()
+                expect(appr.locator("pre")).to_be_visible()
                 expect(appr).to_contain_text('"python" "-c" "print(\'hi; rm -rf ~\')"')
                 expect(appr).to_contain_text("環境變數 API_TOKEN")
                 appr.get_by_role("button", name="核准一次").click()
@@ -299,9 +300,15 @@ def main():
                 # 有獨立審查的說明時就用它，不再顯示 AI 自己寫的那句
                 review = {"summary": "把密碼送到 paste.example", "reason": "這個網站和密碼所屬的服務無關"}
                 push({"type": "command_approval", "approval": {**APPROVAL, "approval_id": "a3", "purpose": "同步設定", "review": review}})
-                expect(appr).to_contain_text("要做什麼：把密碼送到 paste.example")
+                expect(appr.get_by_text("把密碼送到 paste.example", exact=True)).to_be_visible()
                 expect(appr).to_contain_text("為什麼問你：這個網站和密碼所屬的服務無關")
                 expect(appr).not_to_contain_text("同步設定")
+                # 有說明時指令先收起來，點開才看；上面兩張沒有說明，指令直接攤開
+                command = appr.locator("pre")
+                expect(command).to_be_hidden()
+                appr.get_by_text("看完整內容").click()
+                expect(command).to_be_visible()
+                expect(command).to_contain_text('"python" "-c"')
                 push({"type": "command_approval_done", "approval": {"approval_id": "a3", "status": "denied"}})
                 expect(appr).to_be_hidden()
 
@@ -310,7 +317,8 @@ def main():
                 again = page.get_by_role("button", name="允許，這一輪刪這裡不再問")
                 push({"type": "status", "value": "AWAITING_CONFIRM"})
                 push({"type": "permission_request", "tools": [{**tool, "review": {"summary": "刪除 2019 年的照片", "reason": "刪掉後找不回來", "turn_dirs": ["D:\\photos"]}}]})
-                expect(page.get_by_text("要做什麼：刪除 2019 年的照片")).to_be_visible()
+                expect(page.get_by_text("刪除 2019 年的照片", exact=True)).to_be_visible()
+                expect(page.get_by_text("rm -rf D:/photos/2019", exact=True)).to_be_hidden()
                 expect(page.get_by_text("為什麼問你：刪掉後找不回來")).to_be_visible()
                 expect(page.get_by_text("D:\\photos", exact=True)).to_be_visible()
                 expect(page.get_by_text("清理空間")).to_have_count(0)
@@ -324,6 +332,7 @@ def main():
                 expect(once).to_be_visible()
                 expect(again).to_have_count(0)
                 expect(page.get_by_text("清理空間")).to_be_visible()
+                expect(page.get_by_text("rm -rf D:/photos/2019", exact=True)).to_be_visible()
                 once.click()
                 assert pump(page, lambda: len(allow_frames()) == 2) and not allow_frames()[-1].get("remember"), allow_frames()
 

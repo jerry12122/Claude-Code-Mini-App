@@ -221,7 +221,7 @@ function SessionActionCards({ socket, canAct = true, isGuest = false }) {
             )}
             {canAct && turnDirs.length > 0 && (
               <div className="text-xs text-ra-t2 break-words">
-                選「這一輪刪這裡不再問」，直到這次回覆結束前，刪除下面資料夾裡的東西都直接執行：
+                「這一輪刪這裡不再問」會放行（到這次回覆結束為止）：
                 {turnDirs.map(d => <code key={d} className="block break-all">{d}</code>)}
               </div>
             )}
