@@ -136,7 +136,7 @@ function PermModeSwitch({ agentType, value, onChange, disabled, title }) {
               active
                 ? danger
                   ? 'bg-[oklch(0.75_0.15_70_/16%)] text-ra-warn font-bold'
-                  : 'bg-[oklch(0.62_0.19_275_/18%)] text-ra-accent-text'
+                  : 'bg-ra-brand/[0.18] text-ra-accent-text'
                 : 'text-ra-t5 hover:text-ra-t2',
             ].join(' ')}
           >
@@ -765,7 +765,7 @@ function queueStatusLabel(queueOrCount, paused, delivery = 'each') {
 function QueueResumeButton({ onClick, disabled, className = '', style }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} style={style}
-      className={className || 'px-2 py-0.5 rounded bg-[oklch(0.62_0.19_275)] hover:brightness-110 disabled:opacity-40 text-white'}>
+      className={className || 'px-2 py-0.5 rounded bg-ra-brand hover:brightness-110 disabled:opacity-40 text-white'}>
       繼續
     </button>
   );

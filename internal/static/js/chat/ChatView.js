@@ -1683,7 +1683,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                 <button type="button" onClick={() => handleSend()} disabled={!!pendingInput || sending || isDisabled || (!input.trim() && (inputMode === 'shell' || attachments.length === 0)) || (inputMode !== 'shell' && attachments.some(a => a.status !== 'ready'))}
                   aria-label={sendLabel}
                   title={sending ? '送出中…' : inputMode !== 'shell' && attachments.some(a => a.status !== 'ready') ? '請等待附件上傳完成，或移除失敗的附件' : sendLabel + (coarsePointer ? '' : '（Enter）')}
-                  className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-full ${inputMode === 'shell' ? 'bg-amber-700 hover:bg-amber-600' : 'bg-[oklch(0.62_0.19_275)] hover:brightness-110'} disabled:opacity-30 text-white transition-colors text-sm`}>
+                  className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-full ${inputMode === 'shell' ? 'bg-amber-700 hover:bg-amber-600' : 'bg-ra-brand hover:brightness-110'} disabled:opacity-30 text-white transition-colors text-sm`}>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4" aria-hidden="true"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
                 </button>
               </div>
@@ -1907,7 +1907,7 @@ function QueuedMessages({ items, paused, taskReportWaiting = false, pauseReason 
             <button type="button" onClick={() => onBatch?.(batchItems)}
               disabled={!connected || isEditing || pendingId != null || batching}
               style={{ minHeight: 24 }}
-              className="px-2 py-0.5 rounded bg-[oklch(0.62_0.19_275)] hover:brightness-110 disabled:opacity-40 text-white font-medium">
+              className="px-2 py-0.5 rounded bg-ra-brand hover:brightness-110 disabled:opacity-40 text-white font-medium">
               {batching ? '安排中…' : '一起送'}
             </button>
           )}
@@ -1915,7 +1915,7 @@ function QueuedMessages({ items, paused, taskReportWaiting = false, pauseReason 
             <QueueResumeButton onClick={onResume}
               disabled={!connected || isEditing || batching || pendingId != null}
               style={{ minHeight: 44, minWidth: 44 }}
-              className="px-2 py-0.5 rounded bg-[oklch(0.62_0.19_275)] hover:brightness-110 text-white" />
+              className="px-2 py-0.5 rounded bg-ra-brand hover:brightness-110 text-white" />
           )}
         </div>
       </div>

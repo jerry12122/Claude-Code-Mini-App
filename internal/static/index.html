@@ -28,7 +28,7 @@
           colors: (function () {
             const alpha = '<alpha-value>';
             const ra = {};
-            for (const k of ['bg', 'sunken', 'card', 'raised', 'active', 'line-soft', 'line', 'line-strong', 'thumb', 't1', 't2', 't3', 't4', 't5', 'accent-text', 'primary', 'on-primary', 'warn', 'ok', 'danger', 'run', 'on-agent', 'agent-claude', 'agent-cursor', 'agent-codex', 'agent-antigravity', 'agent-kiro', 'agent-telegram']) {
+            for (const k of ['bg', 'sunken', 'card', 'raised', 'active', 'line-soft', 'line', 'line-strong', 'thumb', 't1', 't2', 't3', 't4', 't5', 'accent-text', 'brand', 'primary', 'on-primary', 'warn', 'ok', 'danger', 'run', 'on-agent', 'agent-claude', 'agent-cursor', 'agent-codex', 'agent-antigravity', 'agent-kiro', 'agent-telegram']) {
               ra[k] = 'oklch(var(--ra-' + k + ') / ' + alpha + ')';
             }
             const steps = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
@@ -45,7 +45,7 @@
             const out = { ra, gray, slate };
             for (const name of accents) {
               out[name] = {};
-              for (const n of accentSteps) out[name][n] = 'rgb(var(--' + name + '-' + n + ') / ' + alpha + ')';
+              for (const n of name === 'violet' ? [...accentSteps, 500, 600] : accentSteps) out[name][n] = 'rgb(var(--' + name + '-' + n + ') / ' + alpha + ')';
             }
             for (const name of deepAccents) {
               out[name] = {};
@@ -254,8 +254,10 @@
       --ra-t3: 0.72 0.01 264;
       --ra-t4: 0.66 0.01 264;
       --ra-t5: 0.58 0.01 264;
+      --ra-font: 'Manrope', ui-sans-serif, system-ui, sans-serif;
       --ra-accent-text: 0.85 0.08 275;
       /* 語意色：畫面只用這些名稱，換主題只改這裡。primary／danger-fill 是實心按鈕底色，其餘是文字與圖示色。 */
+      --ra-brand: 0.62 0.19 275;
       --ra-primary: 0.54 0.19 275;
       --ra-primary-hover: 0.49 0.19 275;
       --ra-on-primary: 1 0 0;
@@ -278,7 +280,7 @@
       --slate-50: 248 250 252; --slate-100: 241 245 249; --slate-200: 226 232 240; --slate-300: 203 213 225;
       --slate-400: 148 163 184; --slate-500: 100 116 139; --slate-600: 71 85 105; --slate-700: 51 65 85;
       --slate-800: 30 41 59; --slate-900: 15 23 42; --slate-950: 2 6 23;
-      --violet-100: 237 233 254; --violet-200: 221 214 254; --violet-300: 196 181 253; --violet-400: 167 139 250;
+      --violet-100: 237 233 254; --violet-200: 221 214 254; --violet-300: 196 181 253; --violet-400: 167 139 250; --violet-500: 139 92 246; --violet-600: 124 58 237;
       --red-100: 254 226 226; --red-200: 254 202 202; --red-300: 252 165 165; --red-400: 248 113 113;
       --amber-50: 255 251 235; --amber-100: 254 243 199; --amber-200: 253 230 138; --amber-300: 252 211 77; --amber-400: 251 191 36;
       --amber-800: 146 64 14; --amber-900: 120 53 15; --amber-950: 69 26 3;
@@ -293,8 +295,8 @@
       --ra-bg1: oklch(0.13 0.02 264);
       --ra-surface: oklch(0.19 0.02 264);
       --ra-border: oklch(0.28 0.02 264);
-      --ra-accent: oklch(0.62 0.19 275);
-      --ra-accent-soft: oklch(0.62 0.19 275 / 18%);
+      --ra-accent: oklch(var(--ra-brand));
+      --ra-accent-soft: oklch(var(--ra-brand) / 18%);
       --ra-text: oklch(var(--ra-t1));
       --ra-muted: oklch(0.55 0.01 264);
       /* Markdown 顏色：可由 Settings 彈窗自訂，覆寫時直接改這三個變數即可，不用動下面的規則。 */
@@ -343,13 +345,36 @@
       --sky-100: 12 74 110; --sky-200: 7 89 133; --sky-300: 3 105 161; --sky-400: 2 132 199;
       --emerald-100: 6 78 59; --emerald-200: 6 95 70; --emerald-300: 4 120 87; --emerald-400: 5 150 105;
     }
+    /* 風格「蘋果」：只覆寫變數與少量圓角，版面不變；深淺仍由 data-theme 決定。淺色區塊要把深色區塊改過的顏色都寫回來。 */
+    html[data-skin="apple"] {
+      --ra-font: -apple-system, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+      --ra-bg: 0.15 0.008 275; --ra-sunken: 0.13 0.008 275; --ra-card: 0.215 0.01 275; --ra-raised: 0.29 0.012 275; --ra-active: 0.35 0.014 275;
+      --ra-line-soft: 0.26 0.01 275; --ra-line: 0.32 0.01 275; --ra-line-strong: 0.4 0.012 275; --ra-thumb: 0.45 0.012 275;
+      --ra-t1: 0.96 0.004 275; --ra-t2: 0.88 0.006 275; --ra-t3: 0.78 0.01 275; --ra-t4: 0.72 0.01 275; --ra-t5: 0.65 0.01 275;
+      --ra-accent-text: 0.82 0.1 275; --ra-brand: 0.54 0.19 275;
+      --md-heading-color: oklch(var(--ra-t1)); --md-bold-color: oklch(var(--ra-t1)); --md-code-color: oklch(var(--ra-accent-text));
+      --violet-100: 229 234 255; --violet-200: 207 216 255; --violet-300: 177 191 255; --violet-400: 153 170 255; --violet-500: 91 102 228; --violet-600: 83 92 218;
+      --gray-50: 249 249 251; --gray-100: 242 242 247; --gray-200: 229 229 234; --gray-300: 209 209 214; --gray-400: 163 163 170; --gray-500: 120 120 128;
+      --gray-600: 84 84 90; --gray-700: 60 60 65; --gray-800: 40 40 44; --gray-900: 28 28 31; --gray-950: 12 12 14;
+      --slate-50: var(--gray-50); --slate-100: var(--gray-100); --slate-200: var(--gray-200); --slate-300: var(--gray-300); --slate-400: var(--gray-400); --slate-500: var(--gray-500);
+      --slate-600: var(--gray-600); --slate-700: var(--gray-700); --slate-800: var(--gray-800); --slate-900: var(--gray-900); --slate-950: var(--gray-950);
+    }
+    html[data-skin="apple"][data-theme="light"] {
+      --ra-bg: 0.965 0.004 275; --ra-sunken: 0.94 0.005 275; --ra-card: 1 0 0; --ra-raised: 0.915 0.006 275; --ra-active: 0.88 0.008 275;
+      --ra-line-soft: 0.9 0.005 275; --ra-line: 0.87 0.006 275; --ra-line-strong: 0.8 0.008 275; --ra-thumb: 0.75 0.008 275;
+      --ra-t1: 0.2 0.01 275; --ra-t2: 0.3 0.01 275; --ra-t3: 0.4 0.012 275; --ra-t4: 0.45 0.012 275; --ra-t5: 0.5 0.012 275;
+      --ra-accent-text: 0.47 0.19 275; --ra-brand: 0.5 0.19 275; --ra-primary: 0.5 0.19 275; --ra-primary-hover: 0.45 0.19 275; --ra-run: 0.4 0.12 240;
+      --violet-100: 37 38 123; --violet-200: 47 49 149; --violet-300: 57 59 175; --violet-400: 66 70 194; --violet-500: 86 95 222; --violet-600: 73 79 204;
+      --gray-50: 12 12 14; --gray-100: 28 28 31; --gray-200: 40 40 44; --gray-300: 60 60 65; --gray-400: 84 84 90; --gray-500: 108 108 114;
+      --gray-600: 160 160 167; --gray-700: 209 209 214; --gray-800: 229 229 234; --gray-900: 242 242 247; --gray-950: 249 249 251;
+    }
     html, body.ra-body {
       overscroll-behavior: none;
     }
     body.ra-body {
       background: var(--ra-bg0);
       color: var(--ra-text);
-      font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+      font-family: var(--ra-font);
     }
     /* 對話文字大小（--ra-chat-fs，預設 14px = 原 text-sm）。加 body 前綴是為了贏過執行時才插入的 Tailwind .text-sm。
        其餘字級按原本 px 與 14px 的比例換算，預設值下畫面不變。 */
@@ -382,14 +407,14 @@
     .ra-notes-ul { list-style: disc; }
     .ra-notes-ol { list-style: decimal; }
     .ra-notes li { margin: 3px 0; }
-    .ra-notes li::marker { color: oklch(0.62 0.19 275); }
+    .ra-notes li::marker { color: oklch(var(--ra-brand)); }
     .ra-notes strong { color: oklch(var(--ra-t1)); font-weight: 600; }
     .ra-notes-code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; padding: 1px 5px; border-radius: 4px; background: oklch(var(--ra-raised)); color: oklch(0.82 0.1 275); }
     .ra-notes-pre { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: oklch(var(--ra-sunken)); border: 1px solid oklch(var(--ra-line-soft)); overflow-x: auto; }
     .ra-notes-pre code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; white-space: pre; }
-    .ra-notes-bq { margin: 8px 0; padding: 2px 10px; border-left: 3px solid oklch(0.62 0.19 275 / 60%); color: oklch(var(--ra-t3)); }
+    .ra-notes-bq { margin: 8px 0; padding: 2px 10px; border-left: 3px solid oklch(var(--ra-brand) / 60%); color: oklch(var(--ra-t3)); }
     .ra-notes-hr { border: 0; border-top: 1px solid oklch(var(--ra-line)); margin: 10px 0; }
-    .ra-display { font-family: 'Manrope', sans-serif; font-weight: 800; letter-spacing: -0.02em; }
+    .ra-display { font-family: var(--ra-font); font-weight: 800; letter-spacing: -0.02em; }
     /* 在 Telegram 內建瀏覽器開網址（非 Mini App）時，SDK 把這個變數設成 100vh；iOS 的 100vh 不扣底部工具列，所以用 100dvh 封頂。 */
     .h-app { height: min(var(--tg-viewport-height, 100svh), 100dvh); }
     /* 加到主畫面的 PWA 沒有瀏覽器工具列，但 iOS 的 100dvh 仍比螢幕短，下方會空一塊，改回用完整高度。 */
@@ -494,12 +519,12 @@
       .ra-msg-col.ra-msg-claude, .ra-msg-col.ra-msg-shell { max-width: 100%; }
     }
     .bubble-user {
-      background: color-mix(in oklab, oklch(0.62 0.19 275), black 10%);
+      background: color-mix(in oklab, oklch(var(--ra-brand)), black 10%);
       border: none;
       color: white;
       border-radius: 14px 14px 4px 14px;
       overflow: hidden; min-width: 0;
-      box-shadow: 0 8px 24px oklch(0.62 0.19 275 / 18%);
+      box-shadow: 0 8px 24px oklch(var(--ra-brand) / 18%);
     }
     .bubble-shell {
       background: oklch(var(--ra-sunken));
@@ -531,7 +556,7 @@
     .ra-voice-btn { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); cursor: pointer; }
     .ra-voice-btn:hover:not(:disabled) { background: oklch(var(--ra-line-strong)); }
     .ra-voice-btn:focus-visible { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: 2px; }
-    .ra-voice-btn.send { background: oklch(0.62 0.19 275); color: #fff; }
+    .ra-voice-btn.send { background: oklch(var(--ra-brand)); color: #fff; }
     .ra-voice-btn:disabled { opacity: .35; cursor: not-allowed; }
     .ra-voice-wave { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 3px; min-width: 0; height: 28px; padding: 0 4px; overflow: hidden; }
     .ra-voice-wave > i { flex: 0 0 3px; height: 3px; border-radius: 2px; background: oklch(var(--ra-t1)); transition: height .07s linear; }
@@ -600,7 +625,7 @@
     .ra-set-m-card { overflow: hidden; border-radius: 14px; background: oklch(var(--ra-card)); }
     .ra-set-m-card > .ra-set-nav-btn { min-height: 52px; padding: 0 14px; border-radius: 0; color: oklch(var(--ra-t1)); font-size: 15px; }
     .ra-set-m-card > .ra-set-nav-btn + .ra-set-nav-btn { border-top: 1px solid oklch(var(--ra-line-soft)); }
-    .ra-set-m-card > .ra-set-nav-btn > svg { box-sizing: content-box; width: 16px; height: 16px; padding: 7px; border-radius: 8px; background: oklch(0.62 0.19 275 / 22%); color: oklch(var(--ra-accent-text)); }
+    .ra-set-m-card > .ra-set-nav-btn > svg { box-sizing: content-box; width: 16px; height: 16px; padding: 7px; border-radius: 8px; background: oklch(var(--ra-brand) / 22%); color: oklch(var(--ra-accent-text)); }
     .ra-set-chev { margin-left: auto; color: oklch(var(--ra-t5)); }
     .ra-set-dot + .ra-set-chev { margin-left: 8px; }
     .ra-set-body { max-width: 680px; }
@@ -627,7 +652,7 @@
     .ra-set-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; line-height: 1.6; }
     .ra-set-badge.warn { background: oklch(var(--ra-warn) / 16%); color: oklch(var(--ra-warn)); }
     .ra-set-badge.danger { background: oklch(0.65 0.2 25 / 16%); color: oklch(0.72 0.16 25); }
-    .ra-set-badge.accent { background: oklch(0.62 0.19 275 / 18%); color: oklch(var(--ra-accent-text)); }
+    .ra-set-badge.accent { background: oklch(var(--ra-brand) / 18%); color: oklch(var(--ra-accent-text)); }
     .ra-set-badge.neutral { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t3)); }
     .ra-set-control { flex-shrink: 0; min-width: 0; max-width: 100%; }
     .ra-set-row code { overflow-wrap: anywhere; }
@@ -937,7 +962,7 @@
       font-size: 12px;
       font-weight: 600;
       color: oklch(0.65 0.19 275);
-      background: oklch(0.62 0.19 275 / 16%);
+      background: oklch(var(--ra-brand) / 16%);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -961,8 +986,8 @@
       transition: background 0.15s, border-color 0.15s;
     }
     .ra-session-card:hover {
-      background: oklch(0.62 0.19 275 / 8%);
-      border-color: oklch(0.62 0.19 275 / 22%);
+      background: oklch(var(--ra-brand) / 8%);
+      border-color: oklch(var(--ra-brand) / 22%);
     }
     .ra-session-card.active {
       background: oklch(0.24 0.03 270);
@@ -970,10 +995,10 @@
       box-shadow: inset 0 0 0 1px oklch(0.72 0.17 275 / 75%);
     }
     .ra-session-card.unread {
-      background: oklch(0.62 0.19 275 / 17%);
+      background: oklch(var(--ra-brand) / 17%);
     }
     .ra-session-card.unread:hover {
-      background: oklch(0.62 0.19 275 / 24%);
+      background: oklch(var(--ra-brand) / 24%);
     }
     .session-dir-row { padding-block: 0; margin-top: 4px; }
     .session-dir-row,
@@ -981,7 +1006,7 @@
     .session-dir-row > button:first-child { align-self: stretch; }
     .session-dir-row > .session-org-hit,
     .session-category-row > .session-org-hit { min-block-size: 44px; min-inline-size: 44px; }
-    .session-drop-active { background: oklch(0.62 0.19 275 / 15%); outline: 2px solid oklch(0.72 0.17 275 / 75%); outline-offset: 1px; }
+    .session-drop-active { background: oklch(var(--ra-brand) / 15%); outline: 2px solid oklch(0.72 0.17 275 / 75%); outline-offset: 1px; }
     .session-dir-sections > :first-child { margin-top: 4px; }
     @media (pointer: fine) and (any-pointer: fine) {
       .session-dir-row,
@@ -1055,7 +1080,7 @@
       height: 18px;
       padding: 0 5px;
       border-radius: 9999px;
-      background-color: rgb(124 58 237);
+      background-color: rgb(var(--violet-600));
       color: #ffffff;
       font-size: 11px;
       font-weight: 700;
@@ -1077,7 +1102,7 @@
     @keyframes pulse-dot {
       0%, 80%, 100% { opacity: 0.2; } 40% { opacity: 1; }
     }
-    .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: oklch(0.62 0.19 275); margin: 0 2px; }
+    .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: oklch(var(--ra-brand)); margin: 0 2px; }
     @media (prefers-reduced-motion: no-preference) { .dot { animation: pulse-dot 1.2s infinite; } }
     .dot:nth-child(2) { animation-delay: 0.2s; }
     .dot:nth-child(3) { animation-delay: 0.4s; }
@@ -1116,11 +1141,11 @@
     html[data-theme="light"] .streaming-tail { color: oklch(0.55 0.18 275); }
     html[data-theme="light"] .ra-session-card.active {
       background: oklch(0.93 0.04 275);
-      border-color: oklch(0.62 0.19 275 / 55%);
-      box-shadow: inset 0 0 0 1px oklch(0.62 0.19 275 / 55%);
+      border-color: oklch(var(--ra-brand) / 55%);
+      box-shadow: inset 0 0 0 1px oklch(var(--ra-brand) / 55%);
     }
-    html[data-theme="light"] .ra-session-card.unread { background: oklch(0.62 0.19 275 / 10%); }
-    html[data-theme="light"] .ra-session-card.unread:hover { background: oklch(0.62 0.19 275 / 16%); }
+    html[data-theme="light"] .ra-session-card.unread { background: oklch(var(--ra-brand) / 10%); }
+    html[data-theme="light"] .ra-session-card.unread:hover { background: oklch(var(--ra-brand) / 16%); }
     html[data-theme="light"] .ra-cmd-bar.shell {
       background: oklch(0.97 0.04 85);
       border-color: rgba(180, 83, 9, 0.4);
@@ -1241,6 +1266,14 @@
       /* 拖曳分割的落點預覽：換區塊時平順移過去 */
       .session-drop-preview { transition: inset .12s ease-out, width .12s ease-out, height .12s ease-out; }
     }
+    /* 風格「蘋果」的外形：選取用整塊填色、不描邊；未讀已有數字徽章，不再整列上色。 */
+    html[data-skin="apple"] .bubble-user { border-radius: 18px 18px 6px 18px; box-shadow: none; }
+    html[data-skin="apple"] .ra-display { font-weight: 700; }
+    html[data-skin="apple"] .ra-session-card { border-radius: 10px; }
+    html[data-skin="apple"] .ra-session-card.unread { background: transparent; }
+    html[data-skin="apple"] .ra-session-card:hover { background: oklch(var(--ra-raised) / 0.6); border-color: transparent; }
+    html[data-skin="apple"] .ra-session-card.active { background: oklch(var(--ra-active)); border-color: transparent; box-shadow: none; }
+    html[data-skin="apple"] .ra-status-dot.unread { background: oklch(var(--ra-accent-text)); }
   </style>
   <style>
     @media (pointer: coarse) {
@@ -1263,6 +1296,8 @@
   </style>
   <!-- 主題：React 前先設 data-theme 與 hljs 樣式，邏輯與 core.js resolveTheme 一致。 -->
   <script>(function(){function resolveTheme(pref,pd){if(pref==='light')return'light';if(pref==='system'&&pd===false)return'light';return'dark';}var pref='dark';try{var raw=localStorage.getItem('cc_theme_v1');if(raw==='system'||raw==='dark'||raw==='light')pref=raw;}catch(e){}var pd=null;try{var tcs=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.colorScheme;if(tcs==='dark'||tcs==='light')pd=tcs==='dark';else if(typeof matchMedia==='function')pd=matchMedia('(prefers-color-scheme: dark)').matches;}catch(e2){}document.documentElement.dataset.theme=resolveTheme(pref,pd);})();</script>
+  <!-- 風格：同樣在 React 前先設，避免先閃一下預設外觀；切換見 core/skin.js。 -->
+  <script>try{if(localStorage.getItem('cc_skin_v1')==='apple')document.documentElement.dataset.skin='apple'}catch(e){}</script>
   <!-- 對話文字大小：每個裝置各自的偏好（localStorage），在 React 載入前先套，避免先閃一下預設大小。 -->
   <script>try{var f=parseInt(localStorage.getItem('cc_chat_fs_v1'),10);if(f>=12&&f<=22)document.documentElement.style.setProperty('--ra-chat-fs',f+'px')}catch(e){}</script>
   <!-- 軟鍵盤：觸控裝置上有輸入元件取得焦點即視為鍵盤開啟，加 ra-kb-open。iOS 不會縮小版面，而是把整頁往上捲來露出輸入框（標題被捲走），且鍵盤開啟時仍回報 Home 指示條的 safe-area-inset-bottom（輸入區下方多一塊空白）。這裡把 visualViewport 的高度與位移寫進 --ra-vvh／--ra-vvt，CSS 據此固定版面；收起時手動重設，因為 iOS 26 收鍵盤後位移不會自動歸零。 -->
@@ -1278,6 +1313,7 @@
 <script src="./js/chat/HTMLPreview.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/telegramTheme.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/core.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/core/skin.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/toast.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/desktopFolder.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/motion.js"></script>

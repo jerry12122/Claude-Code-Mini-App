@@ -106,18 +106,23 @@ const THEME_FIELD_OPTIONS = [
   { value: 'light', label: '淺色' },
 ];
 
-/** 主題偏好：每裝置 localStorage，點選即 setThemePref，不走「儲存」。 */
-function ThemeField() {
-  const [pref, setPref] = useState(readThemePref);
+const SKIN_FIELD_OPTIONS = [
+  { value: 'default', label: '預設' },
+  { value: 'apple', label: '蘋果' },
+];
+
+/** 主題與風格：每裝置 localStorage，點選即套用，不走「儲存」。 */
+function DeviceChoiceField({ name, hint, options, read, write }) {
+  const [current, setCurrent] = useState(read);
   const pick = (value) => {
-    setPref(value);
-    setThemePref(value);
+    setCurrent(value);
+    write(value);
   };
   return (
-    <SettingRow name="主題" hint="只影響這個裝置，點選立即套用。跟隨系統會依作業系統的淺色或深色設定切換。"
-      control={<div role="radiogroup" aria-label="主題" className="ra-set-seg">
-        {THEME_FIELD_OPTIONS.map((opt) => (
-          <button key={opt.value} type="button" role="radio" aria-checked={pref === opt.value} onClick={() => pick(opt.value)}>
+    <SettingRow name={name} hint={hint}
+      control={<div role="radiogroup" aria-label={name} className="ra-set-seg">
+        {options.map((opt) => (
+          <button key={opt.value} type="button" role="radio" aria-checked={current === opt.value} onClick={() => pick(opt.value)}>
             {opt.label}
           </button>
         ))}
@@ -178,7 +183,10 @@ function AppearanceSection({ draft, setDraft }) {
   return (
     <div className="ra-set-body">
       <SettingsGroup title="這個裝置（立即套用）">
-        <ThemeField />
+        <DeviceChoiceField name="主題" hint="只影響這個裝置，點選立即套用。跟隨系統會依作業系統的淺色或深色設定切換。"
+          options={THEME_FIELD_OPTIONS} read={readThemePref} write={setThemePref} />
+        <DeviceChoiceField name="風格" hint="只影響這個裝置，點選立即套用。蘋果風格換配色、字型與圓角，深色和淺色都能用。"
+          options={SKIN_FIELD_OPTIONS} read={readSkin} write={setSkin} />
         <ChatFontSizeField />
       </SettingsGroup>
 

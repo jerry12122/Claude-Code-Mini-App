@@ -644,7 +644,7 @@ function App() {
             aria-valuemin={SIDEBAR_WIDTH_MIN}
             aria-valuemax={sidebarWidthMaxPx()}
             title="拖曳調整側欄寬度"
-            className="group relative w-1.5 shrink-0 cursor-col-resize select-none touch-none bg-transparent hover:bg-[oklch(0.62_0.19_275_/15%)]"
+            className="group relative w-1.5 shrink-0 cursor-col-resize select-none touch-none bg-transparent hover:bg-ra-brand/15"
             onMouseDown={handleSidebarResizeStart}
             onTouchStart={handleSidebarResizeStart}
           >
@@ -797,7 +797,7 @@ function App() {
                 dispatchTabGroups({ type: 'open', sessionId: data.sessionId, groupIndex: 0 });
               }}
             >
-              <div className="w-10 h-10 rounded-[10px] bg-gradient-to-br from-[oklch(0.62_0.19_275)] to-[oklch(0.6_0.17_300)] flex items-center justify-center opacity-80" aria-hidden>
+              <div className="w-10 h-10 rounded-[10px] bg-gradient-to-br from-ra-brand to-[oklch(0.6_0.17_300)] flex items-center justify-center opacity-80" aria-hidden>
                 <div className="w-3.5 h-3.5 rounded-[3px] bg-white" />
               </div>
               <div className="text-ra-t5 text-sm">從左側選擇會話，或按 + 建立新會話</div>

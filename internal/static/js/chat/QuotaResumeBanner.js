@@ -14,7 +14,7 @@ function QuotaResumeBanner({ resume, isOwner, connected, onCancel }) {
           type={view.button.type}
           disabled={view.button.disabled}
           onClick={onCancel}
-          className="shrink-0 px-2 py-0.5 rounded bg-[oklch(0.62_0.19_275)] hover:brightness-110 text-white disabled:opacity-40"
+          className="shrink-0 px-2 py-0.5 rounded bg-ra-brand hover:brightness-110 text-white disabled:opacity-40"
         >
           {view.button.name}
         </button>

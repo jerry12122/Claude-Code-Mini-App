@@ -620,7 +620,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
       <div className="ra-session-list-header flex items-center justify-between px-5 pt-[18px] pb-3 shrink-0"
            style={{ paddingTop: 'calc(18px + env(safe-area-inset-top) + var(--tg-content-safe-top))' }}>
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-[6px] bg-gradient-to-br from-[oklch(0.62_0.19_275)] to-[oklch(0.6_0.17_300)] flex items-center justify-center shrink-0" aria-hidden>
+          <div className="w-6 h-6 rounded-[6px] bg-gradient-to-br from-ra-brand to-[oklch(0.6_0.17_300)] flex items-center justify-center shrink-0" aria-hidden>
             <div className="w-[9px] h-[9px] rounded-[2px] bg-white" />
           </div>
           <span className="ra-display text-base text-ra-t1 tracking-tight min-w-0 truncate" title={appName}>{appName}</span>

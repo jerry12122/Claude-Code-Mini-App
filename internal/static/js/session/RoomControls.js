@@ -65,7 +65,7 @@ function RoomQueuePanel({ roomId, queue, paused, delivery = 'each', canResume, c
             onClick={(event) => event.preventDefault()}
             onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); } }}>一起送</button> : null}
         {canResume ? <QueueResumeButton onClick={onResume} disabled={!wsConnected || anyBusy || isEditing || anyBatch || !canAct}
-          className="room-queue-btn rounded bg-[oklch(0.62_0.19_275)] px-2 text-white hover:brightness-110 disabled:opacity-40" /> : null}
+          className="room-queue-btn rounded bg-ra-brand px-2 text-white hover:brightness-110 disabled:opacity-40" /> : null}
       </div>
     </div>
     {refreshing ? <p role="status">正在重新同步佇列…</p> : null}
@@ -517,7 +517,7 @@ function RoomComposer({ roomId, pm, members, sessions, onAccepted, onDelivery, o
           <div className="ra-composer-actions flex shrink-0 items-center gap-2">
             <button type="submit" disabled={sending || (!draft.trim() && !files.length && !mentions.length)}
               aria-label="傳給 PM" title={sending ? '傳送中…' : '傳給 PM'}
-              className="room-send shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-[oklch(0.62_0.19_275)] hover:brightness-110 disabled:opacity-30 text-white transition-colors text-sm">
+              className="room-send shrink-0 flex items-center justify-center w-8 h-8 rounded-full bg-ra-brand hover:brightness-110 disabled:opacity-30 text-white transition-colors text-sm">
               <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-7 7 7-7 7 7" /></svg>
             </button>
           </div>

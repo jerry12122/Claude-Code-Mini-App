@@ -31,7 +31,7 @@ const apiFetch=async (path,opts)=>{
   if(opts.method==='PUT') globalInstruction=JSON.parse(opts.body);
   return {ok:true,json:async()=>globalInstruction};
 };
-const readThemePref=()=> 'dark',setThemePref=()=>{},readChatFontSize=()=>14,setChatFontSize=n=>n;
+const readThemePref=()=> 'dark',setThemePref=()=>{},readSkin=()=>'default',setSkin=()=>{},readChatFontSize=()=>14,setChatFontSize=n=>n;
 const SharesSection=()=>React.createElement('p',null,'分享內容');
 const LogsSection=()=>React.createElement('p',null,'日誌內容');
 const SystemStatsSection=()=>React.createElement('p',null,'資源內容');

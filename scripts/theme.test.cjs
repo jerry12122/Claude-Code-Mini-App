@@ -121,6 +121,29 @@ assert.equal(ctx3.document.documentElement.dataset.theme, 'dark');
 ctx3.setThemePref('light');
 assert.equal(ctx3.document.documentElement.dataset.theme, 'light');
 
+// 風格：獨立於深淺色，只有 apple 會設 data-skin；localStorage 不可用也不能拋錯
+const skinSource = fs.readFileSync(path.join(__dirname, '../internal/static/js/core/skin.js'), 'utf8');
+vm.runInContext(skinSource, ctx3);
+assert.equal(ctx3.readSkin(), 'default');
+ctx3.setSkin('apple');
+assert.equal(ctx3.readSkin(), 'apple');
+assert.equal(ctx3.localStorage.getItem('cc_skin_v1'), 'apple');
+assert.equal(ctx3.document.documentElement.dataset.theme, 'light');
+ctx3.setSkin('default');
+assert.equal('skin' in ctx3.document.documentElement.dataset, false);
+vm.runInContext(skinSource, ctx2);
+assert.doesNotThrow(() => ctx2.setSkin('apple'));
+// 淺色區塊漏寫顏色時會吃到蘋果深色值，所以兩個區塊的顏色變數要對得起來
+const indexHtml = fs.readFileSync(path.join(__dirname, '../internal/static/index.html'), 'utf8');
+const skinVars = (selector) => {
+  const at = indexHtml.indexOf(`${selector} {`);
+  assert.ok(at >= 0, selector);
+  const body = indexHtml.slice(at, indexHtml.indexOf('}\n', at));
+  return new Set([...body.matchAll(/(--[\w-]+): (?=[\d.])/g)].map((m) => m[1]));
+};
+const appleLight = skinVars('html[data-skin="apple"][data-theme="light"]');
+for (const name of skinVars('html[data-skin="apple"]')) assert.ok(appleLight.has(name), `蘋果淺色缺 ${name}`);
+
 console.log('theme checks passed');
 
 // applyAppearance：預設值走 removeProperty，自訂才 setProperty

@@ -616,7 +616,7 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
             aria-valuenow={boardWidthPx != null ? Math.round(boardWidthPx) : undefined}
             aria-valuemin={ROOM_BOARD_WIDTH_MIN}
             title="拖曳調整工作概況寬度（雙擊重設）"
-            className="room-board-resizer group relative w-1.5 shrink-0 cursor-col-resize select-none touch-none bg-transparent hover:bg-[oklch(0.62_0.19_275_/15%)]"
+            className="room-board-resizer group relative w-1.5 shrink-0 cursor-col-resize select-none touch-none bg-transparent hover:bg-ra-brand/15"
             onMouseDown={handleBoardResizeStart}
             onTouchStart={handleBoardResizeStart}
             onDoubleClick={resetBoardWidth}
