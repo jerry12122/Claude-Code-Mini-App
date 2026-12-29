@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/media"
 )
 
 const (
@@ -25,6 +26,7 @@ type appServerTurnState struct {
 	terminalSeen    bool
 	terminalStatus  string
 	lastErrMsg      string
+	images          media.TurnImages
 	question        *nativePendingQuestion
 	questionIDs     map[string]bool
 	secrets         []string
@@ -52,6 +54,9 @@ type appServerItemPayload struct {
 		Text      string `json:"text"`
 		Completed bool   `json:"completed"`
 	} `json:"items"`
+	Path      string          `json:"path"`      // imageView
+	SavedPath string          `json:"savedPath"` // imageGeneration
+	Result    json.RawMessage `json:"result"`    // mcpToolCall 是物件，imageGeneration 是 base64 字串
 }
 
 func emitNonCancelError(ctx context.Context, cb agent.EventCallback, err error) error {
@@ -348,6 +353,11 @@ func handlePlanItemNotification(completed bool, raw json.RawMessage, st *appServ
 			label = prefix + label
 		}
 		cb(agent.Event{Type: agent.EventActivity, Text: label})
+	}
+	if completed {
+		if text := appServerItemImages(item, &st.images); text != "" {
+			cb(agent.Event{Type: agent.EventDelta, Text: text})
+		}
 	}
 	if !completed || (item.Type != "agentMessage" && item.Type != "agent_message") || item.Text == "" {
 		return
