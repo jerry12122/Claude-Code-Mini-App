@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -141,7 +142,7 @@ func TestPickerResults(t *testing.T) {
 		if (err != nil) != (tc.want.Status == StatusError) {
 			t.Errorf("%s: err = %v", tc.name, err)
 		}
-		if got := rec.last(t); got != tc.want {
+		if got := rec.last(t); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: got %+v want %+v", tc.name, got, tc.want)
 		}
 		if gotDir != filepath.Clean(dir) {
@@ -177,12 +178,12 @@ func TestPickerBusyWhileOpen(t *testing.T) {
 	if err := p.Handle(inbound(home+"/", `{"id":2}`)); err != nil {
 		t.Fatal(err)
 	}
-	if got := rec.last(t); got != (Result{ID: 2, Status: StatusBusy}) {
+	if got := rec.last(t); !reflect.DeepEqual(got, Result{ID: 2, Status: StatusBusy}) {
 		t.Fatalf("second request: %+v", got)
 	}
 	close(release)
 	<-done
-	if got := rec.last(t); got != (Result{ID: 1, Status: StatusPicked, Path: "C:\\a"}) {
+	if got := rec.last(t); !reflect.DeepEqual(got, Result{ID: 1, Status: StatusPicked, Path: "C:\\a"}) {
 		t.Fatalf("first request: %+v", got)
 	}
 	// 視窗關掉後可以再開。

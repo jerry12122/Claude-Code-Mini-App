@@ -111,6 +111,7 @@ func registerFrontend(app *fiber.App, assets fs.FS) {
 
 	// 前端啟動時先問要不要進設定精靈。不需登入；cli-check 與 save 在正常模式不註冊，所以是 404。
 	app.Get("/setup/status", api.SetupNotNeeded)
+	app.Get("/desktop-files/:token", api.DesktopFile)
 }
 
 // registerSessionRoutes 掛會話、模型清單、分類與臨時分享的路由。

@@ -71,11 +71,7 @@ function OpenInHostButton({ sessionId, kind }) {
       aria-label={title}
       className="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-md text-ra-t4 hover:text-violet-300 hover:bg-ra-card disabled:opacity-40"
     >
-      {skin ? <RaIcon name={isVscode ? 'code' : 'folder'} className="w-[18px] h-[18px]" /> : isVscode ? (
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden>
-          <path d="M17.5 2.4l-6.8 6.4L5.6 4.6 3.3 5.8l5 5.9-5 6 2.3 1.2 5.1-4.7 6.8 6.5 3.2-1.5V4l-3.2-1.6zm-.6 5.1v9l-4.6-4.4 4.6-4.6zM12 12l-4.4 4.2-1.5-.8 3.5-3.4-3.5-3.4 1.5-.8L12 12z"/>
-        </svg>
-      ) : (
+      {skin || isVscode ? <RaIcon name={isVscode ? 'vscode' : 'folder'} className="w-[18px] h-[18px]" /> : (
         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden>
           <path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/>
         </svg>

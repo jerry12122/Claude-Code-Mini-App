@@ -8,6 +8,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"golang.org/x/sys/windows"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/folderpick"
 )
@@ -38,9 +39,30 @@ func attachFolderPicker(app *application.App, window *application.WebviewWindow,
 			application.InvokeAsync(func() { window.ExecJS(js) })
 		},
 	)
+	picker.ShowFiles = func(multiple bool) ([]string, error) {
+		d := app.Dialog.OpenFile().CanChooseFiles(true).SetTitle("選擇檔案").AttachToWindow(window)
+		var paths []string
+		var err error
+		if multiple {
+			paths, err = d.PromptForMultipleSelection()
+		} else {
+			var path string
+			if path, err = d.PromptForSingleSelection(); path != "" && path != "." {
+				paths = []string{path}
+			}
+		}
+		if err != nil && strings.Contains(err.Error(), "cancelled by user") {
+			return nil, folderpick.ErrCancelled
+		}
+		return paths, err
+	}
+	elevated := windows.GetCurrentProcessToken().IsElevated()
 	// 每次導航完成後注入；腳本只在首頁（頂層、本機 origin、路徑 "/"）安裝 bridge。
 	window.RegisterHook(events.Windows.WebViewNavigationCompleted, func(*application.WindowEvent) {
 		window.ExecJS(folderpick.BridgeScript(originOf(homeURL())))
+		if elevated {
+			window.ExecJS(folderpick.FileInputScript)
+		}
 	})
 	return func(w application.Window, msg string, origin *application.OriginInfo) bool {
 		if !folderpick.IsMessage(msg) {
