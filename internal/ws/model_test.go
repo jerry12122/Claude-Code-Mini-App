@@ -10,40 +10,56 @@ import (
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/model"
 )
 
-func TestSessionModelPayload_AntigravityDefault(t *testing.T) {
-	sess := &db.Session{AgentType: agent.TypeAntigravity}
-	p := sessionModelPayload(sess)
-	if p == nil || p.DisplayText != "gemini-3.8-flash-high" {
-		t.Fatalf("antigravity should expose default model payload, got %+v", p)
+// 還沒有 CLI 回報時：選了模型就顯示選的；沒選就看設定檔，再不行就明說是預設，不猜名稱。
+func TestSessionModelPayload(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-}
-
-func TestSessionModelPayload_AntigravitySelection(t *testing.T) {
-	for _, typ := range []string{agent.TypeAntigravity, agent.TypeGemini} {
-		t.Run(typ, func(t *testing.T) {
-			sess := &db.Session{AgentType: typ, Model: "selected-model", ActiveModel: "stale-model", CliExtraArgs: []string{"--model", "original-model"}}
-			for _, tc := range []struct{ selected, want string }{
-				{"selected-model", "selected-model"},
-				{"", "original-model"},
-			} {
-				sess.Model = tc.selected
-				if p := sessionModelPayload(sess); p == nil || p.DisplayText != tc.want || p.Source != "cli_flag" {
-					t.Fatalf("selected=%q: got %+v; want %s", tc.selected, p, tc.want)
-				}
-				if info := resolveStreamless(sess, typ); info.Model != tc.want {
-					t.Fatalf("run model: %+v", info)
-				}
+	write(".claude/settings.json", `{"model":"sonnet"}`)
+	write(".codex/config.toml", "model = \"gpt-6-astra\"\n[profiles.x]\nmodel = \"other\"\n")
+	t.Setenv("USERPROFILE", dir)
+	t.Setenv("HOME", dir)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
+	defaults := map[string]string{
+		agent.TypeClaude: "sonnet", agent.TypeCodex: "gpt-6-astra", agent.TypeCursor: model.DefaultLabel,
+		agent.TypeAntigravity: model.DefaultLabel, agent.TypeGemini: model.DefaultLabel, agent.TypeKiroACP: model.DefaultLabel,
+	}
+	for typ, fallback := range defaults {
+		for _, tc := range []struct {
+			name string
+			sess db.Session
+			want string
+		}{
+			{"新會話用預設", db.Session{}, fallback},
+			{"新會話選了模型", db.Session{Model: "picked"}, "picked"},
+			{"選擇優先於額外參數", db.Session{Model: "picked", CliExtraArgs: []string{"--model", "arg"}}, "picked"},
+			{"額外參數", db.Session{CliExtraArgs: []string{"--model", "arg"}}, "arg"},
+			{"CLI 回報優先", db.Session{Model: "opus", ActiveModel: "claude-opus-5-6", ActiveModelSource: "init_event"}, "claude-opus-5-6"},
+			{"舊版寫入的推論值不採用", db.Session{ActiveModel: "gemini-3.8-flash-high", ActiveModelSource: "global_config"}, fallback},
+		} {
+			tc.sess.AgentType = typ
+			if p := sessionModelPayload(&tc.sess); p == nil || p.DisplayText != tc.want {
+				t.Errorf("%s %s: got %+v want %s", typ, tc.name, p, tc.want)
 			}
-			sess.CliExtraArgs = nil
-			if p := sessionModelPayload(sess); p == nil || p.DisplayText != "gemini-3.8-flash-high" {
-				t.Fatalf("cleared selection should discard stale model: %+v", p)
-			}
-			if !isStreamless(typ) {
-				t.Fatal("model changes must update streamless badge")
-			}
-		})
+		}
+	}
+	write(".codex/config.toml", "[profiles.x]\nmodel = \"other\"\n")
+	if p := sessionModelPayload(&db.Session{AgentType: agent.TypeCodex}); p.DisplayText != model.DefaultLabel {
+		t.Errorf("profile 區段的 model 不是預設值: %+v", p)
+	}
+	if p := sessionModelPayload(&db.Session{AgentType: agent.TypeTelegram}); p != nil {
+		t.Errorf("沒有模型的會話不該顯示: %+v", p)
 	}
 }
 
@@ -88,7 +104,6 @@ func TestAntigravityModelUpdatesAndReconnect(t *testing.T) {
 	if err := conn.WriteJSON(clientMsg{Type: "input", Data: "go"}); err != nil {
 		t.Fatal(err)
 	}
-	readModel(conn, "model_update", "selected-model")
 	waitFor(t, "model run complete", func() bool {
 		return lastReply(database, sess.ID) == "ok:"+replyOptionsRule+"\n\ngo" && !taskIsActive(sess.ID)
 	})
@@ -103,14 +118,6 @@ func TestAntigravityModelUpdatesAndReconnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	readModel(reconnected, "model_update", "original-model")
-}
-
-func TestSessionModelPayload_CursorDefault(t *testing.T) {
-	sess := &db.Session{AgentType: agent.TypeCursor, CliExtraArgs: []string{}}
-	p := sessionModelPayload(sess)
-	if p == nil || p.DisplayText != "auto" {
-		t.Fatalf("got %+v", p)
-	}
 }
 
 func TestPersistModelUpdate(t *testing.T) {
@@ -134,41 +141,26 @@ func TestPersistModelUpdate(t *testing.T) {
 		t.Fatalf("got %+v", p)
 	}
 
+	// 重選同一個模型保留回報；換成別的就清掉，畫面才不會停在舊的。
+	for _, tc := range []struct{ selected, want string }{{"", "claude-sonnet-5"}, {"claude-opus-5-6", "claude-opus-5-6"}} {
+		if err := database.UpdateModel(sess.ID, tc.selected); err != nil {
+			t.Fatal(err)
+		}
+		cur, err := database.GetSession(sess.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := sessionModelPayload(cur); got == nil || got.DisplayText != tc.want {
+			t.Fatalf("選 %q: got %+v want %s", tc.selected, got, tc.want)
+		}
+	}
+	persistModelUpdate(database, sess.ID, &agent.ModelSnapshot{Model: "claude-sonnet-5", DisplayText: "claude-sonnet-5", Source: "init_event"})
+
 	updated, err := database.GetSession(sess.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if updated.ActiveModel != "claude-sonnet-5" || updated.ActiveModelSource != "init_event" {
 		t.Fatalf("db: %+v", updated)
-	}
-}
-
-// 回歸：下拉選的 sess.Model 必須壓過舊版寫壞的 ActiveModel 與 config.toml 預設。
-func TestSessionModelPayload_StreamlessPrefersSelectedModel(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, ".codex"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, ".codex", "config.toml"), []byte("model = \"gpt-6-astra\"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("USERPROFILE", dir)
-	t.Setenv("HOME", dir)
-
-	sess := &db.Session{AgentType: agent.TypeCodex, Model: "gpt-6.1-sol", ActiveModel: "gpt-6-astra", ActiveModelSource: "global_config"}
-	if p := sessionModelPayload(sess); p == nil || p.DisplayText != "gpt-6.1-sol" {
-		t.Fatalf("selected model: got %+v", p)
-	}
-	if info := resolveStreamless(&db.Session{AgentType: agent.TypeCodex, Model: "gpt-6.1-sol", CliExtraArgs: []string{"--model", "x"}}, agent.TypeCodex); info.Model != "gpt-6.1-sol" {
-		t.Fatalf("sess.Model should beat cli_extra_args: got %+v", info)
-	}
-	// 未選擇時退回全域設定。
-	if info := resolveStreamless(&db.Session{AgentType: agent.TypeCodex}, agent.TypeCodex); info.Model != "gpt-6-astra" {
-		t.Fatalf("fallback: got %+v", info)
-	}
-	// claude 不受影響：stream 回填的 ActiveModel 照舊優先。
-	c := &db.Session{AgentType: agent.TypeClaude, Model: "opus", ActiveModel: "claude-sonnet-5", ActiveModelSource: "init_event"}
-	if p := sessionModelPayload(c); p == nil || p.DisplayText != "claude-sonnet-5" {
-		t.Fatalf("claude: got %+v", p)
 	}
 }

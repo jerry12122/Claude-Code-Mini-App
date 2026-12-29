@@ -16,7 +16,7 @@ func TestExtractFromAntigravityLines_Init(t *testing.T) {
 
 func TestExtractFromCodexLines_NoStreamModelUsesFlag(t *testing.T) {
 	lines := []string{`{"type":"thread.started","thread_id":"t1"}`}
-	info := ExtractFromCodexLines(lines, "codex-mini-latest")
+	info := ExtractFromCodexLines(lines, "codex-mini-latest", nil)
 	if !info.Ok || info.Model != "codex-mini-latest" || info.Source != SourceCliFlag {
 		t.Fatalf("got %+v", info)
 	}
@@ -48,7 +48,7 @@ func TestReadClaudeSettingsModel(t *testing.T) {
 	t.Setenv("HOME", dir)
 
 	// readClaudeSettingsModel uses UserHomeDir
-	if m := readClaudeSettingsModel(); m != "claude-haiku-4-5" {
+	if m := readClaudeSettingsModel(nil); m != "claude-haiku-4-5" {
 		t.Fatalf("got %q", m)
 	}
 	_ = home

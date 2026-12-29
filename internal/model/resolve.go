@@ -43,7 +43,7 @@ func FormatDisplay(model string) string {
 }
 
 // ExtractFromAntigravityLines 從 agy/gemini stream-json 擷取 model。
-// 優先序：init.model / result.model → result.stats.models key → --model flag → 預設 gemini-3.8-flash-high。
+// 優先序：init.model / result.model → result.stats.models key → --model flag；都沒有就是未知。
 func ExtractFromAntigravityLines(lines []string, cliFlag string) Info {
 	out := Info{Provider: "antigravity"}
 
@@ -116,17 +116,12 @@ func ExtractFromAntigravityLines(lines []string, cliFlag string) Info {
 		return out
 	}
 
-	out.Model = "gemini-3.8-flash-high"
-	out.Source = SourceGlobalConfig
-	out.RawDetail = "antigravity 預設模型"
-	out.Ok = true
-	out.DisplayText = FormatDisplay(out.Model)
-	return out
+	return unknownDefault("antigravity")
 }
 
 // ExtractFromCodexLines 從 codex exec --json JSONL 擷取 model。
 // 官方 stream 目前不含 model（openai/codex#14736）；僅能依 -m flag 或全域設定。
-func ExtractFromCodexLines(lines []string, cliFlag string) Info {
+func ExtractFromCodexLines(lines []string, cliFlag string, acct *agent.Account) Info {
 	out := Info{Provider: "codex"}
 
 	// 前向相容：若未來 thread.started 帶 model，直接採用。
@@ -161,7 +156,7 @@ func ExtractFromCodexLines(lines []string, cliFlag string) Info {
 		return out
 	}
 
-	if m := readCodexConfigModel(); m != "" {
+	if m := readCodexConfigModel(acct); m != "" {
 		out.Model = m
 		out.Source = SourceGlobalConfig
 		out.RawDetail = "~/.codex/config.toml model"
@@ -170,10 +165,7 @@ func ExtractFromCodexLines(lines []string, cliFlag string) Info {
 		return out
 	}
 
-	out.Error = "codex JSONL 無 model 欄位；需 -m 或 config.toml fallback"
-	out.Source = SourceUnknown
-	out.DisplayText = "—"
-	return out
+	return unknownDefault("codex")
 }
 
 func readKiroSettingsModel() string {
@@ -199,8 +191,8 @@ func readKiroListModelsDefault() string {
 	return ""
 }
 
-func readClaudeSettingsModel() string {
-	dir := agent.DefaultConfigDir(agent.TypeClaude)
+func readClaudeSettingsModel(acct *agent.Account) string {
+	dir := agent.AccountConfigDir(agent.TypeClaude, acct)
 	if dir == "" {
 		return ""
 	}
@@ -217,8 +209,8 @@ func readClaudeSettingsModel() string {
 	return strings.TrimSpace(cfg.Model)
 }
 
-func readCodexConfigModel() string {
-	dir := agent.DefaultConfigDir(agent.TypeCodex)
+func readCodexConfigModel(acct *agent.Account) string {
+	dir := agent.AccountConfigDir(agent.TypeCodex, acct)
 	if dir == "" {
 		return ""
 	}
@@ -227,8 +219,10 @@ func readCodexConfigModel() string {
 		return ""
 	}
 	// 簡易 TOML：model = "..." 或 model="..."
+	// 只看第一個區段之前；[profiles.x] 裡的 model 不是預設值。
+	top, _, _ := strings.Cut("\n"+string(b), "\n[")
 	re := regexp.MustCompile(`(?m)^\s*model\s*=\s*"(.*?)"\s*$`)
-	if m := re.FindStringSubmatch(string(b)); len(m) > 1 {
+	if m := re.FindStringSubmatch(top); len(m) > 1 {
 		return strings.TrimSpace(m[1])
 	}
 	return ""

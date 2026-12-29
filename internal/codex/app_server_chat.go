@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/model"
 )
 
 func (r *Runner) runChatAppServer(ctx context.Context, opts agent.RunOptions, cb agent.EventCallback) (runErr error) {
@@ -53,7 +54,7 @@ func (r *Runner) runChatAppServer(ctx context.Context, opts agent.RunOptions, cb
 		threadID:      threadID,
 		streamedItems: make(map[string]bool),
 	}
-	cb(agent.Event{Type: agent.EventSessionInit, SessionID: threadID})
+	cb(agent.Event{Type: agent.EventSessionInit, SessionID: threadID, Model: model.AgentSnapshot(model.InfoFromStream(agent.TypeCodex, effectiveModel))})
 
 	turnID, err := startChatTurn(setupCtx, client, opts, threadID, effectiveModel, effort)
 	cancelSetup()

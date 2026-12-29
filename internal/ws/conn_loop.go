@@ -331,12 +331,10 @@ func (h *wsConn) onSetMode(msg clientMsg) {
 func (h *wsConn) onSetModel(msg clientMsg) {
 	if err := h.database.UpdateModel(h.sessionID, strings.TrimSpace(msg.Model)); err != nil {
 		slog.Info(fmt.Sprintf("[ws] UpdateModel: %v", err))
-	} else if isStreamless(h.agentType) {
-		// stream 不含 model，不會有人回填 badge；切換當下就要更新。
-		if cur, gerr := h.database.GetSession(h.sessionID); gerr == nil {
-			if p := persistInfoUpdate(h.database, h.sessionID, resolveStreamless(cur, h.agentType)); p != nil {
-				h.broadcast(serverMsg{Type: "model_update", Model: p})
-			}
+	} else if cur, gerr := h.database.GetSession(h.sessionID); gerr == nil {
+		// CLI 下一輪才會回報，切換當下先顯示選的那個。
+		if p := sessionModelPayload(cur); p != nil {
+			h.broadcast(serverMsg{Type: "model_update", Model: p})
 		}
 	}
 	h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})

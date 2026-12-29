@@ -360,3 +360,25 @@ func TestACPRequestedOptions(t *testing.T) {
 		})
 	}
 }
+
+// 模型 ID 帶著推理強度；currentModelId 是套用選項之前的值。
+func TestACPCurrentModel(t *testing.T) {
+	var sess acpSession
+	if err := json.Unmarshal([]byte(`{"models":{"currentModelId":"gemini-4-neon-high","availableModels":[{"modelId":"gemini-4-neon-high"},{"modelId":"gemini-4-neon-medium"}]},
+		"configOptions":[{"id":"model","category":"model","currentValue":"gemini-4-neon"},{"id":"thought_level","category":"thought_level","currentValue":"medium"}]}`), &sess); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ model, effort, want string }{
+		{"", "", "gemini-4-neon-high"},
+		{"", "medium", "gemini-4-neon-medium"},
+		{"picked", "medium", "picked"},
+	} {
+		if got := sess.currentModel(map[string]string{agent.ArgModel: tc.model, agent.ArgEffort: tc.effort}); got != tc.want {
+			t.Errorf("model=%q effort=%q: got %q want %q", tc.model, tc.effort, got, tc.want)
+		}
+	}
+	sess.ConfigOptions[1].CurrentValue = "unknown"
+	if got := sess.currentModel(map[string]string{agent.ArgEffort: "unknown"}); got != "gemini-4-neon-high" {
+		t.Errorf("組不出已知 ID 時用回報值: %q", got)
+	}
+}
