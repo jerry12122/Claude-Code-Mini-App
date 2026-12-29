@@ -5,6 +5,7 @@
 ---
 
 ## 🚀 待執行項目
+- [ ] 只攔真正危險的動作：自動審查、PM 審執行者、密文核准一次、看得懂的核准卡。各家能力已查證並部分實測，草案待使用者決定；目前只做了授權卡顯示 AI 的說明（見 [草案](todo/smart-approval.md)）
 - [ ] 語音輸入：已實作並合併（2026-12-28，#133、#135、#136），iPhone 的 Telegram Mini App 已驗。待驗：iPhone Safari、實際錄滿三分鐘（失敗就調低上限）、Antigravity 每句消耗的額度、真的 OpenRouter 與 Gemini API、桌面版與 Android 錄音
 - [ ] Telegram 授權按鈕與側問（`/btw`）：已實作並合併（2026-12-28，#130、#131）。真實 Claude 與 Antigravity 搭配假的 Bot API 已驗；待真實 Telegram 與手機驗收：允許一次、拒絕、App 先回答、超長內容、App 鎖定，以及手機上的側問浮層
 - [ ] Antigravity 在 `default` 模式改檔不會詢問：2026-12-28 實測，執行指令會要求授權，改檔不會，與下方「授權每次都問」不符。待決定要在介面說明或改用其他限制
