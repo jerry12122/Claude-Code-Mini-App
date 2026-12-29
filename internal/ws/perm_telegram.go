@@ -25,8 +25,9 @@ const permResultReserve = 64
 
 // permDetail 是授權請求的完整內容。Input 為空代表拿不到完整內容，Telegram 就不給「允許」。
 type permDetail struct {
-	Name  string
-	Input json.RawMessage
+	Name   string
+	Input  json.RawMessage
+	Review *agent.PermissionReview
 }
 
 // permDetailOf 取出 Claude 詢問的內容；一次不只一個工具時視為內容不完整。
@@ -38,7 +39,7 @@ func permDetailOf(tools any) permDetail {
 	if len(ds) > 1 {
 		return permDetail{Name: ds[0].ToolName}
 	}
-	return permDetail{Name: ds[0].ToolName, Input: ds[0].ToolInput}
+	return permDetail{Name: ds[0].ToolName, Input: ds[0].ToolInput, Review: ds[0].Review}
 }
 
 // WithTelegramButtons 決定授權通知要不要附按鈕（on），以及能不能給「允許」（allow）。每次通知時才讀。
@@ -87,6 +88,14 @@ func permMessage(session string, d permDetail, lockAllows bool) (text string, al
 		name = "工具"
 	}
 	head := fmt.Sprintf("⚠️ %s 需要授權\n工具：%s", visibleText(session), name)
+	if r := d.Review; r != nil {
+		if r.Summary != "" {
+			head += "\n\n要做什麼：" + visibleText(r.Summary)
+		}
+		if r.Reason != "" {
+			head += "\n為什麼問你：" + visibleText(r.Reason)
+		}
+	}
 	const noAllow = "\n\n內容無法在這裡完整顯示，請到 App 查看後再允許。"
 	content, ok := permContent(d.Input)
 	if !ok {

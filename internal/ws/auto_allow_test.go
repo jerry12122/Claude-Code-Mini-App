@@ -40,7 +40,7 @@ func TestAppendAutoAllowKeepsBodySeparateAndSplitsParagraphs(t *testing.T) {
 		write: func(text string) error { return database.AppendMessageContent(msgID, text) },
 		send:  func(msg serverMsg) { sent = append(sent, msg) },
 	}
-	turn.appendAutoAllow("Bash", "set -e\ncd /tmp")
+	turn.appendAutoAllow("Bash", "", "set -e\ncd /tmp")
 	if err := database.AppendMessageContent(msgID, "接著改檔"); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestAppendAutoAllowKeepsBodySeparateAndSplitsParagraphs(t *testing.T) {
 		t.Fatal("自動允許紀錄不可把狀態切成 STREAMING")
 	}
 
-	turn.appendAutoAllow("Bash", "echo second")
+	turn.appendAutoAllow("Bash", "", "echo second")
 	var second *serverMsg
 	for i := range sent {
 		if sent[i].Type == "auto_allow" && sent[i].AutoAllowCount == 2 {
@@ -108,7 +108,7 @@ func TestAppendAutoAllowFollowsCurrentMessageAfterSteerSplit(t *testing.T) {
 		write: func(text string) error { return database.AppendMessageContent(turn.msgID, text) },
 		send:  func(serverMsg) {},
 	}
-	turn.appendAutoAllow("Bash", "echo first")
+	turn.appendAutoAllow("Bash", "", "echo first")
 
 	if err := database.FinalizeMessage(first); err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestAppendAutoAllowFollowsCurrentMessageAfterSteerSplit(t *testing.T) {
 		write: func(text string) error { return database.AppendMessageContent(turn.msgID, text) },
 		send:  func(serverMsg) {},
 	}
-	turn.appendAutoAllow("Bash", "echo second")
+	turn.appendAutoAllow("Bash", "", "echo second")
 
 	a, err := database.MessageByID(s.ID, first)
 	if err != nil {
@@ -180,7 +180,7 @@ func TestDeleteEmptyMessageKeepsAutoAllowOnlyReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	turn := &runTurn{h: &wsConn{database: database, sessionID: s.ID}, msgID: id}
-	turn.appendAutoAllow("Bash", "true")
+	turn.appendAutoAllow("Bash", "", "true")
 	if err := database.DeleteEmptyMessage(id); err != nil {
 		t.Fatal(err)
 	}

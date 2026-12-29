@@ -310,7 +310,7 @@ function SessionTabBar({
             {/* 作用中分頁上方指示線：聚焦時為亮紫，非聚焦時為深紫/灰 */}
             {isActive && (
               <span
-                className={`absolute top-0 left-0 right-0 border-t-2 rounded-t transition-colors ${
+                className={`session-tab-line absolute top-0 left-0 right-0 border-t-2 rounded-t transition-colors ${
                   isFocused ? 'border-violet-500' : 'border-gray-500'
                 }`}
                 aria-hidden
@@ -347,9 +347,9 @@ function SessionTabBar({
             >
             {/* Agent 圖示 */}
             <span
-              className={`inline-flex items-center justify-center w-4 h-4 shrink-0 rounded text-[10px] ${getAgentBadgeClass(
+              className={`inline-flex items-center justify-center w-[18px] h-[18px] shrink-0 rounded-full text-[10px] ${getAgentBadgeClass(
                 agentType
-              )}`}
+              )}${dotClass === 'ra-status-dot running' ? ' ra-agent-run' : ''}`}
               title={AGENT_LABEL[agentType] || agentType}
             >
               <AgentBadgeIcon agentType={agentType} session={s} />
@@ -464,7 +464,10 @@ function SessionGroupFrame({
   onDropOnTabBar,
   onDropOnContent,
   children,
+  onToggleSplit = null,
+  isSplit = false,
 }) {
+  const skin = useSkin();
   const contentRef = useRef(null);
   const [dropPreviewRegion, setDropPreviewRegion] = useState(null);
 
@@ -526,6 +529,7 @@ function SessionGroupFrame({
         groupCount={groupCount}
         onDropOnTabBar={onDropOnTabBar}
       />
+      {skin && onToggleSplit && <div className="ra-tab-split"><SplitViewButton isSplit={isSplit} onClick={onToggleSplit} /></div>}
       <div
         ref={contentRef}
         className="session-group-content flex-1 min-w-0 min-h-0 relative overflow-hidden"

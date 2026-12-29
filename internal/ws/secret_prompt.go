@@ -96,6 +96,8 @@ type secretState struct {
 	bySecret  map[string]*secretPrompt    // secret_id → 待處理提示（同一 id 最多一個）
 	results   map[string]string           // secret_id → 尚未回報的終態（cancelled／expired）
 	approvals map[string]*commandApproval // approval_id → 指令核准（secret_approval.go）
+	grants    map[string]uint64           // 已核准的用途 → 密文的 Gen
+	refused   map[uint64]bool             // 密文的 Gen → 使用者最近一次是不是拒絕
 	notify    func(sessionID string, m serverMsg)
 }
 
@@ -106,6 +108,8 @@ func newSecretState() *secretState {
 		bySecret:  map[string]*secretPrompt{},
 		results:   map[string]string{},
 		approvals: map[string]*commandApproval{},
+		grants:    map[string]uint64{},
+		refused:   map[uint64]bool{},
 		notify:    func(sessionID string, m serverMsg) { hub.Broadcast(sessionID, m) },
 	}
 }

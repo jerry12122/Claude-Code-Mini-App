@@ -127,6 +127,7 @@ type clientMsg struct {
 	SingleUse       bool   `json:"single_use,omitempty"`
 	ApprovalID      string `json:"approval_id,omitempty"`
 	Allow           bool   `json:"allow,omitempty"`
+	Remember        bool   `json:"remember,omitempty"`
 }
 
 type serverMsg struct {
@@ -154,6 +155,7 @@ type serverMsg struct {
 	AutoAllow      *db.AutoAllow      `json:"auto_allow,omitempty"`
 	AutoAllowCount int                `json:"auto_allow_count,omitempty"`
 	InputMode      string             `json:"input_mode,omitempty"`
+	Settings       *sessionSettings   `json:"settings,omitempty"` // sync：已存的會話設定，只給擁有者
 	CodexMode      string             `json:"codex_mode,omitempty"`
 	ShellType      string             `json:"shell_type,omitempty"`
 	WorkDir        string             `json:"work_dir,omitempty"`
@@ -203,6 +205,12 @@ type serverMsg struct {
 	// 臨時密文傳輸（secret_prompt／secret_prompt_done）。只送給擁有者連線，見 wsConn.send。
 	SecretPrompt *secretPromptMsg    `json:"secret_prompt,omitempty"`
 	Approval     *commandApprovalMsg `json:"approval,omitempty"` // command_approval／command_approval_done，同樣只給擁有者
+}
+
+type sessionSettings struct {
+	PermissionMode string `json:"permission_mode"`
+	Model          string `json:"model"`
+	Effort         string `json:"effort"`
 }
 
 type shellPendingPayload struct {
@@ -272,8 +280,12 @@ func NewHandler(database *db.DB, botToken string, shellCfg ShellOpts, quotaSvc *
 				return
 			}
 		}
-		slog.Info(fmt.Sprintf("[ws] session %s connected (agent=%s agentSessionID=%q mode=%s)", h.sessionID, h.sess.AgentType, h.sess.AgentSessionID, h.sess.PermissionMode))
-		defer slog.Info(fmt.Sprintf("[ws] session %s disconnected", h.sessionID))
+		client, _ := h.c.Locals("ws_client").(string)
+		connectedAt := time.Now()
+		slog.Info(fmt.Sprintf("[ws] session %s connected (agent=%s agentSessionID=%q mode=%s)", h.sessionID, h.sess.AgentType, h.sess.AgentSessionID, h.sess.PermissionMode), "client", client)
+		defer func() {
+			slog.Info(fmt.Sprintf("[ws] session %s disconnected", h.sessionID), "client", client, "after", time.Since(connectedAt).Round(time.Second), "reason", h.closeReason)
+		}()
 
 		h.agentType = h.sess.AgentType
 		if h.agentType == "" {

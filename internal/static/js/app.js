@@ -317,7 +317,7 @@ function App() {
   useEffect(() => {
     const onKey = (e) => {
       if (document.querySelector('dialog:modal')) return;
-      if (e.isComposing || e.keyCode === 229) return;
+      if (e.isComposing || e.keyCode === 229 || (e.key === 'Escape' && e.target.closest?.('option'))) return; // option：下拉清單展開中，Esc 只收起清單
       const act = resolveTabShortcut(e);
       if (act && act.type === 'toggleSplit') {
         e.preventDefault();
@@ -615,7 +615,7 @@ function App() {
         <aside
           ref={sidebarAsideRef}
           style={{ width: sidebarCollapsed ? SIDEBAR_RAIL_WIDTH : sidebarWidthPx, flexShrink: 0 }}
-          className="min-w-0 bg-ra-sunken border-r border-ra-line-soft flex flex-col"
+          className="ra-sidebar min-w-0 bg-ra-sunken border-r border-ra-line-soft flex flex-col"
         >
           <SessionView
             onEnter={selectSession}
@@ -644,7 +644,7 @@ function App() {
             aria-valuemin={SIDEBAR_WIDTH_MIN}
             aria-valuemax={sidebarWidthMaxPx()}
             title="拖曳調整側欄寬度"
-            className="group relative w-1.5 shrink-0 cursor-col-resize select-none touch-none bg-transparent hover:bg-[oklch(0.62_0.19_275_/15%)]"
+            className="group relative w-1.5 shrink-0 cursor-col-resize select-none touch-none bg-transparent hover:bg-ra-brand/15"
             onMouseDown={handleSidebarResizeStart}
             onTouchStart={handleSidebarResizeStart}
           >
@@ -680,7 +680,7 @@ function App() {
                   isFocused={activePane === 'primary'}
                   allSessions={sidebarSortedSessions}
                   groupCount={tabGroups.groups.length}
-                  isWideScreen={isWideScreen}
+                  isWideScreen={isWideScreen} isSplit={isSplit} onToggleSplit={toggleSplit}
                   onSelectTab={(tabId) => dispatchTabGroups({ type: 'open', sessionId: tabId, groupIndex: 0 })}
                   onCloseTab={(tabId) => dispatchTabGroups({ type: 'close', sessionId: tabId, groupIndex: 0 })}
                   onMoveTab={tabId => openInOtherPane({ id: tabId }, 0)}
@@ -721,7 +721,7 @@ function App() {
                   isFocused={activePane === 'secondary'}
                   allSessions={sidebarSortedSessions}
                   groupCount={tabGroups.groups.length}
-                  isWideScreen={isWideScreen}
+                  isWideScreen={isWideScreen} isSplit={isSplit} onToggleSplit={toggleSplit}
                   onSelectTab={(tabId) => dispatchTabGroups({ type: 'open', sessionId: tabId, groupIndex: 1 })}
                   onCloseTab={(tabId) => dispatchTabGroups({ type: 'close', sessionId: tabId, groupIndex: 1 })}
                   onMoveTab={tabId => openInOtherPane({ id: tabId }, 1)}
@@ -797,7 +797,7 @@ function App() {
                 dispatchTabGroups({ type: 'open', sessionId: data.sessionId, groupIndex: 0 });
               }}
             >
-              <div className="w-10 h-10 rounded-[10px] bg-gradient-to-br from-[oklch(0.62_0.19_275)] to-[oklch(0.6_0.17_300)] flex items-center justify-center opacity-80" aria-hidden>
+              <div className="w-10 h-10 rounded-[10px] bg-gradient-to-br from-ra-brand to-[oklch(0.6_0.17_300)] flex items-center justify-center opacity-80" aria-hidden>
                 <div className="w-3.5 h-3.5 rounded-[3px] bg-white" />
               </div>
               <div className="text-ra-t5 text-sm">從左側選擇會話，或按 + 建立新會話</div>

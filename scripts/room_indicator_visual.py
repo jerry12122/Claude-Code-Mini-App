@@ -21,7 +21,7 @@ CHROME_PATH = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 FILES = [
     "hooks/messageRows.js",
     "hooks/rooms.js",
-    "ui/icons.js", "ui/uiAtoms.js",
+    "core/skin.js", "hooks/useSkin.js", "ui/icons.js", "ui/uiAtoms.js",
     "chat/AttachmentCards.js",
     "session/RoomMessageBubble.js",
 ]

@@ -6,6 +6,8 @@
 格式直接採用 Claude Code 的 [plugin](https://code.claude.com/docs/en/plugins-reference) 與
 [command hook](https://code.claude.com/docs/en/hooks)，沒有 MINIAPP 專屬欄位。
 
+只想換介面顏色的話，外掛也可以只放主題、不寫程式，見[自製主題](#自製主題)。
+
 外掛由 MINIAPP 自己執行，不經過 agent CLI，所以 Claude、Codex、Cursor、Antigravity、Kiro ACP 會話都適用。
 
 > **外掛擁有伺服器帳號的權限，也看得到你送出的每則訊息。** 只放入並開啟你信任的外掛。
@@ -58,12 +60,59 @@
 
 ```
 plugins/<名稱>/
-  hooks/hooks.json              必要
+  hooks/hooks.json              必要；只放主題時不用
+  themes/<主題>.json            選填，介面主題
   .claude-plugin/plugin.json    選填，description 會顯示在設定頁
   （你的程式）
 ```
 
 `<名稱>` 只能用小寫英文、數字與 `-`，最長 64 字元；不符合的資料夾會被忽略。
+
+## 自製主題
+
+1. 建立 `plugins/my-theme/themes/night.json`：
+
+   ```json
+   {
+     "name": "夜色",
+     "base": "apple",
+     "dark": {
+       "background": "#10131c",
+       "surface": "#1a1f2c",
+       "text": "#eef1f8",
+       "accent": "#f2a65a"
+     }
+   }
+   ```
+
+2. 到「設定 → 外觀 → 風格」選「夜色」。改檔案後重新打開這一頁，或重新整理畫面，就會換成新的。
+
+要裝別人的主題，把整個資料夾放進 `plugins/` 就好，移除就是刪掉資料夾。主題不必到「外掛」頁開啟；選用哪個主題由每個裝置各自記住。
+兩個完整範例（深海、紙本）在 `docs/examples/plugins/theme-pack/`。
+
+| 欄位 | 內容 |
+|---|---|
+| `name` | 設定頁顯示的名稱，最多 40 字；沒寫就用檔名 |
+| `base` | 以哪個風格為底：`default`（預設）、`apple`（蘋果）、`glass`（液態玻璃）。沒寫是 `default` |
+| `dark`、`light` | 深色與淺色的顏色，至少寫一個；沒寫的那個維持底下風格原本的樣子 |
+| `radius` | 選填，0 到 28。卡片、視窗、輸入框用這個值，按鈕與欄位用它的六成；圓形圖示與狀態標籤不變 |
+| `opacity` | 選填，0.3 到 1，只有 `glass` 能用。標題列、側欄與輸入框的不透明度 |
+
+`dark` 和 `light` 裡可以寫的顏色，一律是 `#rrggbb`：
+
+| 顏色 | 用在哪裡 |
+|---|---|
+| `background`（必填） | 整頁底色 |
+| `surface`（必填） | 卡片、側欄、輸入框 |
+| `text`（必填） | 文字；次要文字、框線與灰階由它和底色推算 |
+| `accent`（必填） | 主要按鈕、連結與選取狀態 |
+| `glow1`、`glow2`、`glow3`（選填） | 液態玻璃背景的三團光暈，依序在左上、右下、右上 |
+
+- **看得清楚優先**：`text` 和底色的對比不到 7:1 會拒絕載入；`accent` 太亮時，按鈕底色會自動壓深、文字會自動調整。
+- 深色主題的底色要夠暗，淺色的要夠亮。警告、危險、執行中等狀態色與 agent 圖示的顏色不能改，授權卡才不會認錯。
+- 主題檔只會被讀成顏色與數字，不能放 CSS、圖片或程式。要改更細的地方，用「設定 → 外觀」的自訂 CSS。
+- 寫錯時，「風格」下方會列出哪個檔案、哪裡不對；正在用的主題改壞了，畫面會先維持上一次正確的樣子。
+- 主題檔名和資料夾一樣，只能用小寫英文、數字與 `-`。
 
 ## 執行方式
 
@@ -136,5 +185,5 @@ stdout 與 stderr 各保留前 64 KiB。結果只送到送出訊息的那個畫�
 
 ## 程式位置
 
-`internal/plugins`（讀取與執行）、`internal/ws/conn_plugins.go`（觸發）、`internal/api/plugins.go`（設定 API）、
+`internal/plugins`（讀取與執行；主題在 `theme.go`）、`internal/static/js/core/skin.js`（套用主題）、`internal/ws/conn_plugins.go`（觸發）、`internal/api/plugins.go`（設定 API）、
 `internal/static/js/chat/PluginPanel.js`（面板）。設計理由見 Spectra change `claude-hook-plugins`。

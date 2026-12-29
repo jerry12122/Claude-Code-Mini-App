@@ -13,7 +13,7 @@ const root = path.join(repo, 'internal/static/js');
 const chrome = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const files = [
   'hooks/useGitStatus.js', 'hooks/composerDrafts.js', 'hooks/cliArgs.js', 'hooks/replyOptions.js', 'hooks/messageRows.js',
-  'hooks/quotaMetrics.js', 'hooks/forwardPrompt.js', 'ui/icons.js', 'ui/uiAtoms.js', 'core/desktopFolder.js', 'ui/FolderPickButton.js', 'ui/WorkDirPicker.js', 'ui/ErrorBoundary.js', 'hooks/useChatComposer.js',
+  'hooks/quotaMetrics.js', 'hooks/forwardPrompt.js', 'core/skin.js', 'hooks/useSkin.js', 'ui/icons.js', 'ui/uiAtoms.js', 'core/desktopFolder.js', 'ui/FolderPickButton.js', 'ui/WorkDirPicker.js', 'ui/ErrorBoundary.js', 'hooks/useChatComposer.js',
   'chat/AttachmentCards.js', 'hooks/agentProfiles.js', 'chat/ChatHeader.js', 'chat/ComposerTools.js', 'chat/SessionActionCards.js', 'chat/ReplyOptions.js', 'hooks/secretCrypto.js', 'hooks/secretPrompts.js', 'chat/SecretCards.js',
   'hooks/quotaResumeBanner.js', 'chat/QuotaResumeBanner.js', 'chat/AccountSwitchCard.js', 'chat/VirtualMessages.js',
   'hooks/autoAllowTrail.js', 'hooks/useChatSocket.js', 'chat/AutoAllowTrail.js', 'chat/ChatView.js',
@@ -159,6 +159,7 @@ function filterMentionSessions(){return []}
 function mentionQueryAtCursor(){return null}
 function readGuestAuth(){return null}
 function sessionStateChipClass(){return ''}
+function sessionStateIsRunning(){return false}
 function ensureTelegramSession(){return Promise.resolve('')}
 const ShareStatusBar=()=>null,ForwardModal=()=>null,MessageActionsHost=()=>null,SelectionQuotePopover=()=>null,MentionChips=()=>null,GuestReadOnlyBar=()=>null,MentionMenu=()=>null;
 const AGENT_LABEL={claude:'Claude',cursor:'Cursor'};

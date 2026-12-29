@@ -701,7 +701,7 @@ function renderMarkdownHTML(html, isStreaming, trustedCode = false) {
       const b64 = btoa(unescape(encodeURIComponent(raw)));
       const copyBtn = `<button type="button" class="code-copy-btn" data-copy-b64="${b64}" aria-label="複製程式碼" title="複製">`
         + `<svg class="icon-copy" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>`
-        + `<svg class="icon-check" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><path d="M20 6 9 17l-5-5"/></svg>`
+        + `<svg class="icon-check" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>`
         + `</button>`;
       return `<pre data-lang="${lang}">${copyBtn}<code class="language-${lang} hljs">${out}</code></pre>`;
     })
@@ -811,14 +811,13 @@ function permModeIsDanger(value) {
   return value === 'bypassPermissions' || value === 'yolo';
 }
 
+/** AI 或 Shell 正在做事（不含等使用者處理）。 */
+const sessionStateIsRunning = (state) => ['THINKING', 'STREAMING', 'COMPACTING', 'SHELL_RUNNING', 'SHELL_EXEC'].includes(state);
+
 function sessionStateChipClass(state) {
-  // 與 session 列表下方方塊 badge 同構：無邊框、軟底色
-  if (state === 'IDLE' || state === 'SHELL_IDLE') return 'bg-[oklch(0.7_0.15_155_/16%)] text-ra-ok';
-  if (state === 'THINKING') return 'bg-violet-500/20 text-violet-300';
-  if (state === 'STREAMING') return 'bg-sky-500/20 text-sky-200';
-  if (state === 'SHELL_EXEC' || state === 'SHELL_RUNNING') return 'bg-amber-500/20 text-ra-warn';
-  if (state === 'AWAITING_SHELL_CONFIRM' || state === 'SHELL_AWAITING_APPROVAL' || state === 'AWAITING_CONFIRM' || state === 'AWAITING_INPUT') return 'bg-orange-500/20 text-orange-200';
-  return 'bg-amber-500/20 text-ra-warn';
+  if (state === 'IDLE' || state === 'SHELL_IDLE') return 'bg-ra-ok/15 text-ra-ok';
+  if (sessionStateIsRunning(state)) return 'bg-ra-run/15 text-ra-run';
+  return 'bg-ra-warn/15 text-ra-warn';
 }
 
 /**

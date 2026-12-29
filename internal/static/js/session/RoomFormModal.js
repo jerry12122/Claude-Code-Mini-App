@@ -255,7 +255,7 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
                       <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                         <input type="checkbox" checked={on} disabled={s.id === previousPM?.session_id} className="h-4 w-4 shrink-0 accent-violet-500"
                           onChange={() => setForm((f) => ({ ...f, members: roomFormToggle(f.members, s.id) }))} />
-                        <span className={`inline-flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded ${getAgentBadgeClass(s.agent_type, s)}`} aria-hidden="true">
+                        <span className={`inline-flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-full ${getAgentBadgeClass(s.agent_type, s)}`} aria-hidden="true">
                           <AgentBadgeIcon agentType={s.agent_type} session={s} />
                         </span>
                         <span className="min-w-0 truncate text-[13px] text-ra-t2">{s.name || '未命名'}</span>

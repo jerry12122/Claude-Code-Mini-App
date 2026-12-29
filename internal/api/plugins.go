@@ -19,6 +19,7 @@ type pluginJSON struct {
 	Description string   `json:"description"`
 	Enabled     bool     `json:"enabled"`
 	Runnable    bool     `json:"runnable"`
+	Themes      int      `json:"themes"` // 這個外掛帶了幾個主題
 	Unsupported []string `json:"unsupported"`
 }
 
@@ -38,7 +39,7 @@ func (h *PluginsHandler) load() (string, []pluginJSON, error) {
 	out := make([]pluginJSON, 0, len(list))
 	for _, p := range list {
 		out = append(out, pluginJSON{Name: p.Name, Description: p.Description, Enabled: enabled[p.Name],
-			Runnable: len(p.Hooks) > 0, Unsupported: append([]string{}, p.Unsupported...)})
+			Runnable: len(p.Hooks) > 0, Themes: len(p.Themes), Unsupported: append([]string{}, p.Unsupported...)})
 	}
 	return dir, out, nil
 }
@@ -50,6 +51,23 @@ func (h *PluginsHandler) List(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 	return c.JSON(fiber.Map{"dir": dir, "plugins": list})
+}
+
+// Themes 處理 GET /settings/themes。主題只有顏色與圓角、不會執行程式，所以不必先開啟外掛。
+func (h *PluginsHandler) Themes(c *fiber.Ctx) error {
+	dir, err := plugins.Dir()
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	list, err := plugins.List(dir)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	themes := []plugins.Theme{}
+	for _, p := range list {
+		themes = append(themes, p.Themes...)
+	}
+	return c.JSON(fiber.Map{"themes": themes})
 }
 
 // Put 處理 PUT /settings/plugins/:name，內容 {"enabled":bool}；回傳更新後的整份清單。

@@ -173,6 +173,7 @@ func registerSettingsRoutes(app *fiber.App, authMiddleware fiber.Handler, databa
 
 	plh := api.NewPluginsHandler(database)
 	app.Get("/settings/plugins", authMiddleware, settingsOwnerOnly, plh.List)
+	app.Get("/settings/themes", authMiddleware, settingsOwnerOnly, plh.Themes)
 	app.Put("/settings/plugins/:name", smallJSONBody, authMiddleware, settingsOwnerOnly, plh.Put)
 
 	configDirs, _ := configAgentDirs(cfg) // 啟動時已驗證過
@@ -278,7 +279,7 @@ func registerSockets(app *fiber.App, authMiddleware fiber.Handler, database *db.
 	if external.refresh != nil {
 		handlerOpts = append(handlerOpts, ws.WithQuotaResumeRefresh(external.refresh))
 	}
-	app.Get("/sessions/:id/ws", rooms.wsAuth(authMiddleware), fiberws.New(guardedSocket(ws.NewHandler(database, cfg.BotToken, shellOpts, quotaSvc, notifyCfg, handlerOpts...))))
+	app.Get("/sessions/:id/ws", noteSocketClient, rooms.wsAuth(authMiddleware), fiberws.New(guardedSocket(ws.NewHandler(database, cfg.BotToken, shellOpts, quotaSvc, notifyCfg, handlerOpts...))))
 }
 
 // registerMCP 掛公開 /mcp 與 Claude 權限橋接用的私有 /mcp/perm。

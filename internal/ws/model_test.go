@@ -3,6 +3,7 @@ package ws
 import (
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -162,5 +163,57 @@ func TestPersistModelUpdate(t *testing.T) {
 	}
 	if updated.ActiveModel != "claude-sonnet-5" || updated.ActiveModelSource != "init_event" {
 		t.Fatalf("db: %+v", updated)
+	}
+}
+
+// 改設定要立即存檔並通知清單重抓（切走再切回來不會變回舊值）；執行中改設定不能廣播閒置。
+func TestSettingSavedNotifiesAndKeepsRunning(t *testing.T) {
+	database, wsURL := startTestServer(t)
+	sess, err := database.CreateSession("s", "", t.TempDir(), "default", agent.TypeClaude, nil, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := make(chan struct{}, 16)
+	defer hub.Subscribe(eventsKey, func(m serverMsg) bool {
+		if m.Type == "sessions_changed" {
+			changed <- struct{}{}
+		}
+		return true
+	})()
+	owner := dialClient(t, wsURL(sess.ID))
+	for _, step := range []struct {
+		msg  map[string]any
+		want func(*db.Session) bool
+	}{
+		{map[string]any{"type": "set_mode", "mode": "auto"}, func(s *db.Session) bool { return s.PermissionMode == "auto" }},
+		{map[string]any{"type": "set_model", "model": "m1"}, func(s *db.Session) bool { return s.Model == "m1" }},
+		{map[string]any{"type": "set_effort", "effort": "high"}, func(s *db.Session) bool { return s.Effort == "high" }},
+		{map[string]any{"type": "set_input_mode", "mode": "shell"}, func(s *db.Session) bool { return s.InputMode == "shell" }},
+	} {
+		owner.send(t, step.msg)
+		select {
+		case <-changed:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%v: 沒有通知會話清單更新", step.msg)
+		}
+		if s, err := database.GetSession(sess.ID); err != nil || !step.want(s) {
+			t.Fatalf("%v: 未存檔 %+v %v", step.msg, s, err)
+		}
+	}
+
+	if err := database.UpdateSessionStatus(sess.ID, db.SessionStatusRunning); err != nil {
+		t.Fatal(err)
+	}
+	var idle atomic.Bool
+	defer hub.Subscribe(sess.ID, func(m serverMsg) bool {
+		if m.Type == "status" {
+			idle.Store(true)
+		}
+		return true
+	})()
+	owner.send(t, map[string]any{"type": "set_effort", "effort": "low"})
+	<-changed
+	if idle.Load() {
+		t.Fatal("執行中改設定廣播了閒置")
 	}
 }

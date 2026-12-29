@@ -192,7 +192,7 @@ tests:
 ---
 ### Requirement: Command approval card
 
-When a tool call needs the user's approval to run a command, the owner's chat view SHALL show an approval card with the full executable and arguments, the way the secret will be injected, and approve and deny actions. An approval SHALL apply to exactly the command shown and SHALL be consumed by one execution. An unanswered approval SHALL expire after a fixed timeout and count as denied.
+When a tool call needs the user's approval to run a command, the owner's chat view SHALL show an approval card with the full executable and arguments, the way the secret will be injected, and approve and deny actions. When the command's purpose can be remembered, the card SHALL also state what that purpose covers and offer an action that approves it for later runs, as defined by the `secret-mcp-tools` capability. The card SHALL show the independent review's explanation of what the command does and why the user is asked; without one, it SHALL show the agent's own description, when given, marked as written by the AI. A one-time approval SHALL apply to exactly the command shown and SHALL be consumed by one execution. An unanswered approval SHALL expire after a fixed timeout and count as denied.
 
 #### Scenario: Approve once
 

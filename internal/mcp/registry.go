@@ -315,15 +315,9 @@ func (r *Registry) ShellExec(sessionID, command string) error {
 	return r.send(sessionID, map[string]string{"type": "shell_exec", "data": command})
 }
 
-func (r *Registry) RespondPermission(sessionID, decision string, tools []string) error {
-	switch decision {
-	case "allow_once":
-		return r.send(sessionID, map[string]any{"type": "allow_once", "tools": tools})
-	case "deny_once":
-		return r.send(sessionID, map[string]string{"type": "deny_once"})
-	default:
-		return fmt.Errorf("未知的 decision: %s（僅支援 allow_once / deny_once）", decision)
-	}
+// DenyPermission 只有拒絕：允許一律由使用者在畫面上按，伺服器也不接受 MCP 連線的允許。
+func (r *Registry) DenyPermission(sessionID string) error {
+	return r.send(sessionID, map[string]string{"type": "deny_once"})
 }
 
 func (r *Registry) SetPermissionMode(sessionID, mode string) error {

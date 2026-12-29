@@ -74,7 +74,7 @@ test('其他模式的授權卡不變', () => {
 });
 
 test('執行中途的即時詢問仍可允許', () => {
-  assert.match(card(false, false), /允許此操作/);
+  assert.match(card(false, false), /允許一次/);
 });
 
 test('跳過授權重跑：只給擁有者，且確認後才送出', async () => {

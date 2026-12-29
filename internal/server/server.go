@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -292,7 +293,7 @@ func runNormal(ctx context.Context, cfg *config.Config, ext ...isolatedExternal)
 		err := roomRuntime.listen(ctx, app, ln)
 		stopPolling()
 		voiceH.Dictator.Shutdown()
-		_ = database.Close()
+		stopWorkThenClose(database)
 		s.finish(err)
 	}()
 	return s, nil
@@ -383,4 +384,14 @@ func claudePermAuth(token string) fiber.Handler {
 		}
 		return c.Next()
 	}
+}
+
+// stopWorkThenClose：監聽一關就會走到這裡，進行中的回合還沒停；先停完、把結果寫回去，才能關資料庫。
+func stopWorkThenClose(database io.Closer) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := ws.StopAllWork(ctx); err != nil {
+		slog.Error("關閉資料庫前仍有工作未收尾", "err", err)
+	}
+	_ = database.Close()
 }

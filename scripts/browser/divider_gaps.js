@@ -43,7 +43,14 @@
       const color = cs[`border${side === 'top' ? 'Top' : 'Bottom'}Color`];
       if (w <= 0 || style === 'none' || style === 'hidden' || alpha(color) < 0.05) continue;
       const y1 = side === 'top' ? r.top : r.bottom - w;
-      lines.push({ el, side, x1: r.left, x2: r.right, y1, y2: y1 + w, height: r.height });
+      // 線捲出某個容器的可視範圍時看不見，只和同容器裡的控制項比，不和容器外的底列按鈕比。
+      let hiddenIn = el.parentElement;
+      for (; hiddenIn; hiddenIn = hiddenIn.parentElement) {
+        if (getComputedStyle(hiddenIn).overflowY === 'visible') continue;
+        const pr = hiddenIn.getBoundingClientRect();
+        if (y1 + w <= pr.top || y1 >= pr.bottom) break;
+      }
+      lines.push({ el, side, x1: r.left, x2: r.right, y1, y2: y1 + w, height: r.height, hiddenIn });
     }
   }
 
@@ -75,6 +82,7 @@
       const x2 = Math.min(l.x2, rc.right);
       if (x2 - x1 <= 4) continue;
       if (scroller && !scroller.contains(l.el)) continue;
+      if (l.hiddenIn && !l.hiddenIn.contains(c)) continue;
       let gap;
       if (l.el.contains(c)) {
         // 外框：控制項離框內緣。只包住控制項的小外框（例如輸入框外的膠囊）不算。

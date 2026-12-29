@@ -15,7 +15,7 @@ type GeneralSettings struct {
 	// 避免伺服器以系統管理員身分執行本程式時，跳出「Another instance of Code is already
 	// running as administrator」錯誤。僅 Windows 有效，其他平台忽略。
 	VscodeNoAdmin bool `json:"vscodeNoAdmin"`
-	// ClaudeAutoAllowAsk：bypassPermissions 的 Claude run 命中 ask 規則時，由後端直接允許。預設關。
+	// ClaudeAutoAllowAsk：刪除、連線與密文指令先由規則和獨立審查判斷，無害就不問使用者。預設關。
 	ClaudeAutoAllowAsk bool `json:"claudeAutoAllowAsk"`
 	// AutoResumeOnQuota：5 小時額度用盡後自動繼續。預設關；缺欄位即 false。
 	AutoResumeOnQuota bool `json:"autoResumeOnQuota"`

@@ -3,6 +3,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
   const [sessionMenu, setSessionMenu] = useState(null);
   const [browseSession, setBrowseSession] = useState(null);
   const bindSessionMenu = useLongPress(setSessionMenu);
+  const bindDirMenu = useLongPress((menu) => { setSessionMenu(null); setCategoryMenu(null); setDirMenu(menu); });
   const closeSessionMenu = useCallback(() => setSessionMenu(null), []);
   useEffect(() => setSessionMenu(null), [activeSessionId, collapsed]);
   const [sessions, setSessions]   = useState([]);
@@ -358,6 +359,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
 
   // 釘選的 session 抽出成虛擬群組，固定排最上面
   const PIN_GROUP = '釘選';
+  const skin = useSkin();
 
   const groupedSessions = useMemo(() => {
     if (!groupByDir) return null;
@@ -370,6 +372,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
         key = 'Telegram 聊天室';
       }
       if (s.pinned) key = PIN_GROUP;
+      if (skin && isAwaitingYou(s)) key = CATEGORY_WAIT_GROUP;
       if (!map.has(key)) map.set(key, []);
       map.get(key).push(s);
     }
@@ -378,6 +381,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
       const ka = String(a[0]);
       const kb = String(b[0]);
       const tgGroup = 'Telegram 聊天室';
+      if ((ka === CATEGORY_WAIT_GROUP) !== (kb === CATEGORY_WAIT_GROUP)) return ka === CATEGORY_WAIT_GROUP ? -1 : 1;
       if (ka === PIN_GROUP && kb !== PIN_GROUP) return -1;
       if (ka !== PIN_GROUP && kb === PIN_GROUP) return 1;
       if (ka === tgGroup && kb !== tgGroup) return -1;
@@ -391,7 +395,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
       }
       return ka.localeCompare(kb, undefined, { numeric: true, sensitivity: 'base' });
     });
-  }, [groupByDir, displaySessions, sessionSort, categories, sessionSearch]);
+  }, [groupByDir, displaySessions, sessionSort, categories, sessionSearch, skin]);
 
   const sessionSearchActive = sessionSearch.trim().length > 0;
 
@@ -467,6 +471,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
     const unreadCountNum = sessionUnreadCount(s);
     const unread = unreadCountNum > 0;
     const statusClass = sessionStatusDotClass(s);
+    const running = statusClass === 'ra-status-dot running';
     const rowTitle = [agentLabel, s.git_branch, extraArgN > 0 ? `+${extraArgN} CLI 引數` : '']
       .filter(Boolean)
       .join(' · ');
@@ -514,7 +519,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
             />
           ) : (
             <div className="flex items-center gap-2 min-w-0" title={rowTitle}>
-              <span className={`inline-flex shrink-0 items-center justify-center w-[22px] h-[22px] rounded-[6px] ${getAgentBadgeClass(displayAgent, s)}`} title={agentLabel}>
+              <span className={`inline-flex shrink-0 items-center justify-center w-[22px] h-[22px] rounded-full ${getAgentBadgeClass(displayAgent, s)}${running ? ' ra-agent-run' : ''}`} title={agentLabel}>
                 <AgentBadgeIcon agentType={displayAgent} session={s} />
               </span>
               <span
@@ -529,8 +534,8 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
               <button type="button" data-context-surface aria-label={`更多操作：${s.name || '未命名'}`} aria-haspopup="menu"
                 className="shrink-0 min-w-[32px] min-h-[32px] max-sm:min-w-11 rounded-lg text-ra-t4 hover:bg-ra-raised hover:text-ra-t1 focus-visible:ring-2 focus-visible:ring-violet-400"
                 onClick={event => { event.stopPropagation(); setSessionMenu(openContextPayload(event, { sessionId: s.id }, !isWideScreen)); }}>⋯</button>
-              {statusClass ? <span className={statusClass} title={sessionStatusLabel(s)} aria-label={sessionStatusLabel(s)} /> : null}
-              <ManualUnreadBadge session={s} />
+              {statusClass ? <span className={'ra-status-tag' + (running ? ' running' : '')}><span className={statusClass} aria-hidden="true" />{sessionStatusLabel(s)}</span> : null}
+              <ManualUnreadBadge session={s} /><SessionCardExtras session={s} agentLabel={agentLabel} />
             </div>
         )}
       </div>
@@ -564,7 +569,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
   const menuElement = (
     <>
       <ContextMenu menu={menuSession ? sessionMenu : null} items={menuItems} onClose={closeSessionMenu} label="會話操作" />
-      <ContextMenu menu={dirMenu} items={[{ label: '建立分類', onSelect: () => setCategoryName({ mode: 'create', workDir: dirMenu.dirKey }) }]} onClose={() => setDirMenu(null)} label="分類操作" />
+      <ContextMenu menu={dirMenu} items={[...(skin ? [{ label: '在這裡新增會話', onSelect: () => openNewSessionForDir(dirMenu.dirKey) }] : []), { label: '建立分類', onSelect: () => setCategoryName({ mode: 'create', workDir: dirMenu.dirKey }) }]} onClose={() => setDirMenu(null)} label="分類操作" />
       <ContextMenu menu={categoryMenu} items={categoryMenu ? [
         { label: '重新命名…', onSelect: () => setCategoryName({ mode: 'rename', category: categoryMenu.category }) },
         { label: '刪除分類', danger: true, onSelect: () => setCategoryDelete(categoryMenu.category) },
@@ -600,110 +605,24 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
           title={hasUpdate ? "設定（有可用更新）" : "設定"}
           className={collapsed ? "relative mb-3 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ra-t4 hover:bg-ra-card hover:text-ra-t2" : "relative w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-ra-t4 hover:bg-ra-card hover:text-ra-t2 transition-colors"}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4 shrink-0" aria-hidden="true">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
+          <RaIcon name={skin ? 'sliders' : 'settings'} className="w-4 h-4" />
           {!collapsed && "設定"}
           {hasUpdate && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-violet-500" aria-hidden="true" />}
         </button>
   );
 
+  const chrome = { skin, appName, isWideScreen, isSplit, onToggleSplit, onToggleSidebar, onCreateNew, hasUnread, onReadAll: handleReadAll,
+    showSearch: sessions.length > 0, sessionSearch, setSessionSearch, canCreateRoom: !!onOpenRoom, hasUpdate, onOpenSettings: hasUpdate ? onOpenUpdate : onOpenSettings };
   const showDirectoryGroups = groupByDir && groupedSessions && groupedSessions.length > 0 &&
     !(sessionSearchActive && displaySessions.length === 0);
 
   const renderFullPanel = () => (
     <div className="flex flex-col h-app min-w-0 overflow-hidden">
       {menuElement}
-      {/* Header — 設計 1a / 2a */}
-      <div className="ra-session-list-header flex items-center justify-between px-5 pt-[18px] pb-3 shrink-0"
-           style={{ paddingTop: 'calc(18px + env(safe-area-inset-top) + var(--tg-content-safe-top))' }}>
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded-[6px] bg-gradient-to-br from-[oklch(0.62_0.19_275)] to-[oklch(0.6_0.17_300)] flex items-center justify-center shrink-0" aria-hidden>
-            <div className="w-[9px] h-[9px] rounded-[2px] bg-white" />
-          </div>
-          <span className="ra-display text-base text-ra-t1 tracking-tight min-w-0 truncate" title={appName}>{appName}</span>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {onToggleSplit && (
-            <SplitViewButton isSplit={isSplit} onClick={onToggleSplit} />
-          )}
-          {onToggleSidebar && (
-            <button
-              type="button"
-              onClick={onToggleSidebar}
-              aria-label="收合會話列表"
-              title="收合會話列表"
-              className="ra-touch-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-ra-line text-gray-400 hover:text-gray-200 hover:bg-ra-card transition-colors focus:outline-none"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-5 h-5 rotate-180" aria-hidden>
-                <path fillRule="evenodd" d="M7.21 14.77a.75.75 0 01-.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clipRule="evenodd" />
-              </svg>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 搜尋／排序 — 設計列 */}
-      <div className="px-5 pb-3 shrink-0 flex gap-2 min-w-0 items-center">
-        {sessions.length > 0 && (
-          <div className="h-8 flex-1 min-w-0 flex items-center gap-1.5 bg-ra-card border border-ra-line rounded-[9px] px-2.5">
-            <RaIcon name="search" className="w-3.5 h-3.5 text-ra-t5" />
-            <input
-              type="search"
-              data-session-navigation
-              aria-label="搜尋會話"
-              value={sessionSearch}
-              onChange={(e) => setSessionSearch(e.target.value)}
-              placeholder="搜尋會話…"
-              autoComplete="off"
-              className="flex-1 min-w-0 bg-transparent border-0 p-0 text-[13px] text-ra-t1 placeholder-ra-t5 focus:outline-none"
-            />
-          </div>
-        )}
-        <button
-          type="button"
-          data-session-navigation
-          onClick={() => onCreateNew?.()}
-          aria-label="建立新會話"
-          title="新會話"
-          className="ra-touch-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[oklch(0.62_0.19_275)] text-white text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
-        >
-          +
-        </button>
-        {/* 排序下拉選單暫時隱藏（無人使用），固定用預設的 last_active_desc；邏輯保留供日後復原。 */}
-        {sessions.length > 0 && false && (
-            <select
-              id="session-sort"
-              value={sessionSort}
-              onChange={(e) => setSessionSort(e.target.value)}
-              title="排序"
-              aria-label="排序"
-              className="shrink-0 bg-ra-card border border-ra-line rounded-[9px] px-2.5 py-2 text-xs text-ra-t4 focus:outline-none cursor-pointer max-w-[6.5rem]"
-            >
-              {sortOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label.replace('活動 ', '')}</option>
-              ))}
-            </select>
-          )}
-          {hasUnread && (
-            <button
-              type="button"
-              onClick={handleReadAll}
-              aria-label="全部標記已讀"
-              title="全部標記已讀"
-              className="ra-touch-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-ra-line bg-ra-card text-ra-t4 hover:text-violet-300 hover:border-violet-500/50 transition-colors focus:outline-none"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4" aria-hidden="true">
-                <path d="M2 12.5l4 4 9-10" />
-                <path d="M9 12.5l4 4 9-10" />
-              </svg>
-            </button>
-          )}
-      </div>
+      <SessionListHeader {...chrome} />
 
       {/* Session 列表 */}
-      <div className="flex-1 overflow-y-auto app-scroll px-3.5 pb-5">
+      <div className="ra-session-scroll flex-1 overflow-y-auto app-scroll px-3.5 pb-5">
         {(listLoading || listError) && listStatus}
         {onOpenRoom && <RoomsSection sessions={sessions} activeRoomId={activeRoomId} onOpenRoom={onOpenRoom} onRoomDeleted={onRoomDeleted || (() => {})} touch={!isWideScreen} />}
         {!listLoaded ? null : showDirectoryGroups ? (
@@ -716,6 +635,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
             categories={categories}
             renderSession={renderSessionRow}
             isWideScreen={isWideScreen}
+            skin={skin} bindDirMenu={bindDirMenu}
             onOpenDirMenu={(payload) => { setSessionMenu(null); setCategoryMenu(null); setDirMenu(payload); }}
             onOpenCategoryMenu={(payload) => { setSessionMenu(null); setDirMenu(null); setCategoryMenu(payload); }}
             canAssign={!isGuestMode}
@@ -732,10 +652,13 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
         )}
       </div>
 
-      {/* 底部設定入口（仿 Claude Desktop 左下角）；手機讓出 iPhone 底部橫條的高度。 */}
-      <div className="shrink-0 px-3.5 py-2.5 border-t border-ra-line-soft" style={{ paddingBottom: 'calc(10px + var(--ra-safe-bottom, env(safe-area-inset-bottom, 0px)))' }}>
-        {settingsEntry}
-      </div>
+      {/* 底部設定入口（仿 Claude Desktop 左下角）；手機讓出 iPhone 底部橫條的高度。蘋果與玻璃風格的手機版改放搜尋。 */}
+      {skin && !isWideScreen ? <SessionFindBar {...chrome} /> : (
+        <div className="ra-session-end shrink-0 px-3.5 py-2.5 border-t border-ra-line-soft" style={{ paddingBottom: 'calc(10px + var(--ra-safe-bottom, env(safe-area-inset-bottom, 0px)))' }}>
+          {settingsEntry}
+          {skin && <SessionListMenu {...chrome} />}
+        </div>
+      )}
     </div>
   );
 
@@ -770,7 +693,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
           onClick={() => onCreateNew?.()}
           aria-label="建立新會話"
           title="新會話"
-          className="mb-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[oklch(0.62_0.19_275)] text-white text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
+          className="mb-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-ra-primary text-ra-on-primary text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
         >
           +
         </button>
@@ -819,9 +742,9 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
                     aria-description={statusLabel || undefined}
                     title={(s.name || '未命名') + ' · ' + agentLabel}
                     className={
-                      'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] transition-colors ' +
+                      'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ' +
                       (active ? 'ring-2 ring-violet-500 ' : 'hover:brightness-110 ') +
-                      getAgentBadgeClass(displayAgent, s)
+                      getAgentBadgeClass(displayAgent, s) + (statusClass === 'ra-status-dot running' ? ' ra-agent-run' : '')
                     }
                   >
                     <AgentBadgeIcon agentType={displayAgent} session={s} />

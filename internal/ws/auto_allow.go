@@ -12,13 +12,13 @@ import (
 
 // appendAutoAllow 把自動允許紀錄掛在當下這則回覆，不寫進正文、也不把狀態切成 STREAMING。
 // 可能從 MCP goroutine 呼叫，所以拿 steerMu，插話切開回覆時才不會掛錯則。
-func (t *runTurn) appendAutoAllow(toolName, content string) {
+func (t *runTurn) appendAutoAllow(toolName, note, content string) {
 	t.steerMu.Lock()
 	defer t.steerMu.Unlock()
-	t.appendAutoAllowLocked(toolName, content)
+	t.appendAutoAllowLocked(toolName, note, content)
 }
 
-func (t *runTurn) appendAutoAllowLocked(toolName, content string) {
+func (t *runTurn) appendAutoAllowLocked(toolName, note, content string) {
 	if t.msgID == 0 {
 		return
 	}
@@ -31,6 +31,7 @@ func (t *runTurn) appendAutoAllowLocked(toolName, content string) {
 	t.ensureParagraphBreakLocked()
 	rec := db.AutoAllow{
 		Tool:    toolName,
+		Note:    note,
 		Content: content,
 		At:      time.Now().UTC().Format("2006-01-02 15:04:05"),
 	}

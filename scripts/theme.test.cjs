@@ -121,7 +121,51 @@ assert.equal(ctx3.document.documentElement.dataset.theme, 'dark');
 ctx3.setThemePref('light');
 assert.equal(ctx3.document.documentElement.dataset.theme, 'light');
 
-console.log('theme checks passed');
+// 風格：獨立於深淺色，預設與不認得的值都不設 data-skin；localStorage 不可用也不能拋錯
+const skinSource = fs.readFileSync(path.join(__dirname, '../internal/static/js/core/skin.js'), 'utf8');
+vm.runInContext(skinSource, ctx3);
+assert.equal(ctx3.readSkin(), 'default');
+ctx3.setSkin('apple');
+assert.equal(ctx3.readSkin(), 'apple');
+assert.equal(ctx3.localStorage.getItem('cc_skin_v1'), 'apple');
+assert.equal(ctx3.document.documentElement.dataset.theme, 'light');
+ctx3.setSkin('glass');
+assert.equal(ctx3.readSkin(), 'glass');
+ctx3.setSkin('garbage');
+assert.equal('skin' in ctx3.document.documentElement.dataset, false);
+vm.runInContext(skinSource, ctx2);
+assert.doesNotThrow(() => ctx2.setSkin('apple'));
+// 淺色區塊漏寫顏色時會吃到蘋果深色值，所以兩個區塊的顏色變數要對得起來
+const skinsCss = fs.readFileSync(path.join(__dirname, '../internal/static/js/skins.css'), 'utf8').replace(/\r\n/g, '\n');
+const skinVars = (selector) => {
+  const at = skinsCss.indexOf(`\n${selector} {`);
+  assert.ok(at >= 0, selector);
+  const body = skinsCss.slice(at, skinsCss.indexOf('}\n', at));
+  return new Set([...body.matchAll(/(--[\w-]+): (?=[\d.])/g)].map((m) => m[1]));
+};
+const skinLight = skinVars('html[data-skin][data-theme="light"]');
+for (const name of skinVars('html[data-skin]')) assert.ok(skinLight.has(name), `淺色缺 ${name}`);
+
+// 自製主題：以內建風格為底；重新載入時換成新內容、寫壞時維持原樣、被移除就退回底下的風格
+(async () => {
+  const root = ctx3.document.documentElement;
+  const pack = { id: 'p/a', base: 'glass', radius: true, css: 'v1' };
+  const serve = (themes) => { ctx3.apiFetch = async () => ({ ok: true, json: async () => ({ themes }) }); return ctx3.loadThemePacks(); };
+  ctx3.setThemePack(pack);
+  assert.deepEqual([ctx3.readSkin(), root.dataset.pack, ctx3.readSkinChoice()], ['glass', 'radius', 'p/a']);
+  await serve([{ ...pack, css: 'v2' }]);
+  assert.equal(ctx3.readThemePack().css, 'v2');
+  await serve([{ id: 'p/a', error: '壞了' }]);
+  assert.equal(ctx3.readThemePack().css, 'v2');
+  await serve([]);
+  assert.deepEqual([ctx3.readSkinChoice(), 'pack' in root.dataset, ctx3.readThemePack()], ['glass', false, null]);
+  ctx3.setThemePack({ ...pack, base: 'default', radius: false });
+  assert.deepEqual([ctx3.readSkin(), root.dataset.pack], ['default', 'color']);
+  ctx3.setSkin('apple');
+  assert.deepEqual([ctx3.readSkinChoice(), 'pack' in root.dataset], ['apple', false]);
+  console.log('theme checks passed');
+})();
+
 
 // applyAppearance：預設值走 removeProperty，自訂才 setProperty
 const appStart = source.indexOf('const APPEARANCE_DEFAULTS = {');

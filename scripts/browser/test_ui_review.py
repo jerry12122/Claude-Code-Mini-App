@@ -186,10 +186,10 @@ def test_ui_review(page, app, viewport):
         assert draft.input_value() == "這是一份應保留的多行草稿\n第二行測試中文輸入"
     draft.fill("PERM")
     page.get_by_role("button", name="送出", exact=True).click()
-    page.get_by_text("需要授權", exact=True).wait_for(state="visible", timeout=45000)
+    page.get_by_role("region", name="需要授權", exact=True).wait_for(state="visible", timeout=45000)
     capture(page, folder, "12-permission-dark", issues, page.get_by_role("button", name="拒絕", exact=True))
     page.get_by_role("button", name="拒絕", exact=True).click()
-    page.get_by_text("需要授權", exact=True).wait_for(state="hidden")
+    page.get_by_role("region", name="需要授權", exact=True).wait_for(state="hidden")
     page.wait_for_function("[...document.querySelectorAll('button')].some(b => b.getAttribute('aria-label') === '送出' && b.disabled)", timeout=15000)
     capture(page, folder, "13-chat-history-dark", issues, draft)
     details = page.locator("details.ra-mobile-session-details")

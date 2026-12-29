@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"os"
 	"slices"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/cmdguard"
 )
 
 func TestClaudeAsker_allowDenyAndDropAnswered(t *testing.T) {
@@ -172,6 +172,14 @@ func TestClaudeRoomBridgeAllowsQuotaOnlyForPM(t *testing.T) {
 	}
 }
 
+// openGate 是「開關開著就全部放行」的三關，用來測詢問流程本身。
+func openGate(mode string, on func() bool) *riskGate {
+	return &riskGate{mode: mode, skipAll: mode == "bypassPermissions", on: on, context: func() string { return "" },
+		review: func(context.Context, cmdguard.Subject) cmdguard.Verdict {
+			return cmdguard.Verdict{Allow: true, Summary: "x"}
+		}}
+}
+
 // askUser 是唯一會登記 pendingPerms、改 session 狀態、廣播授權面板的路徑。
 // 自動允許不呼叫它，就等於沒有待決詢問。
 func TestClaudeAsker_applicability(t *testing.T) {
@@ -200,9 +208,7 @@ func TestClaudeAsker_applicability(t *testing.T) {
 			}, func(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {
 				questioned.Store(true)
 				return json.RawMessage(`{"answers":{"q":"yes"}}`), nil
-			}, func() bool {
-				return claudeAutoAllow(tc.pm, func() (bool, error) { return tc.on, nil })
-			}, nil)
+			}, openGate(tc.pm, func() bool { return tc.on }), nil)
 			defer unreg()
 
 			if tc.question {
@@ -240,15 +246,13 @@ func TestClaudeAsker_readFailureAsks(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	defer slog.SetDefault(prev)
 
+	database := openQuotaDB(t)
+	_ = database.Close()
 	var asked atomic.Bool
 	_, unreg := registerClaudeAsker("s-readerr", context.Background(), func(ctx context.Context, tools any) bool {
 		asked.Store(true)
 		return false
-	}, nil, func() bool {
-		return claudeAutoAllow("bypassPermissions", func() (bool, error) {
-			return true, errors.New("db down")
-		})
-	}, nil)
+	}, nil, openGate("bypassPermissions", func() bool { return ReviewEnabled(database) }), nil)
 	defer unreg()
 
 	ok, _ := AskClaudePermission(context.Background(), "s-readerr", "Bash", json.RawMessage(`{"command":"curl --version"}`), "u-read")
@@ -275,9 +279,7 @@ func TestClaudeAsker_switchOnMidRunLeavesFirstPanel(t *testing.T) {
 			close(started)
 		}
 		return <-release
-	}, nil, func() bool {
-		return claudeAutoAllow("bypassPermissions", func() (bool, error) { return on.Load(), nil })
-	}, nil)
+	}, nil, openGate("bypassPermissions", on.Load), nil)
 	defer unreg()
 
 	done1 := make(chan bool, 1)
@@ -326,11 +328,11 @@ func TestClaudeAskAudit_recordAndLogTruncation(t *testing.T) {
 	type saved struct{ tool, content string }
 	var records []saved
 	audit := newClaudeAskAudit("sess-audit")
-	audit.bindSave(func(tool, content string) { records = append(records, saved{tool, content}) })
+	audit.bindSave(func(tool, _, content string) { records = append(records, saved{tool, content}) })
 	_, unreg := registerClaudeAsker("s-audit", context.Background(), func(ctx context.Context, tools any) bool {
 		t.Error("自動允許不應呼叫 askUser")
 		return false
-	}, nil, func() bool { return true }, audit.record)
+	}, nil, openGate("bypassPermissions", func() bool { return true }), audit.record)
 	defer unreg()
 
 	ok, _ := AskClaudePermission(context.Background(), "s-audit", "Bash", json.RawMessage(`{"command":"curl --version"}`), "u-curl")
@@ -409,7 +411,7 @@ func TestClaudeAskAudit_noticeUnavailableStillAllows(t *testing.T) {
 	_, unreg := registerClaudeAsker("s-nonotice", context.Background(), func(ctx context.Context, tools any) bool {
 		t.Error("不應詢問")
 		return false
-	}, nil, func() bool { return true }, audit.record)
+	}, nil, openGate("bypassPermissions", func() bool { return true }), audit.record)
 	defer unreg()
 
 	ok, _ := AskClaudePermission(context.Background(), "s-nonotice", "Bash", json.RawMessage(`{"command":"curl --version"}`), "u-bare")

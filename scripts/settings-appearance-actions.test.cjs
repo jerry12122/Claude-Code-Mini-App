@@ -28,7 +28,7 @@ assert.match(general, /<GlobalInstructionSettings\s*\/>/);
 assert.match(sliceBetween(generalFile, 'function GlobalInstructionSettings', 'function formatQuotaPercent'), /儲存全域指令/);
 assert.match(general, /generalPatch\(\s*general,\s*\{\s*vscodeNoAdmin:\s*checked\s*\}/);
 
-// 開啟「自動允許 ask」改在頁內確認卡按「開啟」才存，不再用瀏覽器 confirm。
+// 開啟「危險指令先自動審查」改在頁內確認卡按「開啟」才存，不再用瀏覽器 confirm。
 assert.doesNotMatch(modal + generalFile, /window\.confirm/);
 assert.match(general, /toggleAutoAllow\(true, true\)/);
 

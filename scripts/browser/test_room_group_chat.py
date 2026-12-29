@@ -229,7 +229,7 @@ def test_room_permission_and_question_stay_actionable(page, login):
     screen.locator('textarea[name="text"]').fill("PERM")
     screen.get_by_role("button", name="傳給 PM", exact=True).click()
     permission = timeline.get_by_role("region", name=name + " PM 的授權與回答", exact=True)
-    expect(permission.get_by_text("需要授權", exact=True)).to_be_visible(timeout=30000)
+    expect(permission.get_by_role("region", name="需要授權", exact=True)).to_be_visible(timeout=30000)
     expect(permission.get_by_text("ls -la", exact=False)).to_be_visible()
 
     _send_input(page, ids["b"], "ROOM_QUESTION")

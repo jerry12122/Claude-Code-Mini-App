@@ -43,9 +43,9 @@ def test_permission_denial(page, login):
     create_chat(page, login)
     page.locator("textarea[data-chat-input]").fill("PERM")
     page.get_by_role("button", name="送出", exact=True).click()
-    expect(page.get_by_text("需要授權", exact=True)).to_be_visible(timeout=30000)
+    expect(page.get_by_role("region", name="需要授權", exact=True)).to_be_visible(timeout=30000)
     page.get_by_role("button", name="拒絕", exact=True).click()
-    expect(page.get_by_text("需要授權", exact=True)).to_have_count(0)
+    expect(page.get_by_role("region", name="需要授權", exact=True)).to_have_count(0)
     expect(page.locator("textarea[data-chat-input]")).to_be_enabled()
 
 

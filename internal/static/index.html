@@ -4,6 +4,7 @@
   <!-- 必須最先載入：視窗載入外部 URL 時 Wails runtime 不會就緒，這段會送出 wails:runtime:ready 讓 Go 端 flush ExecJS 佇列 -->
   <script src="./js/wails-runtime-ready.js"></script>
   <script src="./js/devtool-easter-egg.js"></script>
+  <script src="./js/desktop-frame.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
@@ -28,7 +29,7 @@
           colors: (function () {
             const alpha = '<alpha-value>';
             const ra = {};
-            for (const k of ['bg', 'sunken', 'card', 'raised', 'active', 'line-soft', 'line', 'line-strong', 'thumb', 't1', 't2', 't3', 't4', 't5', 'accent-text', 'warn', 'ok']) {
+            for (const k of ['bg', 'sunken', 'card', 'raised', 'active', 'line-soft', 'line', 'line-strong', 'thumb', 't1', 't2', 't3', 't4', 't5', 'accent-text', 'brand', 'primary', 'on-primary', 'warn', 'ok', 'danger', 'run', 'agent-claude', 'agent-cursor', 'agent-codex', 'agent-antigravity', 'agent-kiro', 'agent-telegram']) {
               ra[k] = 'oklch(var(--ra-' + k + ') / ' + alpha + ')';
             }
             const steps = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
@@ -45,7 +46,7 @@
             const out = { ra, gray, slate };
             for (const name of accents) {
               out[name] = {};
-              for (const n of accentSteps) out[name][n] = 'rgb(var(--' + name + '-' + n + ') / ' + alpha + ')';
+              for (const n of name === 'violet' ? [...accentSteps, 500, 600] : accentSteps) out[name][n] = 'rgb(var(--' + name + '-' + n + ') / ' + alpha + ')';
             }
             for (const name of deepAccents) {
               out[name] = {};
@@ -254,16 +255,33 @@
       --ra-t3: 0.72 0.01 264;
       --ra-t4: 0.66 0.01 264;
       --ra-t5: 0.58 0.01 264;
+      --ra-font: 'Manrope', ui-sans-serif, system-ui, sans-serif;
       --ra-accent-text: 0.85 0.08 275;
-      --ra-warn: 0.75 0.15 70;
+      /* 語意色：畫面只用這些名稱，換主題只改這裡。primary／danger-fill 是實心按鈕底色，其餘是文字與圖示色。 */
+      --ra-brand: 0.62 0.19 275;
+      --ra-primary: 0.54 0.19 275;
+      --ra-primary-hover: 0.49 0.19 275;
+      --ra-on-primary: 1 0 0;
+      --ra-danger-fill: 0.55 0.19 25;
+      --ra-danger-fill-hover: 0.5 0.19 25;
+      --ra-warn: 0.83 0.13 75;
       --ra-ok: 0.7 0.15 155;
+      --ra-danger: 0.76 0.14 22;
+      --ra-run: 0.82 0.1 235;
+      /* agent 圖示：文字與圖案用這個色，底色是同色 20%。 */
+      --ra-agent-claude: 0.84 0.09 60;
+      --ra-agent-cursor: 0.82 0.12 165;
+      --ra-agent-codex: 0.86 0.01 265;
+      --ra-agent-antigravity: 0.8 0.11 235;
+      --ra-agent-kiro: 0.82 0.12 315;
+      --ra-agent-telegram: 0.82 0.09 215;
       --gray-50: 249 250 251; --gray-100: 243 244 246; --gray-200: 229 231 235; --gray-300: 209 213 219;
       --gray-400: 156 163 175; --gray-500: 107 114 128; --gray-600: 75 85 99; --gray-700: 55 65 81;
       --gray-800: 31 41 55; --gray-900: 17 24 39; --gray-950: 3 7 18;
       --slate-50: 248 250 252; --slate-100: 241 245 249; --slate-200: 226 232 240; --slate-300: 203 213 225;
       --slate-400: 148 163 184; --slate-500: 100 116 139; --slate-600: 71 85 105; --slate-700: 51 65 85;
       --slate-800: 30 41 59; --slate-900: 15 23 42; --slate-950: 2 6 23;
-      --violet-100: 237 233 254; --violet-200: 221 214 254; --violet-300: 196 181 253; --violet-400: 167 139 250;
+      --violet-100: 237 233 254; --violet-200: 221 214 254; --violet-300: 196 181 253; --violet-400: 167 139 250; --violet-500: 139 92 246; --violet-600: 124 58 237;
       --red-100: 254 226 226; --red-200: 254 202 202; --red-300: 252 165 165; --red-400: 248 113 113;
       --amber-50: 255 251 235; --amber-100: 254 243 199; --amber-200: 253 230 138; --amber-300: 252 211 77; --amber-400: 251 191 36;
       --amber-800: 146 64 14; --amber-900: 120 53 15; --amber-950: 69 26 3;
@@ -278,8 +296,8 @@
       --ra-bg1: oklch(0.13 0.02 264);
       --ra-surface: oklch(0.19 0.02 264);
       --ra-border: oklch(0.28 0.02 264);
-      --ra-accent: oklch(0.62 0.19 275);
-      --ra-accent-soft: oklch(0.62 0.19 275 / 18%);
+      --ra-accent: oklch(var(--ra-brand));
+      --ra-accent-soft: oklch(var(--ra-brand) / 18%);
       --ra-text: oklch(var(--ra-t1));
       --ra-muted: oklch(0.55 0.01 264);
       /* Markdown 顏色：可由 Settings 彈窗自訂，覆寫時直接改這三個變數即可，不用動下面的規則。 */
@@ -304,8 +322,11 @@
       --ra-t4: 0.44 0.01 264;
       --ra-t5: 0.50 0.01 264;
       --ra-accent-text: 0.42 0.17 280;
-      --ra-warn: 0.5 0.13 70;
-      --ra-ok: 0.48 0.14 155;
+      --ra-warn: 0.44 0.12 55;
+      --ra-ok: 0.44 0.12 155;
+      --ra-danger: 0.5 0.2 25;
+      --ra-run: 0.42 0.12 240;
+      --ra-agent-claude: 0.46 0.12 45; --ra-agent-cursor: 0.43 0.09 165; --ra-agent-codex: 0.4 0.02 265; --ra-agent-antigravity: 0.45 0.12 245; --ra-agent-kiro: 0.45 0.16 310; --ra-agent-telegram: 0.45 0.09 220;
       --md-heading-color: oklch(0.5 0.14 55);
       --md-bold-color: oklch(0.42 0.09 145);
       --md-code-color: oklch(0.5 0.16 275);
@@ -332,7 +353,7 @@
     body.ra-body {
       background: var(--ra-bg0);
       color: var(--ra-text);
-      font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+      font-family: var(--ra-font);
     }
     /* 對話文字大小（--ra-chat-fs，預設 14px = 原 text-sm）。加 body 前綴是為了贏過執行時才插入的 Tailwind .text-sm。
        其餘字級按原本 px 與 14px 的比例換算，預設值下畫面不變。 */
@@ -365,14 +386,14 @@
     .ra-notes-ul { list-style: disc; }
     .ra-notes-ol { list-style: decimal; }
     .ra-notes li { margin: 3px 0; }
-    .ra-notes li::marker { color: oklch(0.62 0.19 275); }
+    .ra-notes li::marker { color: oklch(var(--ra-brand)); }
     .ra-notes strong { color: oklch(var(--ra-t1)); font-weight: 600; }
     .ra-notes-code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; padding: 1px 5px; border-radius: 4px; background: oklch(var(--ra-raised)); color: oklch(0.82 0.1 275); }
     .ra-notes-pre { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: oklch(var(--ra-sunken)); border: 1px solid oklch(var(--ra-line-soft)); overflow-x: auto; }
     .ra-notes-pre code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; white-space: pre; }
-    .ra-notes-bq { margin: 8px 0; padding: 2px 10px; border-left: 3px solid oklch(0.62 0.19 275 / 60%); color: oklch(var(--ra-t3)); }
+    .ra-notes-bq { margin: 8px 0; padding: 2px 10px; border-left: 3px solid oklch(var(--ra-brand) / 60%); color: oklch(var(--ra-t3)); }
     .ra-notes-hr { border: 0; border-top: 1px solid oklch(var(--ra-line)); margin: 10px 0; }
-    .ra-display { font-family: 'Manrope', sans-serif; font-weight: 800; letter-spacing: -0.02em; }
+    .ra-display { font-family: var(--ra-font); font-weight: 800; letter-spacing: -0.02em; }
     /* 在 Telegram 內建瀏覽器開網址（非 Mini App）時，SDK 把這個變數設成 100vh；iOS 的 100vh 不扣底部工具列，所以用 100dvh 封頂。 */
     .h-app { height: min(var(--tg-viewport-height, 100svh), 100dvh); }
     /* 加到主畫面的 PWA 沒有瀏覽器工具列，但 iOS 的 100dvh 仍比螢幕短，下方會空一塊，改回用完整高度。 */
@@ -416,6 +437,8 @@
     .code-copy-btn:hover { background: oklch(var(--ra-line)); color: oklch(var(--ra-t1)); }
     .code-copy-btn.copied { opacity: 1; color: oklch(0.75 0.15 145); }
     @media (hover: none) { .code-copy-btn { opacity: 1; } }
+    /* 用 class 切換圖示：訊息消毒會移除 style 屬性 */
+    .code-copy-btn:not(.copied) .icon-check, .code-copy-btn.copied .icon-copy { display: none; }
     /* 觸控裝置：訊息交給長按選單，關掉原生 callout 與選字避免兩者打架 */
     @media (hover: none) and (pointer: coarse) {
       .msg-lp {
@@ -438,6 +461,11 @@
     .prose, .bubble-user, .bubble-shell { overflow-wrap: anywhere; }
     .prose p { margin: 0.5em 0; line-height: 1.8; }
     .prose ul, .prose ol { padding-left: 1.5em; margin: 0.5em 0; }
+    /* Tailwind 重設把清單符號拿掉了，這裡補回；待辦清單已有 ☑／☐，不再加圓點 */
+    .prose ul { list-style: disc; }
+    .prose ul ul { list-style: circle; }
+    .prose ol { list-style: decimal; padding-left: 2em; }
+    .prose li:has(> [title="已完成"], > [title="待完成"], > p > [title="已完成"], > p > [title="待完成"]) { list-style: none; }
     .prose h1,.prose h2,.prose h3 { font-weight: 700; margin: 0.75em 0 0.25em; color: var(--md-heading-color); }
     .prose h1 { font-size: 1.25em; }
     .prose h2 { font-size: 1.15em; }
@@ -470,12 +498,12 @@
       .ra-msg-col.ra-msg-claude, .ra-msg-col.ra-msg-shell { max-width: 100%; }
     }
     .bubble-user {
-      background: color-mix(in oklab, oklch(0.62 0.19 275), black 10%);
+      background: color-mix(in oklab, oklch(var(--ra-brand)), black 10%);
       border: none;
       color: white;
       border-radius: 14px 14px 4px 14px;
       overflow: hidden; min-width: 0;
-      box-shadow: 0 8px 24px oklch(0.62 0.19 275 / 18%);
+      box-shadow: 0 8px 24px oklch(var(--ra-brand) / 18%);
     }
     .bubble-shell {
       background: oklch(var(--ra-sunken));
@@ -507,7 +535,7 @@
     .ra-voice-btn { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); cursor: pointer; }
     .ra-voice-btn:hover:not(:disabled) { background: oklch(var(--ra-line-strong)); }
     .ra-voice-btn:focus-visible { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: 2px; }
-    .ra-voice-btn.send { background: oklch(0.62 0.19 275); color: #fff; }
+    .ra-voice-btn.send { background: oklch(var(--ra-brand)); color: #fff; }
     .ra-voice-btn:disabled { opacity: .35; cursor: not-allowed; }
     .ra-voice-wave { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 3px; min-width: 0; height: 28px; padding: 0 4px; overflow: hidden; }
     .ra-voice-wave > i { flex: 0 0 3px; height: 3px; border-radius: 2px; background: oklch(var(--ra-t1)); transition: height .07s linear; }
@@ -544,11 +572,25 @@
     .ra-btn:focus-visible { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: 2px; }
     .ra-btn:disabled { opacity: .4; cursor: not-allowed; }
     /* 白字對底色至少 4.5:1（--ra-accent 本身只有約 3.8:1），hover 變深而不是變亮 */
-    .ra-btn-primary { border-color: transparent; background: oklch(0.54 0.19 275); color: #fff; }
-    .ra-btn-primary:hover:not(:disabled) { background: oklch(0.49 0.19 275); }
-    .ra-btn-danger { border-color: transparent; background: oklch(0.55 0.19 25); color: #fff; }
-    .ra-btn-danger:hover:not(:disabled) { background: oklch(0.5 0.19 25); }
+    .ra-btn-primary { border-color: transparent; background: oklch(var(--ra-primary)); color: oklch(var(--ra-on-primary)); }
+    .ra-btn-primary:hover:not(:disabled) { background: oklch(var(--ra-primary-hover)); }
+    .ra-btn-danger { border-color: transparent; background: oklch(var(--ra-danger-fill)); color: oklch(var(--ra-on-primary)); }
+    .ra-btn-danger:hover:not(:disabled) { background: oklch(var(--ra-danger-fill-hover)); }
     @media (pointer: coarse) { .ra-btn { min-height: 44px; } }
+    /* 等使用者處理的卡片（授權、Shell 確認、回答問題）：只有一顆主要按鈕用主色，拒絕是中性，不只靠顏色分辨。 */
+    .ra-ask-card { display: grid; gap: 10px; max-width: 50rem; min-width: 0; padding: 14px 16px; border: 1px solid oklch(var(--ra-line)); border-radius: 16px; background: oklch(var(--ra-card)); color: oklch(var(--ra-t1)); font-size: 14px; }
+    .ra-ask-card > * { min-width: 0; }
+    .ra-ask-title { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; line-height: 1.35; }
+    .ra-ask-title > svg { color: oklch(var(--ra-warn)); }
+    .ra-ask-code { max-height: 10rem; overflow: auto; padding: 10px 12px; border-radius: 8px; background: oklch(var(--ra-bg)); color: oklch(var(--ra-t1)); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ra-raw-action > summary { width: fit-content; padding: 4px 0; color: oklch(var(--ra-t3)); font-size: 12px; cursor: pointer; }
+    @media (pointer: coarse) { .ra-raw-action > summary { padding: 13px 0; } }
+    .ra-ask-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+    .ra-ask-actions > .ra-btn { min-width: 6.5rem; border-radius: 9999px; font-weight: 600; }
+    .ra-ask-actions > .ra-btn:not(.ra-btn-primary) { border-color: transparent; background: oklch(var(--ra-raised)); }
+    .ra-ask-actions > .ra-btn:not(.ra-btn-primary):hover:not(:disabled) { background: oklch(var(--ra-active)); }
+    .ra-ask-actions > .ra-ask-risky { color: oklch(var(--ra-danger)); }
+    @media (max-width: 639px) { .ra-ask-actions > .ra-btn { flex: 1 1 auto; } }
 
     /* 設定頁：左側分類加圖示，右側一列一個設定（名稱與說明在左、控制項在右）。 */
     .ra-set-nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: oklch(var(--ra-t3)); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
@@ -564,7 +606,7 @@
     .ra-set-m-card { overflow: hidden; border-radius: 14px; background: oklch(var(--ra-card)); }
     .ra-set-m-card > .ra-set-nav-btn { min-height: 52px; padding: 0 14px; border-radius: 0; color: oklch(var(--ra-t1)); font-size: 15px; }
     .ra-set-m-card > .ra-set-nav-btn + .ra-set-nav-btn { border-top: 1px solid oklch(var(--ra-line-soft)); }
-    .ra-set-m-card > .ra-set-nav-btn > svg { box-sizing: content-box; width: 16px; height: 16px; padding: 7px; border-radius: 8px; background: oklch(0.62 0.19 275 / 22%); color: oklch(var(--ra-accent-text)); }
+    .ra-set-m-card > .ra-set-nav-btn > svg { box-sizing: content-box; width: 16px; height: 16px; padding: 7px; border-radius: 8px; background: oklch(var(--ra-brand) / 22%); color: oklch(var(--ra-accent-text)); }
     .ra-set-chev { margin-left: auto; color: oklch(var(--ra-t5)); }
     .ra-set-dot + .ra-set-chev { margin-left: 8px; }
     .ra-set-body { max-width: 680px; }
@@ -591,7 +633,7 @@
     .ra-set-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; line-height: 1.6; }
     .ra-set-badge.warn { background: oklch(var(--ra-warn) / 16%); color: oklch(var(--ra-warn)); }
     .ra-set-badge.danger { background: oklch(0.65 0.2 25 / 16%); color: oklch(0.72 0.16 25); }
-    .ra-set-badge.accent { background: oklch(0.62 0.19 275 / 18%); color: oklch(var(--ra-accent-text)); }
+    .ra-set-badge.accent { background: oklch(var(--ra-brand) / 18%); color: oklch(var(--ra-accent-text)); }
     .ra-set-badge.neutral { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t3)); }
     .ra-set-control { flex-shrink: 0; min-width: 0; max-width: 100%; }
     .ra-set-row code { overflow-wrap: anywhere; }
@@ -604,7 +646,7 @@
     .ra-set-input { min-height: 36px; padding: 6px 10px; border: 1px solid oklch(var(--ra-line)); border-radius: 8px; background: oklch(var(--ra-sunken)); color: oklch(var(--ra-t1)); font: inherit; font-size: 14px; }
     .ra-set-input:focus-visible { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: 1px; }
     .ra-set-input:disabled { opacity: .45; }
-    .ra-set-seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid oklch(var(--ra-line)); border-radius: 9px; background: oklch(var(--ra-sunken)); }
+    .ra-set-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid oklch(var(--ra-line)); border-radius: 9px; background: oklch(var(--ra-sunken)); }
     .ra-set-seg > button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: oklch(var(--ra-t3)); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
     .ra-set-seg > button[aria-checked="true"], .ra-set-seg > button[aria-selected="true"], .ra-set-seg > button[aria-pressed="true"] { background: oklch(var(--ra-card)); color: oklch(var(--ra-accent-text)); box-shadow: 0 1px 2px #0003; }
     .ra-set-seg > button:focus-visible { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: -2px; }
@@ -711,15 +753,52 @@
     .ra-tool-row:has(input:checked) { background: oklch(var(--ra-accent-text) / .1); }
     .ra-tool-row:has(input:focus-visible) { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: -2px; }
     .ra-select-label { display: none; }
+    /* 輸入列的小工具（模式、附件、下拉選單）共用同一種膠囊 */
+    .ra-chip { display: inline-flex; align-items: center; justify-content: center; height: 32px; border: 0; border-radius: 9999px; background: oklch(var(--ra-raised) / .7); color: oklch(var(--ra-t2)); font-size: 12px; font-weight: 500; cursor: pointer; transition: background-color .15s, color .15s; }
+    .ra-chip:hover:not(:disabled) { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); }
+    .ra-chip.danger { background: oklch(var(--ra-warn) / .14); color: oklch(var(--ra-warn)); }
+    .ra-chip.danger:hover:not(:disabled) { background: oklch(var(--ra-warn) / .22); color: oklch(var(--ra-warn)); }
+    .ra-chip-select > select.ra-chip { justify-content: flex-start; padding: 0 28px 0 12px; }
+    .ra-chip-select > .ra-select-label { position: absolute; left: 12px; top: 0; line-height: 32px; pointer-events: none; }
+    /* 展開的清單：支援 base-select（Chrome 135、Safari 27）就換成同風格的圓角清單，其餘維持系統選單。觸控不套用，保留系統滾輪。 */
+    @supports (appearance: base-select) {
+      @media (hover: hover) and (pointer: fine) {
+        select.ra-select, select.ra-select::picker(select) { appearance: base-select; }
+        select.ra-select { overflow: hidden; white-space: nowrap; }
+        select.ra-select::picker-icon { display: none; }
+        select.ra-select::picker(select) {
+          min-width: max(anchor-size(self-inline), 11rem); max-height: min(60dvh, 26rem); margin-block: 6px; padding: 6px;
+          border: 1px solid oklch(var(--ra-line-strong)); border-radius: 16px; background: oklch(var(--ra-card)); color: oklch(var(--ra-t1));
+          box-shadow: 0 12px 32px #0005; scrollbar-width: thin; scrollbar-color: oklch(var(--ra-thumb)) transparent;
+        }
+        select.ra-select option { min-height: 34px; padding: 6px 10px; border-radius: 10px; font-size: 13px; font-weight: 400; color: oklch(var(--ra-t2)); cursor: pointer; }
+        select.ra-select option:is(:hover, :focus-visible) { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); outline: none; }
+        select.ra-select option:checked { background: oklch(var(--ra-accent-text) / .12); color: oklch(var(--ra-accent-text)); font-weight: 600; }
+        select.ra-select option::checkmark { order: 1; margin-left: auto; padding-left: 12px; color: inherit; }
+        select.ra-select option:is([value="bypassPermissions"], [value="yolo"]) { color: oklch(var(--ra-warn)); }
+        select.ra-select option:disabled { opacity: .5; cursor: default; }
+        @media (prefers-reduced-motion: no-preference) {
+          select.ra-select::picker(select) { opacity: 0; transform: translateY(4px); transition: opacity .14s, transform .14s, display .14s, overlay .14s; transition-behavior: allow-discrete; }
+          select.ra-select:open::picker(select) { opacity: 1; transform: none; }
+          @starting-style { select.ra-select:open::picker(select) { opacity: 0; transform: translateY(4px); } }
+        }
+      }
+    }
+    /* 對話捲到輸入框上緣時淡出，取代原本的分隔線；右側讓出捲軸。
+       淡的是內容本身，也不替輸入區另外上底色：使用者換成背景圖加半透明面板時，多疊一層就會斷成一段深一段淺。 */
+    .ra-chat-fade { mask: linear-gradient(#000 calc(100% - 20px), transparent) 0 0 / calc(100% - 12px) 100% no-repeat, linear-gradient(#000, #000) 100% 0 / 12px 100% no-repeat; }
+    /* 執行中：輸入框上方的漂浮膠囊。有活動內容時固定寬度，文字變動才不會一直伸縮 */
+    .ra-activity { position: relative; z-index: 1; } /* 陰影要蓋在輸入區底色上 */
+    .ra-activity-pill { width: fit-content; max-width: 100%; margin-inline: auto; overflow: hidden; border: 1px solid oklch(var(--ra-line)); border-radius: 18px; background: oklch(var(--ra-card)); box-shadow: 0 6px 20px #0003; }
+    .ra-activity-pill.wide { width: min(100%, 36rem); }
     /* 桌面輸入列：下拉選單前面加上「權限／模型／思考強度」，不然一排「預設▾」看不出是什麼 */
     @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
       .ra-composer-tools .ra-select-label {
         display: block;
         font-size: 11px;
-        line-height: 1.25;
         color: oklch(var(--ra-t3));
       }
-      .ra-composer-tools > div:has(> .ra-select-label) { display: flex; align-items: center; gap: 6px; }
+      .ra-chip-select > select.ra-chip { padding-left: 42px; }
     }
     /* ponytail: opt in only on Telegram desktop fullscreen; other layouts keep their existing rules. */
     @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
@@ -774,6 +853,36 @@
       .ra-desktop-shell .room-header { padding-top: 0.5rem; }
       .ra-desktop-shell .ra-split-switcher { padding-top: 6px !important; }
       .ra-desktop-shell .ra-new-session { padding-top: 2.5rem !important; }
+    }
+    /* 桌面視窗的自製標題列（js/desktop-frame.js）。三顆按鈕固定在右上角；寬版有分頁列時直接併進那一排，
+       其他畫面用 --tg-content-safe-top 在上方留一條，和 Telegram 全螢幕讓出按鈕列是同一套機制。 */
+    html[data-desktop-frame] { --ra-frame-h: 36px; --ra-frame-w: 112px; --tg-content-safe-top: var(--ra-frame-h) !important; } /* core.js 會寫行內值 0 */
+    .ra-frame { position: fixed; inset: 0 0 auto; z-index: 190; height: 0; }
+    .ra-frame-drag { position: absolute; inset: 5px 5px auto; height: calc(var(--ra-frame-h) - 5px); app-region: drag; }
+    /* 游標停在捲軸上時瀏覽器只給一般箭頭：右緣蓋一條細邊負責縮放，對話的捲軸再往內讓開，兩邊都抓得到。最大化時不需要。 */
+    .ra-frame-edge { position: fixed; inset: 0 0 0 auto; width: 5px; }
+    html[data-desktop-frame="max"] .ra-frame-edge { display: none; }
+    html[data-desktop-frame=""] :is(.ra-chat-fade, .ra-chat-composer) { margin-right: 6px; }
+    .ra-frame-buttons { position: absolute; top: 0; right: 8px; display: flex; align-items: center; gap: 4px; height: var(--ra-frame-h); app-region: no-drag; }
+    .ra-frame-buttons > button { display: grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: oklch(var(--ra-t3)); }
+    .ra-frame-buttons > button:hover { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); }
+    .ra-frame-buttons > [data-win="close"]:hover { background: #c42b1c; color: #fff; }
+    .ra-frame-buttons svg { width: 16px; height: 16px; }
+    html[data-desktop-frame] :is(dialog, .fixed, [role="menu"], button, a, input, select, .session-tab, .ra-chat-header :is(details, [title])) { app-region: no-drag; }
+    html:is([data-resize-edge="n"], [data-resize-edge="s"]) * { cursor: ns-resize !important; }
+    html:is([data-resize-edge="e"], [data-resize-edge="w"]) * { cursor: ew-resize !important; }
+    html:is([data-resize-edge="nw"], [data-resize-edge="se"]) * { cursor: nwse-resize !important; }
+    html:is([data-resize-edge="ne"], [data-resize-edge="sw"]) * { cursor: nesw-resize !important; }
+    @media (min-width: 1024px) {
+      html[data-desktop-frame] .ra-desktop-shell { padding-top: 0; }
+      html[data-desktop-frame] .ra-desktop-shell > main:not(:has(.session-tab-bar)) { box-sizing: border-box; padding-top: var(--ra-frame-h); }
+      html[data-desktop-frame] body:has(.ra-desktop-shell .session-tab-bar) .ra-frame-drag { display: none; }
+      html[data-desktop-frame] .ra-desktop-shell :is(.session-tab-bar, .ra-session-list-header, .ra-chat-header) { app-region: drag; }
+      /* 分頁再多也留一段空白可以抓著拖曳視窗 */
+      html[data-desktop-frame] .session-group-frame { --ra-frame-pad: var(--ra-frame-w); --ra-frame-gap: 120px; }
+      html[data-desktop-frame] [data-split] .session-group-frame { --ra-frame-gap: 64px; }
+      html[data-desktop-frame] .session-tab-bar { min-height: var(--ra-frame-h); padding-right: calc(var(--ra-frame-pad) + var(--ra-frame-gap)); }
+      html[data-desktop-frame] :is([data-split="horizontal"] > :first-child, [data-split="vertical"] > :last-child) .session-group-frame { --ra-frame-pad: 6px; }
     }
     /* 保留 32px 點擊區，避免更多操作按鈕把會話列從 38px 撐成 48px。 */
     .ra-session-card button[aria-haspopup="menu"] { position: relative; height: 22px; min-height: 22px; line-height: 22px; }
@@ -836,15 +945,12 @@
     }
     @media (max-width: 639px), (max-width: 1023px) and (max-height: 500px) and (pointer: coarse) {
       body .ra-chat-header.bg-ra-bg,
-      body section[aria-label="即時執行狀態"].bg-ra-bg,
       body .ra-chat-composer.bg-ra-bg { background-color: oklch(var(--ra-bg) / 0.96) !important; }
       .ra-chat-header { padding-bottom: 4px; }
       body .ra-chat-header-mobile { display: flex; }
       body .ra-chat-header-desktop { display: none; }
       .ra-mobile-session-details > summary { padding: 0 4px; }
-      section[aria-label="即時執行狀態"] { padding: 10px 16px 4px; border-top: 1px solid oklch(var(--ra-line-soft) / 0.65); }
-      section[aria-label="即時執行狀態"] + .ra-chat-composer { border-top: 0; padding-top: 6px; }
-      body .ra-chat-composer { padding-left: 12px; padding-right: 12px; }
+      body .ra-chat-composer { --ra-composer-gap: 0.75rem; padding-left: 12px; padding-right: 12px; }
       .ra-composer-actions > button[aria-label="中斷"] { background: rgb(var(--red-400) / 0.1); color: rgb(var(--red-300)); border: 1px solid rgb(var(--red-400) / 0.2); }
       .ra-composer-actions > button[aria-label="再按一次強制停止"] { border: 1px solid rgb(var(--red-400)); }
       .ra-composer-actions > button > svg { width: 18px; height: 18px; }
@@ -867,9 +973,14 @@
       font-size: 12px;
       font-weight: 600;
       color: oklch(0.65 0.19 275);
-      background: oklch(0.62 0.19 275 / 16%);
-      border-radius: 7px;
-      padding: 5px 10px;
+      background: oklch(var(--ra-brand) / 16%);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 32px;
+      height: 32px;
+      border-radius: 9999px;
+      padding: 0 10px;
       white-space: nowrap;
       flex-shrink: 0;
     }
@@ -886,8 +997,8 @@
       transition: background 0.15s, border-color 0.15s;
     }
     .ra-session-card:hover {
-      background: oklch(0.62 0.19 275 / 8%);
-      border-color: oklch(0.62 0.19 275 / 22%);
+      background: oklch(var(--ra-brand) / 8%);
+      border-color: oklch(var(--ra-brand) / 22%);
     }
     .ra-session-card.active {
       background: oklch(0.24 0.03 270);
@@ -895,10 +1006,10 @@
       box-shadow: inset 0 0 0 1px oklch(0.72 0.17 275 / 75%);
     }
     .ra-session-card.unread {
-      background: oklch(0.62 0.19 275 / 17%);
+      background: oklch(var(--ra-brand) / 17%);
     }
     .ra-session-card.unread:hover {
-      background: oklch(0.62 0.19 275 / 24%);
+      background: oklch(var(--ra-brand) / 24%);
     }
     .session-dir-row { padding-block: 0; margin-top: 4px; }
     .session-dir-row,
@@ -906,7 +1017,7 @@
     .session-dir-row > button:first-child { align-self: stretch; }
     .session-dir-row > .session-org-hit,
     .session-category-row > .session-org-hit { min-block-size: 44px; min-inline-size: 44px; }
-    .session-drop-active { background: oklch(0.62 0.19 275 / 15%); outline: 2px solid oklch(0.72 0.17 275 / 75%); outline-offset: 1px; }
+    .session-drop-active { background: oklch(var(--ra-brand) / 15%); outline: 2px solid oklch(0.72 0.17 275 / 75%); outline-offset: 1px; }
     .session-dir-sections > :first-child { margin-top: 4px; }
     @media (pointer: fine) and (any-pointer: fine) {
       .session-dir-row,
@@ -918,6 +1029,15 @@
       .ra-session-card > .flex { gap: 4px; }
       .ra-session-card button[aria-haspopup="menu"] { height: auto; min-height: 24px; min-width: 24px; }
       .ra-session-card button[aria-haspopup="menu"]::after { inset: 0; }
+    }
+    /* 滑鼠：更多按鈕滑過或聚焦才浮在右側，空間留給會話名稱；觸控沒有滑過，維持一直顯示。 */
+    @media (hover: hover) and (pointer: fine) {
+      .ra-session-card:not(.room-list-card) { position: relative; }
+      .ra-session-card:not(.room-list-card) > .flex { min-height: 24px; } /* 按鈕浮起後列高不縮 */
+      .ra-session-card:not(.room-list-card) button[aria-haspopup="menu"] { position: absolute; right: 6px; top: 50%; translate: 0 -50%; opacity: 0; background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); }
+      .ra-session-card:not(.room-list-card):hover button[aria-haspopup="menu"],
+      .ra-session-card:not(.room-list-card) button[aria-haspopup="menu"]:focus-visible { opacity: 1; }
+      .ra-session-card:not(.room-list-card):is(:hover, :has(button[aria-haspopup="menu"]:focus-visible)) > .flex { padding-right: 26px; }
     }
     @media (pointer: coarse), (any-pointer: coarse) {
       .session-dir-row,
@@ -943,8 +1063,17 @@
       inset-block-start: auto; inset-inline-end: -4px; inset-block-end: -4px;
     }
     /* 執行中用藍色，琥珀色留給「等你處理」（ra-status-ask） */
-    .ra-status-dot.running { background: oklch(0.72 0.13 235); }
-    .ra-state-dot-running { background: oklch(0.72 0.13 235); }
+    .ra-status-dot.running { background: oklch(var(--ra-run)); }
+    /* 會話列的狀態標籤：圓點加文字，不只靠顏色 */
+    .ra-status-tag { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; padding: 1px 7px; border-radius: 9999px; background: oklch(var(--ra-warn) / .14); color: oklch(var(--ra-warn)); font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+    .ra-status-tag.running { background: oklch(var(--ra-run) / .16); color: oklch(var(--ra-run)); }
+    .ra-status-tag > .ra-status-dot.running { animation: none; }
+    .ra-status-tag > .ra-status-ask { width: 14px; height: 14px; margin-left: -3px; font-size: 10px; }
+    /* agent 圖示執行中：加一圈會轉的外環；減少動畫時外環停住，仍看得出來 */
+    .ra-agent-run { position: relative; }
+    .ra-agent-run::after { content: ''; position: absolute; inset: -4px; border: 2px solid oklch(var(--ra-run) / .28); border-top-color: oklch(var(--ra-run)); border-right-color: oklch(var(--ra-run)); border-radius: 50%; pointer-events: none; }
+    @media (prefers-reduced-motion: no-preference) { .ra-agent-run::after { animation: ra-agent-spin 1.1s linear infinite; } }
+    @keyframes ra-agent-spin { to { rotate: 1turn; } }
     .ra-status-ask {
       display: inline-flex; align-items: center; justify-content: center;
       width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0;
@@ -962,7 +1091,7 @@
       height: 18px;
       padding: 0 5px;
       border-radius: 9999px;
-      background-color: rgb(124 58 237);
+      background-color: rgb(var(--violet-600));
       color: #ffffff;
       font-size: 11px;
       font-weight: 700;
@@ -984,7 +1113,7 @@
     @keyframes pulse-dot {
       0%, 80%, 100% { opacity: 0.2; } 40% { opacity: 1; }
     }
-    .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: oklch(0.62 0.19 275); margin: 0 2px; }
+    .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: oklch(var(--ra-brand)); margin: 0 2px; }
     @media (prefers-reduced-motion: no-preference) { .dot { animation: pulse-dot 1.2s infinite; } }
     .dot:nth-child(2) { animation-delay: 0.2s; }
     .dot:nth-child(3) { animation-delay: 0.4s; }
@@ -1023,11 +1152,11 @@
     html[data-theme="light"] .streaming-tail { color: oklch(0.55 0.18 275); }
     html[data-theme="light"] .ra-session-card.active {
       background: oklch(0.93 0.04 275);
-      border-color: oklch(0.62 0.19 275 / 55%);
-      box-shadow: inset 0 0 0 1px oklch(0.62 0.19 275 / 55%);
+      border-color: oklch(var(--ra-brand) / 55%);
+      box-shadow: inset 0 0 0 1px oklch(var(--ra-brand) / 55%);
     }
-    html[data-theme="light"] .ra-session-card.unread { background: oklch(0.62 0.19 275 / 10%); }
-    html[data-theme="light"] .ra-session-card.unread:hover { background: oklch(0.62 0.19 275 / 16%); }
+    html[data-theme="light"] .ra-session-card.unread { background: oklch(var(--ra-brand) / 10%); }
+    html[data-theme="light"] .ra-session-card.unread:hover { background: oklch(var(--ra-brand) / 16%); }
     html[data-theme="light"] .ra-cmd-bar.shell {
       background: oklch(0.97 0.04 85);
       border-color: rgba(180, 83, 9, 0.4);
@@ -1035,9 +1164,6 @@
     html[data-theme="light"] .ra-cmd-badge.shell {
       color: #92400e;
       background: rgba(180, 83, 9, 0.15);
-    }
-    html[data-theme="light"] .ra-agent-glyph {
-      filter: brightness(0.55) saturate(1.6);
     }
     /* 手機分割：最上方的分頁切換列已讓出上方安全區域，下面的聊天標題不再重複讓。 */
     /* 分頁列隱藏捲軸：還能往哪邊捲，那一端就漸隱，看得出還有更多分頁。 */
@@ -1173,6 +1299,8 @@
   </style>
   <!-- 主題：React 前先設 data-theme 與 hljs 樣式，邏輯與 core.js resolveTheme 一致。 -->
   <script>(function(){function resolveTheme(pref,pd){if(pref==='light')return'light';if(pref==='system'&&pd===false)return'light';return'dark';}var pref='dark';try{var raw=localStorage.getItem('cc_theme_v1');if(raw==='system'||raw==='dark'||raw==='light')pref=raw;}catch(e){}var pd=null;try{var tcs=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.colorScheme;if(tcs==='dark'||tcs==='light')pd=tcs==='dark';else if(typeof matchMedia==='function')pd=matchMedia('(prefers-color-scheme: dark)').matches;}catch(e2){}document.documentElement.dataset.theme=resolveTheme(pref,pd);})();</script>
+  <!-- 風格：同樣在 React 前先設，避免先閃一下預設外觀；切換見 core/skin.js。 -->
+  <script>try{var s=localStorage.getItem('cc_skin_v1');if(s==='apple'||s==='glass')document.documentElement.dataset.skin=s}catch(e){}</script>
   <!-- 對話文字大小：每個裝置各自的偏好（localStorage），在 React 載入前先套，避免先閃一下預設大小。 -->
   <script>try{var f=parseInt(localStorage.getItem('cc_chat_fs_v1'),10);if(f>=12&&f<=22)document.documentElement.style.setProperty('--ra-chat-fs',f+'px')}catch(e){}</script>
   <!-- 軟鍵盤：觸控裝置上有輸入元件取得焦點即視為鍵盤開啟，加 ra-kb-open。iOS 不會縮小版面，而是把整頁往上捲來露出輸入框（標題被捲走），且鍵盤開啟時仍回報 Home 指示條的 safe-area-inset-bottom（輸入區下方多一塊空白）。這裡把 visualViewport 的高度與位移寫進 --ra-vvh／--ra-vvt，CSS 據此固定版面；收起時手動重設，因為 iOS 26 收鍵盤後位移不會自動歸零。 -->
@@ -1180,6 +1308,10 @@
   <!-- 開機失敗保底：app.bundle.js 載入失敗或初始化時拋錯，React 根本沒掛上，#root 會一直是空的。
        頁面載入完仍是空白且期間有錯誤時，改顯示說明與重新載入鈕，不留白頁。React 掛上後的錯誤由 ErrorBoundary 處理。 -->
   <script>(function(){var err=null;addEventListener('error',function(e){var t=e&&e.target;if(!err&&(e instanceof ErrorEvent||(t&&t.tagName==='SCRIPT')))err=e;},true);addEventListener('load',function(){setTimeout(function(){var r=document.getElementById('root');if(!err||!r||r.hasChildNodes())return;var m=document.createElement('main');m.setAttribute('role','alert');m.setAttribute('data-boot-error','');m.style.cssText='min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font-family:system-ui,sans-serif;color:#d6d3d1';var t=document.createElement('div');t.textContent='畫面載入失敗';t.style.fontSize='16px';var d=document.createElement('div');d.textContent='可能是網路中斷或伺服器剛更新，重新載入通常就能恢復。';d.style.cssText='font-size:14px;opacity:.75';var b=document.createElement('button');b.type='button';b.textContent='重新載入';b.style.cssText='min-height:44px;padding:0 20px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font-size:14px';b.onclick=function(){location.reload();};m.appendChild(t);m.appendChild(d);m.appendChild(b);r.appendChild(m);},1500);});})();</script>
+  <link href="./js/skins.css" rel="stylesheet" />
+  <!-- 自製主題：排在 skins.css 後面才蓋得過；內容由 core/skin.js 存在本機，這裡先套上避免閃爍。 -->
+  <style id="ra-pack-css"></style>
+  <script>try{var p=JSON.parse(localStorage.getItem('cc_theme_pack_v1'));if(p&&p.css){document.documentElement.dataset.pack=p.radius?'radius':'color';document.getElementById('ra-pack-css').textContent=p.css}}catch(e){}</script>
   <!-- Settings 彈窗的「自訂 CSS」寫入這裡；預設空白，不影響任何樣式。 -->
   <style id="ra-custom-css"></style>
 </head>
@@ -1188,9 +1320,11 @@
 <script src="./js/chat/HTMLPreview.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/telegramTheme.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/core.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/core/skin.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/toast.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/desktopFolder.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/motion.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/hooks/useSkin.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/composerFiles.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/composerDrafts.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/cliArgs.js"></script>
@@ -1282,6 +1416,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/session/AttentionInbox.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/RoomsSection.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/SessionCategories.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/session/SessionListHeader.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/SessionView.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/NewSessionComposer.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/chat/ChatHeader.js"></script>

@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/cmdguard"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/db"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/gitinfo"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/quota"
@@ -30,6 +32,9 @@ type deps struct {
 	// notifyUser 是設定頁的預設通知對象；sendDocument 只有測試會換。
 	notifyUser   func() int64
 	sendDocument func(botToken string, chatID int64, name string, data []byte, caption string) error
+	// review 只有測試會換；nil 代表用 Claude 做獨立審查。reviewed 記住審查通過的內容摘要，一模一樣就不重看。
+	review   func(context.Context, cmdguard.Subject) cmdguard.Verdict
+	reviewed sync.Map
 }
 
 func (d *deps) requireWritableSession(sessionID string) error {
@@ -124,7 +129,7 @@ type createSessionIn struct {
 	WorkDir        string `json:"work_dir" jsonschema:"session 執行的工作目錄（絕對路徑）"`
 	Name           string `json:"name,omitempty" jsonschema:"顯示名稱，留空則自動產生"`
 	AgentType      string `json:"agent_type,omitempty" jsonschema:"claude/cursor/kiroacp/codex，預設 claude"`
-	PermissionMode string `json:"permission_mode,omitempty" jsonschema:"default/acceptEdits/auto(僅 claude)/bypassPermissions，預設 default"`
+	PermissionMode string `json:"permission_mode,omitempty" jsonschema:"預設 default。claude 要連續工作請用 auto（有自動審查，不會一直停下來等核准）；略過授權（bypassPermissions）只能由使用者在該會話的畫面上選"`
 	Profile        string `json:"profile,omitempty" jsonschema:"agent 帳號名稱（見 list_profiles），留空用預設帳號（沒有預設帳號時用伺服器預設登入），@server 指定伺服器預設登入；只有 claude、codex 支援"`
 }
 
@@ -139,6 +144,9 @@ func (d *deps) createSession(_ context.Context, _ *gomcp.CallToolRequest, in cre
 			reason = "不支援的 agent_type"
 		}
 		return nil, nil, errors.New(reason)
+	}
+	if ws.AgentRaisesPermission(agentType, ws.AgentCreateCeiling, in.PermissionMode) {
+		return nil, nil, ws.ErrAgentRaise
 	}
 	s, err := ws.CreateSession(d.db, db.Session{
 		Name: in.Name, WorkDir: in.WorkDir, PermissionMode: in.PermissionMode, AgentType: agentType, AgentProfile: strings.TrimSpace(in.Profile),
@@ -636,16 +644,21 @@ func (d *deps) getStatus(_ context.Context, _ *gomcp.CallToolRequest, in session
 // --- respond_permission（非阻塞：觸發重跑，結果一樣靠 get_status） ---
 
 type respondPermissionIn struct {
-	SessionID string   `json:"session_id"`
-	Decision  string   `json:"decision" jsonschema:"allow_once 或 deny_once"`
-	Tools     []string `json:"tools,omitempty" jsonschema:"decision 為 allow_once 時要放行的 tool 名稱清單"`
+	SessionID string `json:"session_id"`
+	Decision  string `json:"decision" jsonschema:"只接受 deny_once；允許要由使用者在畫面上按"`
 }
 
 func (d *deps) respondPermission(_ context.Context, _ *gomcp.CallToolRequest, in respondPermissionIn) (*gomcp.CallToolResult, startedOut, error) {
 	if err := d.requireWritableSession(in.SessionID); err != nil {
 		return nil, startedOut{}, err
 	}
-	if err := d.reg.RespondPermission(in.SessionID, in.Decision, in.Tools); err != nil {
+	if in.Decision == "allow_once" {
+		return nil, startedOut{}, ws.ErrAgentApproval
+	}
+	if in.Decision != "deny_once" {
+		return nil, startedOut{}, fmt.Errorf("未知的 decision: %s（僅支援 deny_once）", in.Decision)
+	}
+	if err := d.reg.DenyPermission(in.SessionID); err != nil {
 		return nil, startedOut{}, err
 	}
 	return nil, startedOut{Status: "started"}, nil
@@ -655,12 +668,19 @@ func (d *deps) respondPermission(_ context.Context, _ *gomcp.CallToolRequest, in
 
 type setPermissionModeIn struct {
 	SessionID string `json:"session_id"`
-	Mode      string `json:"mode" jsonschema:"default/acceptEdits/auto(僅 claude)/bypassPermissions"`
+	Mode      string `json:"mode" jsonschema:"default/acceptEdits/auto(僅 claude)/bypassPermissions；只能維持或調低，調高要由使用者在畫面上選"`
 }
 
 func (d *deps) setPermissionMode(_ context.Context, _ *gomcp.CallToolRequest, in setPermissionModeIn) (*gomcp.CallToolResult, okOut, error) {
 	if err := d.requireWritableSession(in.SessionID); err != nil {
 		return nil, okOut{}, err
+	}
+	s, err := d.db.GetSession(in.SessionID)
+	if err != nil {
+		return nil, okOut{}, err
+	}
+	if ws.AgentRaisesPermission(s.AgentType, s.PermissionMode, in.Mode) {
+		return nil, okOut{}, ws.ErrAgentRaise
 	}
 	if err := d.reg.SetPermissionMode(in.SessionID, in.Mode); err != nil {
 		return nil, okOut{}, err
@@ -870,7 +890,7 @@ func (d *deps) postMessage(_ context.Context, _ *gomcp.CallToolRequest, in postM
 
 func registerTools(s *gomcp.Server, d *deps) {
 	gomcp.AddTool(s, &gomcp.Tool{Name: "list_sessions", Description: "列出所有 session。互問／討論時用 id 當 send_message 的 session_id；自己的 id 見使用者 prompt 的 [miniapp] self，或上次諮詢信封的「你是 session_id」"}, d.listSessions)
-	gomcp.AddTool(s, &gomcp.Tool{Name: "create_session", Description: "建立新 session"}, d.createSession)
+	gomcp.AddTool(s, &gomcp.Tool{Name: "create_session", Description: "建立新 session，權限從 default 開始；要更高的權限請使用者在該會話的畫面上選"}, d.createSession)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "list_profiles", Description: "列出 claude、codex 可用的 agent 帳號名稱（create_session 的 profile）"}, d.listProfiles)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "delete_session", Description: "刪除 session"}, d.deleteSession)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "delete_sessions", Description: "一次刪除多位 session（1–50）。先 get_board；請使用者在工作室的確認卡批准一次，MCP 不可代答。任何一位忙碌或狀態已變，整批不刪"}, d.deleteSessions)
@@ -883,8 +903,8 @@ func registerTools(s *gomcp.Server, d *deps) {
 	gomcp.AddTool(s, &gomcp.Tool{Name: "send_telegram_file", Description: "把一個檔案以 Telegram 文件訊息傳給使用者本人（使用者要在手機上拿檔案時用）。只能傳指定 session 工作目錄或受控上傳區內的檔案，上限 50 MB；收件人由伺服器決定。檔案會存到 Telegram 雲端，只在使用者要求時傳，不要傳 .env、金鑰等機密。回 ok 才算送達"}, d.sendTelegramFile)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "ask_session", Description: "阻塞式詢問：送出後等目標 session 這一輪回答完才回傳（含回答全文）。目標須閒置；互問時帶 from_session_id。可設 timeout_sec，逾時回部分回覆。等待期間若同一 session 被其他操作（send_message、set_model 等）介入，會回傳 error 說明結果可能不完整"}, d.askSession)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "get_status", Description: "查詢 session 目前狀態與累積回覆內容"}, d.getStatus)
-	gomcp.AddTool(s, &gomcp.Tool{Name: "respond_permission", Description: "回覆待授權的工具請求（allow_once/deny_once）"}, d.respondPermission)
-	gomcp.AddTool(s, &gomcp.Tool{Name: "set_permission_mode", Description: "切換 session 的權限模式"}, d.setPermissionMode)
+	gomcp.AddTool(s, &gomcp.Tool{Name: "respond_permission", Description: "拒絕待授權的工具請求（deny_once）。允許只能由使用者在畫面上按，AI 不能代答"}, d.respondPermission)
+	gomcp.AddTool(s, &gomcp.Tool{Name: "set_permission_mode", Description: "維持或調低 session 的權限模式。調高只能由使用者在畫面上選；工作室 PM 請在 create_worker 指定執行者權限"}, d.setPermissionMode)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "set_model", Description: "切換 session 的 model"}, d.setModel)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "set_effort", Description: "切換 session 的 effort（推理強度）"}, d.setEffort)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "interrupt", Description: "中斷目前執行中的任務"}, d.interrupt)

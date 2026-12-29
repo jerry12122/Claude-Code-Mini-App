@@ -52,7 +52,7 @@ func TestWorkflowMCPBoardVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := gomcp.NewServer(&gomcp.Implementation{Name: "guards", Version: "1"}, nil)
-	registerRoomTools(server, database, "", func(*gomcp.CallToolRequest, string) (string, string, error) { return room.ID, pm.ID, nil })
+	registerRoomTools(server, database, "", func(*gomcp.CallToolRequest, string) (string, string, error) { return room.ID, pm.ID, nil }, true)
 	ct, st := gomcp.NewInMemoryTransports()
 	ss, err := server.Connect(t.Context(), st, nil)
 	if err != nil {

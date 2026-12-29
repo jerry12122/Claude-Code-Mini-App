@@ -15,31 +15,35 @@ function LiveActivity({ activity, state, connected, runStartedAt }) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+  const [open, setOpen] = useState(false);
+  const wideRef = useRef(false); // 工具活動一閃而過，出現過就維持寬度，膠囊才不會忽寬忽窄
   const elapsed = runStartedAt == null ? null : Math.max(0, Math.floor((now - runStartedAt) / 1000));
   const label = !connected ? '連線中斷，等待重連' : activity?.content === 'Claude 還沒有開始回應' ? 'Claude 還沒有開始回應' : activity?.kind === 'thinking' ? '思考中' : activity?.kind === 'tool' ? '執行中' : state === 'STREAMING' ? '正在撰寫回覆' : '處理中';
   const text = connected ? (activity?.content || '').trim() : '';
+  if (text) wideRef.current = true;
   // ponytail: 只顯示目前快照；思考預覽取尾端，讓新進度持續可見。
   const preview = activity?.kind === 'thinking' ? text.slice(-180) : text;
   return (
-    <section aria-label="即時執行狀態" className="shrink-0 bg-ra-bg px-4 sm:px-7 pt-3 pb-2 text-xs text-ra-t3">
-      <div className="flex items-center gap-2 min-w-0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-          className={`h-3.5 w-3.5 shrink-0 text-ra-accent-text ${connected ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true">
-          <path d="M21 12a9 9 0 1 1-6.22-8.56" />
-        </svg>
-        <span role="status" className="min-w-0 truncate font-medium">{label}</span>
-        {elapsed != null && <span role="timer" aria-live="off" className="ml-auto shrink-0 tabular-nums text-ra-t4" title="任務開始後的經過時間（包含等待授權）">{formatElapsed(elapsed)}</span>}
+    <section aria-label="即時執行狀態" className="ra-activity shrink-0 px-3 sm:px-7 pt-1 text-xs text-ra-t3">
+      <div className={'ra-activity-pill' + (wideRef.current ? ' wide' : '')}>
+        <div className="flex h-9 min-w-0 items-center gap-2 px-3.5">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+            className={`h-3.5 w-3.5 shrink-0 text-ra-accent-text ${connected ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-6.22-8.56" />
+          </svg>
+          <span role="status" className="shrink-0 font-medium text-ra-t2">{label}</span>
+          {text && (
+            <button type="button" aria-label="展開或收起目前活動詳情" aria-expanded={open} onClick={() => setOpen(v => !v)}
+              className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded text-left text-ra-t4 hover:text-ra-t2">
+              <span className="min-w-0 flex-1 truncate">{preview}</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+                className={'ra-chevron h-3.5 w-3.5 shrink-0' + (open ? ' rotate-180' : '')} aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+          )}
+          {elapsed != null && <span role="timer" aria-live="off" className="ml-auto shrink-0 tabular-nums text-ra-t4" title="任務開始後的經過時間（包含等待授權）">{formatElapsed(elapsed)}</span>}
+        </div>
+        {open && text && <pre className="ra-mono max-h-32 overflow-auto app-scroll whitespace-pre-wrap break-words px-3.5 pb-3 text-xs leading-relaxed text-ra-t3">{text}</pre>}
       </div>
-      {text && (
-        <details className="group mt-1 ml-[22px] min-w-0">
-          <summary aria-label="展開或收起目前活動詳情" className="flex cursor-pointer list-none items-center gap-2 rounded text-ra-t4 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 [&::-webkit-details-marker]:hidden">
-            <span className="min-w-0 flex-1 truncate group-open:hidden">{preview}</span>
-            <span className="hidden flex-1 group-open:inline">收起詳細內容</span>
-            <span className="ra-chevron shrink-0 group-open:rotate-180" aria-hidden="true">⌄</span>
-          </summary>
-          <pre className="ra-mono mt-2 max-h-32 overflow-auto app-scroll whitespace-pre-wrap break-words text-xs leading-relaxed text-ra-t3">{text}</pre>
-        </details>
-      )}
     </section>
   );
 }
@@ -111,14 +115,12 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     accountOffer, setAccountOffer,
     pluginState, setPluginState,
     sideSupported, sideQuestion, setSideQuestion,
-    mode, setMode,
-    modelSel, setModelSel,
-    effortSel, setEffortSel,
+    mode, modelSel, effortSel,
     histLoaded,
     syncCount,
     tgPaging, historyPaging, loadOlder,
     connected,
-    inputMode, setInputMode,
+    inputMode,
     shellType,
     shellPendingCmd, setShellPendingCmd,
     shellRequest,
@@ -133,6 +135,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     flushPendingModes,
     handleQuotaRefresh,
     commitPermMode,
+    saveSetting,
     online,
     shareEnded,
   } = socket;
@@ -624,16 +627,8 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     }
     if (!copyTextExecCommand(text)) return;
     btn.classList.add('copied');
-    const iconCopy = btn.querySelector('.icon-copy');
-    const iconCheck = btn.querySelector('.icon-check');
-    if (iconCopy) iconCopy.style.display = 'none';
-    if (iconCheck) iconCheck.style.display = '';
     clearTimeout(btn._copyResetTimer);
-    btn._copyResetTimer = setTimeout(() => {
-      btn.classList.remove('copied');
-      if (iconCopy) iconCopy.style.display = '';
-      if (iconCheck) iconCheck.style.display = 'none';
-    }, 2000);
+    btn._copyResetTimer = setTimeout(() => btn.classList.remove('copied'), 2000);
   };
 
   const closeComposerMenus = () => {
@@ -905,13 +900,11 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     }
   };
 
-  /** 僅更新畫面選擇，送出訊息時才會送 set_mode */
-  const handlePermModeDraftChange = (newMode) => {
-    setMode(normalizePermMode(agentType, newMode));
+  const changeSetting = (kind, value) => {
+    if (saveSetting(kind, value)) return true;
+    showToast('連線中斷，設定未變更，請稍後再試', { error: true, duration: 3000 });
+    return false;
   };
-  /** 僅更新畫面選擇，送出訊息時才會送 set_model / set_effort */
-  const handleModelDraftChange = (newModel) => setModelSel(newModel);
-  const handleEffortDraftChange = (newEffort) => setEffortSel(newEffort);
   const handleInterrupt = () => {
     const now = Date.now();
     // 只擋誤觸連點；刻意再按（約 300ms 後）會送第二次 interrupt，後端才強制停止。
@@ -1013,8 +1006,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
   const handleInputModeChange = (newMode) => {
     if (pendingSendRef.current) return;
     const busy = ['THINKING', 'STREAMING', 'AWAITING_CONFIRM', 'AWAITING_INPUT', 'SHELL_RUNNING', 'SHELL_AWAITING_APPROVAL', 'SHELL_EXEC', 'AWAITING_SHELL_CONFIRM'].includes(state);
-    if (busy) return;
-    setInputMode(newMode);
+    if (busy || !changeSetting('input', newMode)) return;
     try {
       localStorage.setItem(inputModeStorageKey(session.id), newMode);
     } catch (_) {}
@@ -1209,7 +1201,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
       )}
 
       {/* 訊息列表 */}
-      <div className="relative flex-1 min-h-0 flex flex-col">
+      <div className="ra-chat-body relative flex-1 min-h-0 flex flex-col">
       <div
         ref={chatScrollRef}
         onScroll={handleChatScroll}
@@ -1218,7 +1210,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
         onPointerDown={markGesture}
         onKeyDown={markGesture}
         style={{ overflowAnchor: 'none' }} /* Telegram：錨點由上面的 JS 負責，各瀏覽器行為一致（含無原生 scroll anchoring 的 iOS WebView） */
-        className="flex-1 min-h-0 overflow-y-auto app-scroll px-4 py-[18px] sm:px-8 sm:py-7 flex flex-col gap-5"
+        className="ra-chat-fade flex-1 min-h-0 overflow-y-auto app-scroll px-4 py-[18px] sm:px-8 sm:py-7 flex flex-col gap-5"
       >
         {!histLoaded && (
           <div className="mt-16 text-center text-sm text-ra-t5">載入對話中…</div>
@@ -1335,9 +1327,9 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             ) : (
               /* Claude — 設計 1a 文件流：頭像列 + 無邊框正文 */
               <div className="bubble-claude w-fit max-w-full min-w-0 flex flex-col gap-3">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className={`flex items-center gap-2 min-w-0 ${agentType === 'telegram' ? '' : 'ra-msg-who'}`}>
                   <div className="flex items-center gap-2">
-                    <span className={`inline-flex items-center justify-center w-[22px] h-[22px] rounded-md shrink-0 ${getAgentBadgeClass(displayAgent, session)}`} aria-hidden>
+                    <span className={`inline-flex items-center justify-center w-[22px] h-[22px] rounded-full shrink-0 ${getAgentBadgeClass(displayAgent, session)}`} aria-hidden>
                       <AgentBadgeIcon agentType={displayAgent} session={session} />
                     </span>
                     <span className="text-[13px] font-bold text-ra-t2">{agentType === 'telegram' && m.author ? m.author : (AGENT_LABEL[displayAgent] || displayAgent || 'Claude')}</span>
@@ -1372,7 +1364,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             )}
             {m.status === 'interrupted' && <div role="status" className="mt-2 text-xs text-amber-500">服務重啟，這段回覆已中斷；請確認內容後再繼續。</div>}
             {(timeLabel || m.role === 'claude' || m.role === 'shell') ? (
-              <div className="mt-0.5 -mb-1 flex items-center gap-1 px-0.5">
+              <div className="ra-msg-meta mt-0.5 -mb-1 flex items-center gap-1 px-0.5">
                 {timeLabel ? (
                   <span className="ra-msg-time text-[10px] leading-none text-ra-t5 tabular-nums select-none" title={String(m.createdAt || '')}>
                     {timeLabel}
@@ -1482,8 +1474,8 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
         <GuestReadOnlyBar snapshot={isSnapshot} ended={shareOver} />
       ) : (
       <div
-        className={`ra-chat-composer shrink-0 px-3 sm:px-7 py-2 sm:py-4 border-t transition-colors duration-200 ${inputMode === 'shell' ? 'bg-ra-bg border-amber-900/40' : 'bg-ra-bg border-ra-line-soft'}`}
-        style={{ paddingBottom: 'calc(0.75rem + var(--ra-safe-bottom, env(safe-area-inset-bottom)))' }}
+        className="ra-chat-composer shrink-0 px-3 sm:px-7 pt-2"
+        style={{ paddingBottom: 'calc(var(--ra-composer-gap, 1.25rem) + var(--ra-safe-bottom, env(safe-area-inset-bottom)))' }}
       >
         <PluginPanel items={pluginItems(pluginState, session.id)} onDismiss={() => setPluginState(pluginDismiss)} />
         {/* 執行中不能排佇列（Shell 執行中等）時仍保留輸入框與草稿，只把送出鈕旁換成停止鈕，版面不跳。 */}
@@ -1614,7 +1606,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                       disabled={sending || isDisabled}
                       aria-label="附加圖片或檔案"
                       title="附加圖片或檔案"
-                      className={sheet ? 'ra-tool-row ra-tool-attach' : 'shrink-0 flex items-center justify-center w-8 h-8 rounded-full text-ra-t3 hover:bg-ra-raised hover:text-violet-300 disabled:opacity-40 transition-colors'}>
+                      className={sheet ? 'ra-tool-row ra-tool-attach' : 'ra-chip shrink-0 w-8 disabled:opacity-40'}>
                       {uploading ? (
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="w-4 h-4 animate-spin motion-reduce:animate-none" aria-hidden="true">
                           <path d="M21 12a9 9 0 1 1-6.22-8.56" />
@@ -1637,7 +1629,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                       compact
                       agentType={agentType}
                       value={mode}
-                      onChange={handlePermModeDraftChange}
+                      onChange={value => changeSetting('mode', normalizePermMode(agentType, value))}
                       disabled={modeSwitchDisabled}
                       title={agentType === 'antigravity' ? 'Antigravity 權限模式' : agentType === 'cursor' ? '權限模式（bypass：Cursor 會加 --force）' : '權限模式'}
                       id="chat-perm-mode"
@@ -1649,7 +1641,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                       compact
                       agentType={agentType}
                       value={modelSel}
-                      onChange={handleModelDraftChange}
+                      onChange={value => changeSetting('model', value)}
                       disabled={modeSwitchDisabled}
                       id="chat-model"
                     />
@@ -1659,7 +1651,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                       sheet={sheet}
                       compact
                       value={effortSel}
-                      onChange={handleEffortDraftChange}
+                      onChange={value => changeSetting('effort', value)}
                       disabled={modeSwitchDisabled}
                       id="chat-effort"
                     />
@@ -1671,7 +1663,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                     {!isGuest && inputMode !== 'shell' && (sheet
                       ? <>{codexControl}{modelControl}{effortControl}{permissionControl}</>
                       : <>{codexControl}{permissionControl}{modelControl}{effortControl}</>)}
-                    {sheet && !sheet.page && !isGuest && inputMode !== 'shell' && <p className="ra-tools-footnote">模型、思考強度與權限將於下次送出套用。</p>}
+                    {sheet && !sheet.page && !isGuest && inputMode !== 'shell' && <p className="ra-tools-footnote">變更會立即儲存，下一則訊息起生效。</p>}
                   </>;
                 }}
               </ComposerTools>
@@ -1691,7 +1683,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                 <button type="button" onClick={() => handleSend()} disabled={!!pendingInput || sending || isDisabled || (!input.trim() && (inputMode === 'shell' || attachments.length === 0)) || (inputMode !== 'shell' && attachments.some(a => a.status !== 'ready'))}
                   aria-label={sendLabel}
                   title={sending ? '送出中…' : inputMode !== 'shell' && attachments.some(a => a.status !== 'ready') ? '請等待附件上傳完成，或移除失敗的附件' : sendLabel + (coarsePointer ? '' : '（Enter）')}
-                  className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-full ${inputMode === 'shell' ? 'bg-amber-700 hover:bg-amber-600' : 'bg-[oklch(0.62_0.19_275)] hover:brightness-110'} disabled:opacity-30 text-white transition-colors text-sm`}>
+                  className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-full ${inputMode === 'shell' ? 'bg-amber-700 hover:bg-amber-600' : 'bg-ra-brand hover:brightness-110'} disabled:opacity-30 text-white transition-colors text-sm`}>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4" aria-hidden="true"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
                 </button>
               </div>
@@ -1770,10 +1762,27 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
 
 const EDIT_TOOL_NAMES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
+/** 獨立審查的白話說明：這個動作要做什麼、為什麼要使用者決定。授權卡與密文核准卡共用。 */
+function ReviewNote({ review }) {
+  if (!review || (!review.summary && !review.reason)) return null;
+  return (
+    <div className="mb-2 text-sm break-words text-ra-t1">
+      {review.summary && <div className="font-semibold">{review.summary}</div>}
+      {review.reason && <div className="mt-1"><span className="text-ra-t3">為什麼問你：</span>{review.reason}</div>}
+    </div>
+  );
+}
+
+/** 原始內容：有審查的白話說明才收起來；沒有就攤開，否則使用者不知道自己在核准什麼。 */
+function RawAction({ review, children }) {
+  if (!review?.summary) return children;
+  return <details className="ra-raw-action"><summary>看完整內容</summary>{children}</details>;
+}
+
 /** 授權面板的單一工具：Bash 顯示完整指令，編輯類顯示檔名與內容，其餘退回格式化 JSON。長內容可捲動。 */
 function PermToolDetail({ tool }) {
   const input = tool.tool_input && typeof tool.tool_input === 'object' ? tool.tool_input : null;
-  const preCls = 'mt-1 max-h-40 overflow-auto app-scroll rounded bg-gray-900/60 px-2.5 py-2 text-xs font-mono text-gray-200 whitespace-pre-wrap break-words';
+  const preCls = 'ra-ask-code mt-2 app-scroll';
   let body = null;
   if (input && typeof input.command === 'string') {
     body = <pre className={preCls}>{input.command}</pre>;
@@ -1781,7 +1790,7 @@ function PermToolDetail({ tool }) {
     const text = input.new_string ?? input.content ?? '';
     body = (
       <>
-        <div className="mt-1 text-xs font-mono text-gray-400 break-all">{input.file_path}</div>
+        <div className="mt-1 text-xs font-mono text-ra-t2 break-all">{input.file_path}</div>
         {text ? <pre className={preCls}>{String(text)}</pre> : null}
       </>
     );
@@ -1789,9 +1798,16 @@ function PermToolDetail({ tool }) {
     body = <pre className={preCls}>{JSON.stringify(input, null, 2)}</pre>;
   }
   return (
-    <div className="mb-2">
-      <div className="text-gray-300 text-xs font-mono font-semibold">{tool.tool_name}</div>
+    <div>
+      <ReviewNote review={tool.review} />
+      <RawAction review={tool.review}>
+      <div data-tool={tool.tool_name} className="text-ra-t3 text-xs font-mono font-semibold">{tool.tool_name}</div>
+      {/* 沒有獨立審查的說明時才用這句；它是 agent 自己寫的，不能當成安全依據，所以標明來源並保留完整指令 */}
+      {!tool.review?.summary && typeof input?.description === 'string' && input.description.trim() && (
+        <div className="ra-ask-note mt-1 text-sm text-ra-t1 break-words">AI 的說明：{input.description}</div>
+      )}
       {body}
+      </RawAction>
     </div>
   );
 }
@@ -1899,7 +1915,7 @@ function QueuedMessages({ items, paused, taskReportWaiting = false, pauseReason 
             <button type="button" onClick={() => onBatch?.(batchItems)}
               disabled={!connected || isEditing || pendingId != null || batching}
               style={{ minHeight: 24 }}
-              className="px-2 py-0.5 rounded bg-[oklch(0.62_0.19_275)] hover:brightness-110 disabled:opacity-40 text-white font-medium">
+              className="px-2 py-0.5 rounded bg-ra-brand hover:brightness-110 disabled:opacity-40 text-white font-medium">
               {batching ? '安排中…' : '一起送'}
             </button>
           )}
@@ -1907,7 +1923,7 @@ function QueuedMessages({ items, paused, taskReportWaiting = false, pauseReason 
             <QueueResumeButton onClick={onResume}
               disabled={!connected || isEditing || batching || pendingId != null}
               style={{ minHeight: 44, minWidth: 44 }}
-              className="px-2 py-0.5 rounded bg-[oklch(0.62_0.19_275)] hover:brightness-110 text-white" />
+              className="px-2 py-0.5 rounded bg-ra-brand hover:brightness-110 text-white" />
           )}
         </div>
       </div>
@@ -2107,7 +2123,8 @@ function ChatImageLightbox({ src, svg, onClose }) {
           e.stopPropagation();
           onClose();
         }}
-        className="absolute top-4 right-4 z-[210] flex items-center justify-center w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 text-white transition-colors cursor-pointer select-none"
+        style={{ top: 'calc(1rem + var(--tg-content-safe-top, 0px))' }}
+        className="absolute right-4 z-[210] flex items-center justify-center w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 text-white transition-colors cursor-pointer select-none"
         aria-label="關閉"
         title="關閉 (Esc)"
       >

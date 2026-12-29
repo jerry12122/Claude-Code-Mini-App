@@ -6,6 +6,8 @@ A plugin is a folder containing a program that runs in the background after the 
 The format is Claude Code's own [plugin](https://code.claude.com/docs/en/plugins-reference) and
 [command hook](https://code.claude.com/docs/en/hooks) format, with no MINIAPP-specific fields.
 
+If you only want to change the UI colours, a plugin can contain nothing but themes; see [Custom themes](#custom-themes).
+
 MINIAPP runs plugins itself instead of going through the agent CLI, so they work in Claude, Codex, Cursor, Antigravity and Kiro ACP sessions alike.
 
 > **A plugin has the permissions of the server's account and sees every message you send.** Only install and enable plugins you trust.
@@ -59,12 +61,59 @@ Edits take effect on the next message; no restart needed. For a complete example
 
 ```
 plugins/<name>/
-  hooks/hooks.json              required
+  hooks/hooks.json              required, unless the plugin only has themes
+  themes/<theme>.json           optional; UI themes
   .claude-plugin/plugin.json    optional; its description is shown in Settings
   (your program)
 ```
 
 `<name>` may only contain lowercase letters, digits and `-`, up to 64 characters. Folders that don't match are ignored.
+
+## Custom themes
+
+1. Create `plugins/my-theme/themes/night.json`:
+
+   ```json
+   {
+     "name": "Night",
+     "base": "apple",
+     "dark": {
+       "background": "#10131c",
+       "surface": "#1a1f2c",
+       "text": "#eef1f8",
+       "accent": "#f2a65a"
+     }
+   }
+   ```
+
+2. Pick "Night" under Settings → 外觀 (Appearance) → 風格 (Style). After editing the file, reopen that page or reload to see the change.
+
+To install someone else's theme, put the whole folder in `plugins/`; to remove it, delete the folder. Themes do not need to be enabled on the 外掛 (Plugins) page. Each device remembers its own choice.
+Two complete examples are in `docs/examples/plugins/theme-pack/`.
+
+| Field | Content |
+|---|---|
+| `name` | Name shown in Settings, up to 40 characters; defaults to the file name |
+| `base` | The style to build on: `default`, `apple` or `glass`. Defaults to `default` |
+| `dark`, `light` | Colours for each mode. At least one is required; a missing mode keeps the look of the base style |
+| `radius` | Optional, 0 to 28. Cards, dialogs and the input box use this value; buttons and fields use 60% of it. Round icons and status labels do not change |
+| `opacity` | Optional, 0.3 to 1, `glass` only. Opacity of the header, sidebar and input box |
+
+Colours allowed in `dark` and `light`, always written as `#rrggbb`:
+
+| Colour | Used for |
+|---|---|
+| `background` (required) | Page background |
+| `surface` (required) | Cards, sidebar, input box |
+| `text` (required) | Text; secondary text, borders and greys are derived from it and the backgrounds |
+| `accent` (required) | Primary buttons, links and selected states |
+| `glow1`, `glow2`, `glow3` (optional) | The three glows behind liquid glass: top left, bottom right, top right |
+
+- **Legibility comes first**: a theme is rejected if `text` has less than 7:1 contrast with the backgrounds. If `accent` is too bright, button fills are darkened and accent text is adjusted automatically.
+- Dark backgrounds must be dark enough and light ones light enough. Status colours (warning, danger, running) and agent icon colours cannot be changed, so permission cards stay recognisable.
+- A theme file is only read as colours and numbers. It cannot contain CSS, images or code. For finer changes, use the custom CSS field in Settings → 外觀 (Appearance).
+- If a file has a mistake, the style setting lists the file and the reason. If the theme in use breaks, the last working version stays on screen.
+- Theme file names follow the same rule as folder names: lowercase letters, digits and `-`.
 
 ## How plugins run
 
@@ -137,5 +186,5 @@ If your plugin calls `claude -p`, add `--setting-sources ""` so it doesn't trigg
 
 ## Where the code lives
 
-`internal/plugins` (loading and running), `internal/ws/conn_plugins.go` (triggering), `internal/api/plugins.go` (settings API),
+`internal/plugins` (loading and running; themes in `theme.go`), `internal/static/js/core/skin.js` (applying themes), `internal/ws/conn_plugins.go` (triggering), `internal/api/plugins.go` (settings API),
 `internal/static/js/chat/PluginPanel.js` (panel). For design rationale, see the Spectra change `claude-hook-plugins` (in Chinese).

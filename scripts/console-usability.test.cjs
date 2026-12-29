@@ -109,10 +109,13 @@ const shared = fs.readFileSync(path.join(root, 'js/ui/uiAtoms.js'), 'utf8')
   + '\n' + fs.readFileSync(path.join(root, 'js/hooks/quotaMetrics.js'), 'utf8');
 const quotaContext = vm.createContext({});
 const core = fs.readFileSync(path.join(root, 'js/core/core.js'), 'utf8');
-const stateStart = core.indexOf('function sessionStateChipClass(');
+const stateStart = core.indexOf('const sessionStateIsRunning =');
 vm.runInContext(core.slice(stateStart, core.indexOf('\n}', stateStart) + 2), quotaContext);
-assert.match(quotaContext.sessionStateChipClass('STREAMING'), /text-sky-200/);
-for (const state of ['SHELL_RUNNING', 'SHELL_EXEC', 'UNKNOWN']) {
+// 執行中一律 run 色；warn 色只留給等使用者處理與未知狀態
+for (const state of ['THINKING', 'STREAMING', 'SHELL_RUNNING', 'SHELL_EXEC']) {
+  assert.match(quotaContext.sessionStateChipClass(state), /text-ra-run/);
+}
+for (const state of ['AWAITING_CONFIRM', 'AWAITING_INPUT', 'UNKNOWN']) {
   assert.match(quotaContext.sessionStateChipClass(state), /text-ra-warn/);
 }
 for (const name of ['extractMaxQuotaPercent', 'quotaTextColorClass', 'quotaBarTone']) {

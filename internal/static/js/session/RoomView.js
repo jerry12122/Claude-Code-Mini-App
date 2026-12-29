@@ -29,7 +29,7 @@ function RoomMemberChip({ member, onOpen, compact = false, filter }) {
       className={'room-member-chip flex min-h-11 shrink-0 max-w-[16rem] items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left hover:bg-ra-raised ' +
         (filter && filter.pressed ? 'border-violet-400/70 bg-violet-500/15' : 'border-ra-line-soft bg-ra-card')}
     >
-      <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${getAgentBadgeClass(chip.agentType)}`} aria-hidden="true">
+      <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${getAgentBadgeClass(chip.agentType)}${dotClass === 'ra-status-dot running' ? ' ra-agent-run' : ''}`} aria-hidden="true">
         <AgentBadgeIcon agentType={chip.agentType} />
       </span>
       <span className="flex min-w-0 flex-col leading-tight">
@@ -616,7 +616,7 @@ function RoomView({ roomId, sessions, onClose, onOpenSession }) {
             aria-valuenow={boardWidthPx != null ? Math.round(boardWidthPx) : undefined}
             aria-valuemin={ROOM_BOARD_WIDTH_MIN}
             title="拖曳調整工作概況寬度（雙擊重設）"
-            className="room-board-resizer group relative w-1.5 shrink-0 cursor-col-resize select-none touch-none bg-transparent hover:bg-[oklch(0.62_0.19_275_/15%)]"
+            className="room-board-resizer group relative w-1.5 shrink-0 cursor-col-resize select-none touch-none bg-transparent hover:bg-ra-brand/15"
             onMouseDown={handleBoardResizeStart}
             onTouchStart={handleBoardResizeStart}
             onDoubleClick={resetBoardWidth}

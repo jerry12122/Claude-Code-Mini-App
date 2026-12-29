@@ -114,7 +114,7 @@ test('鍵盤開啟時版面釘在 visual viewport，標題不被捲走', () => {
 
 test('輸入區下方間距改讀 --ra-safe-bottom', () => {
   const chat = fs.readFileSync(path.join(__dirname, '../internal/static/js/chat/ChatView.js'), 'utf8');
-  assert.match(chat, /paddingBottom: 'calc\(0\.75rem \+ var\(--ra-safe-bottom, env\(safe-area-inset-bottom\)\)\)'/);
+  assert.match(chat, /paddingBottom: 'calc\(var\(--ra-composer-gap, 1\.25rem\) \+ var\(--ra-safe-bottom, env\(safe-area-inset-bottom\)\)\)'/);
 });
 
 // iOS 從 PWA 開出的內嵌瀏覽器有工具列；直接用 100vh 會讓輸入框被工具列蓋住、整頁可以上下滑。

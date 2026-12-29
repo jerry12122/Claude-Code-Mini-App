@@ -127,31 +127,57 @@ tests:
 -->
 
 ---
-### Requirement: Interpreters need user approval
+### Requirement: Commands using a secret need review or approval
 
-A launcher that runs an interpreter, such as `sudo bash` or `env python`, SHALL require approval as well. When the executable's base name, ignoring case and a trailing `.exe`, is in a fixed set of interpreters and shells, `run_with_secret` SHALL NOT start the process until the user approves the exact command in the approval card. The first call SHALL return `status` `approval_pending` with an `approval_id` and show the card. After the user approves, a call that repeats the same command and passes that `approval_id` SHALL run once. A denied or expired approval SHALL return `status` `denied`.
+`run_with_secret` SHALL NOT start any process until one of these holds: the same purpose was already approved for that secret, the independent review allows it, or the user approves it in the approval card.
 
-#### Scenario: Interpreter first call
+The review SHALL run only when `claudeAutoAllowAsk` is on. It SHALL receive the exact command, the recent conversation, and the source files the command names, and SHALL NOT receive secret values. A named file that is not source code, is too large, or cannot be read SHALL be reported to the review as missing. If a reviewed file changes before the process starts, the review SHALL NOT count. A review that fails SHALL count as not allowed, and after the user refuses a command for a secret, later commands using that secret SHALL be decided by the user until they approve one.
 
-- **WHEN** an agent calls `run_with_secret` with executable `python`
-- **THEN** the result SHALL have `status` `approval_pending` with an `approval_id`, an approval card SHALL be shown, and no process SHALL start
+Otherwise the call SHALL return `status` `approval_pending` with an `approval_id` and show a card with the agent's optional `description`, the exact command, and what a remembered approval would cover. A denied or expired approval SHALL return `status` `denied`.
+
+The user SHALL be able to approve once or approve the purpose. Approving once SHALL allow one run of the exact command with that `approval_id`. Approving the purpose SHALL allow later runs without a card for the same session, secret value, injection mode, working directory, and purpose, until the secret expires, is revoked, or is replaced. The card SHALL NOT offer purpose approval for a single-use secret or for a command whose purpose cannot be determined.
+
+The purpose SHALL be: for an interpreter given a script file as its first argument, that file and its content; for any other interpreter or launcher use, arbitrary execution, stated as such on the card; for network tools, the destination and options, ignoring only URL paths and JSON values; for other executables, the executable plus the hosts of any URL arguments. An executable named by path SHALL also be bound to its content.
+
+#### Scenario: First use of any command
+
+- **WHEN** an agent calls `run_with_secret` with executable `python` or `curl` for the first time
+- **THEN** the result SHALL have `status` `approval_pending` with an `approval_id`, an approval card SHALL be shown, and no process SHALL start, unless the review allows it
+
+#### Scenario: Reviewed script runs without a card
+
+- **GIVEN** the switch is on and `python check.py` only sends the secret to the service it belongs to
+- **WHEN** the agent calls `run_with_secret` with it
+- **THEN** the process SHALL start without a card, and an edited `check.py` SHALL be reviewed again
+
+#### Scenario: Script sends the secret elsewhere
+
+- **WHEN** the script posts the secret to an unrelated host, or imports a file that was not provided
+- **THEN** the card SHALL be shown with what it does and why the user is asked
 
 #### Scenario: Approved command runs once
 
-- **GIVEN** an approved `approval_id` for command C
+- **GIVEN** an `approval_id` approved once for command C
 - **WHEN** the agent repeats C with that `approval_id`
 - **THEN** the process SHALL run, and a further call with the same `approval_id` SHALL return `approval_pending` with a new approval
 
-#### Scenario: Changed command does not reuse approval
+#### Scenario: Changed command does not reuse a one-time approval
 
-- **GIVEN** an approved `approval_id` for command C
+- **GIVEN** an `approval_id` approved once for command C
 - **WHEN** the agent passes that `approval_id` with different `args`
 - **THEN** the tool SHALL NOT run it and SHALL require a new approval
 
-#### Scenario: Non-interpreter needs no approval
+#### Scenario: Approved purpose is not asked again
 
-- **WHEN** an agent runs an executable that is not in the interpreter set
-- **THEN** the process SHALL start without an approval card
+- **GIVEN** the user approved the purpose of `curl https://a.example/1`
+- **WHEN** the agent runs `curl https://a.example/2` with the same secret
+- **THEN** the process SHALL start without a card, and `curl https://evil.example/` SHALL require a new approval
+
+#### Scenario: Replaced secret needs new approval
+
+- **GIVEN** an approved purpose for secret `token-1`
+- **WHEN** a new value is stored as `token-1` and the same command is run
+- **THEN** the tool SHALL require a new approval
 
 
 <!-- @trace

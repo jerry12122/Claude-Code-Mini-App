@@ -43,6 +43,9 @@ func (h *wsConn) sendInitialSync(entry *connEntry) bool {
 		ShellType:      syncData.ShellType,
 		ShellPending:   syncData.ShellPendingCmd,
 	}
+	if !h.isGuest {
+		syncMsg.Settings = &sessionSettings{PermissionMode: h.sess.PermissionMode, Model: h.sess.Model, Effort: h.sess.Effort}
+	}
 	if h.quotaSvc != nil && agent.IsEnabled(h.agentType) {
 		q := h.quotaSvc.Get(h.quotaKey())
 		p := q.ToPayload()

@@ -92,6 +92,9 @@ func (h *TasksHandler) Create(c *fiber.Ctx) error {
 	if err := c.BodyParser(&body); err != nil {
 		return jsonErr(c, 400, "無效的任務資料")
 	}
+	if err := forbidAgentRaise(c, body.AgentType, body.PermissionMode, nil); err != nil {
+		return err
+	}
 	task, err := ws.CreateRoomTask(h.db, roomID, ws.CreateRoomTaskInput{
 		Title: body.Title, Goal: body.Goal, UserText: body.UserText, AgentType: body.AgentType,
 		Model: body.Model, Effort: body.Effort, PermissionMode: body.PermissionMode,

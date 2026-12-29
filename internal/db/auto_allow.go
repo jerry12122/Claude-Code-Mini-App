@@ -16,6 +16,7 @@ const (
 
 // AutoAllow 是一次自動允許的稽核紀錄，與回覆正文分開存放。
 type AutoAllow struct {
+	Note    string `json:"note,omitempty"` // 為什麼可以不問就放行
 	Tool    string `json:"tool"`
 	Content string `json:"content"`
 	At      string `json:"at"`
@@ -72,6 +73,7 @@ func TruncateAutoAllowsForGuest(items []AutoAllow) []AutoAllow {
 	out := make([]AutoAllow, len(items))
 	for i, item := range items {
 		item.Content = truncateRunesMax(item.Content, AutoAllowGuestMax)
+		item.Note = truncateRunesMax(item.Note, AutoAllowGuestMax)
 		out[i] = item
 	}
 	return out

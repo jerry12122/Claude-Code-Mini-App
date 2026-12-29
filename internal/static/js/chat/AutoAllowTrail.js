@@ -27,7 +27,7 @@ function AutoAllowTrail({ items, messageId }) {
       <div className="ra-auto-allow-body mt-1 max-h-48 overflow-auto app-scroll rounded-md border border-ra-line-soft bg-ra-sunken px-2 py-1.5">
         {list.map((item, i) => (
           <div key={`${item.at || ''}-${i}`} className={i > 0 ? 'mt-2 border-t border-ra-line-soft pt-2' : ''}>
-            <div className="text-[11px] text-ra-t5">{item.tool || ''}</div>
+            <div className="text-[11px] text-ra-t5 break-words">{item.tool || ''}{item.note ? `　${item.note}` : ''}</div>
             <pre className="ra-mono mt-0.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-ra-t3 select-text">{item.content || ''}</pre>
           </div>
         ))}

@@ -420,3 +420,43 @@ func Push(workDir string) (string, error) {
 	}
 	return writeOutput(workDir, 90*time.Second, "-c", "remote."+upstream[0]+".mirror=false", "push", "--no-follow-tags", "--", upstream[0], "HEAD:"+upstream[1])
 }
+
+// Root 回傳 dir 所在工作樹的根目錄；不是 git 專案時回傳空字串。
+func Root(dir string) string {
+	out, _, err := runGit(dir, queryTimeout, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return ""
+	}
+	return filepath.FromSlash(strings.TrimSpace(out))
+}
+
+// PathState 是刪掉一個路徑時，git 找不找得回來。
+type PathState struct {
+	Tracked   bool // 有檔案在版本控制裡
+	Changed   bool // 有還沒提交的修改
+	Untracked bool // 有沒加入版本控制、也沒被忽略的檔案
+	Ignored   bool // 有被忽略的檔案
+}
+
+// StatePath 查 path 在 root 這個工作樹裡的狀態。
+func StatePath(root, path string) (PathState, error) {
+	var st PathState
+	out, _, err := runGit(root, queryTimeout, "--literal-pathspecs", "status", "--porcelain", "-z", "--ignored", "--untracked-files=normal", "--", path)
+	if err != nil {
+		return st, err
+	}
+	for _, item := range strings.Split(out, "\x00") {
+		switch {
+		case item == "":
+		case strings.HasPrefix(item, "??"):
+			st.Untracked = true
+		case strings.HasPrefix(item, "!!"):
+			st.Ignored = true
+		default:
+			st.Changed = true
+		}
+	}
+	tracked, _, err := runGit(root, queryTimeout, "--literal-pathspecs", "ls-files", "-z", "--", path)
+	st.Tracked = tracked != ""
+	return st, err
+}

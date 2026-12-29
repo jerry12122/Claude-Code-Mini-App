@@ -124,4 +124,36 @@ assert.equal(ws.closed, 0, '還沒逾時');
 runDueTimers(1_500);
 assert.equal(ws.closed, 1, '逾時應關閉連線');
 
-console.log('ws liveness checks passed');
+// Telegram：重新登入時網路失敗要自己重試；登入真的失效才停。
+(async () => {
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  Object.assign(context, { isTelegram: true, telegramAuthEnded: false });
+  let online = false;
+  context.ensureTelegramSession = () => (online ? Promise.resolve('t') : Promise.reject(new Error('網路失敗')));
+  const mount = async (id) => {
+    const r = createReact();
+    for (const k of ['useState', 'useRef', 'useEffect', 'useCallback', 'useMemo']) context[k] = r[k].bind(r);
+    context.useLayoutEffect = context.useEffect;
+    timers.clear();
+    context.WebSocket.latest = null;
+    context.useChatSocket({ session: { id, permission_mode: 'default', input_mode: 'agent' }, agentType: 'fakeq' });
+    r.effects.forEach((e) => e());
+    await flush();
+  };
+  await mount('s2');
+  assert.equal(context.WebSocket.latest, null, '還沒登入不應連線');
+  online = true;
+  runDueTimers(3_000);
+  await flush();
+  assert.ok(context.WebSocket.latest, '網路恢復後應自動重連');
+
+  online = false;
+  context.telegramAuthEnded = true;
+  await mount('s3');
+  online = true;
+  runDueTimers(3_000);
+  await flush();
+  assert.equal(context.WebSocket.latest, null, '登入失效後不應再重試');
+
+  console.log('ws liveness checks passed');
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -62,6 +62,36 @@ func TestPluginSettings(t *testing.T) {
 	if guestToken == "" {
 		t.Fatalf("加入分享失敗: %d %v %v", status, share, guest)
 	}
+	// 主題：不必開啟外掛就列得出來，寫壞的附原因；訪客與 agent 不能讀。
+	themes := filepath.Join("plugins", "coach", "themes")
+	if err := os.MkdirAll(themes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for file, body := range map[string]string{
+		"a.json": `{"name":"甲","dark":{"background":"#000000","surface":"#111111","text":"#ffffff","accent":"#ff8800"}}`,
+		"b.json": `{`,
+	} {
+		if err := os.WriteFile(filepath.Join(themes, file), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status, got = m.do("GET", "/settings/themes", "", owner)
+	found, _ := got["themes"].([]any)
+	if status != 200 || len(found) != 2 {
+		t.Fatalf("主題 = %d %v", status, got)
+	}
+	if a, b := found[0].(map[string]any), found[1].(map[string]any); a["id"] != "coach/a" || a["css"] == "" || a["error"] != nil || b["error"] == nil {
+		t.Fatalf("主題 = %v", found)
+	}
+	if status, _ := m.do("GET", "/settings/themes?share="+guestToken, "", ""); status != 403 {
+		t.Errorf("訪客讀主題 = %d，應為 403", status)
+	}
+	if status, _ := m.do("GET", "/settings/themes", "", "agent-token"); status != 403 {
+		t.Errorf("agent 讀主題 = %d，應為 403", status)
+	}
+	if err := os.RemoveAll(themes); err != nil {
+		t.Fatal(err)
+	}
 	for _, method := range []string{"GET", "PUT"} {
 		path := "/settings/plugins"
 		if method == "PUT" {

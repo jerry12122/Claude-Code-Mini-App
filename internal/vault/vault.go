@@ -31,6 +31,7 @@ type Info struct {
 	RemainingSeconds int    `json:"remaining_seconds"`
 	UseCount         int    `json:"use_count"`
 	MaxUses          int    `json:"max_uses"` // 0 表示不限次數
+	Gen              uint64 `json:"-"`        // 每次 Put 都不同；核准綁在這一份上，換新值就失效
 }
 
 type entry struct {
@@ -41,12 +42,14 @@ type entry struct {
 	expires time.Time
 	uses    int
 	maxUses int
+	gen     uint64
 }
 
 // Vault 是密文庫。零值不可用，請用 New。
 type Vault struct {
 	mu    sync.Mutex
 	items map[string]*entry
+	gen   uint64
 	now   func() time.Time
 	g     guard
 }
@@ -97,6 +100,8 @@ func (v *Vault) Put(id, description string, value []byte, ttlSeconds, maxUses in
 		v.wipeLocked(old)
 	}
 	e.expires = v.now().Add(time.Duration(ttlSeconds) * time.Second)
+	v.gen++
+	e.gen = v.gen
 	v.items[id] = e
 	return nil
 }
@@ -156,7 +161,7 @@ func (v *Vault) infoLocked(id string, e *entry) Info {
 	if rem < 0 {
 		rem = 0
 	}
-	return Info{ID: id, Description: e.desc, TTLSeconds: e.ttl, RemainingSeconds: rem, UseCount: e.uses, MaxUses: e.maxUses}
+	return Info{ID: id, Description: e.desc, TTLSeconds: e.ttl, RemainingSeconds: rem, UseCount: e.uses, MaxUses: e.maxUses, Gen: e.gen}
 }
 
 // Info 回傳單筆描述；不存在或已過期回 false。

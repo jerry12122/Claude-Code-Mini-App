@@ -34,6 +34,7 @@ L3  clicheck                                    runner 探測
 L2  claude · codex · cursor · kiroacp ·
     antigravity · kiro                          Agent runner
     plugins                                     Claude Code 格式的外掛
+    cmdguard                                    指令危險判斷與審查
 L1  model · quota · shell · gitinfo · opener ·
     vault · stt                                 領域工具
 L0  agent · db · config · auth · tg · media ·
@@ -107,6 +108,12 @@ L0 套件不得 import 任何其他內部套件。
 
 讀取 `plugins/` 並執行 Claude Code 格式的 command hook（見 `docs/spec/plugins.md`）。子進程一律經 `shell.RunDirect`，
 不自己 `exec.Command`；不得持有 DB，啟用狀態由 `ws`、`api` 讀取後決定要不要執行。
+介面主題（`theme.go`）也在這裡檢查並換算成 CSS 變數；輸出只能由數字組成，不得把主題檔的字串原樣放進 CSS。
+
+### L2 `cmdguard`
+
+判斷 agent 要跑的指令能不能直接放行：固定規則（解析 Bash、查 git 與檔案現況），以及審查用的提示詞與答案解析。
+不自己 spawn（查 git 走 `gitinfo`）、不持有 DB、不知道有哪些 agent；呼叫審查模型的函式由 `ws` 傳進來。看不懂的一律回「不放行」。
 
 ### L3 `clicheck`
 

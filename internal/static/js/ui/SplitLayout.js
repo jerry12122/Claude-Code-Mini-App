@@ -83,7 +83,7 @@ function SplitDivider({ containerRef, ratio, onRatioChange, onReset, orientation
       aria-valuemin={Math.round(SPLIT_RATIO_MIN * 100)}
       aria-valuemax={Math.round(SPLIT_RATIO_MAX * 100)}
       title={isVertical ? '拖曳調整上下高度（雙擊重設為 50/50）' : '拖曳調整兩欄寬度（雙擊重設為 50/50）'}
-      className={`group relative shrink-0 select-none touch-none bg-ra-raised hover:bg-[oklch(0.62_0.19_275_/30%)] transition-colors z-10 ${
+      className={`group relative shrink-0 select-none touch-none bg-ra-raised hover:bg-ra-brand/30 transition-colors z-10 ${
         isVertical ? 'h-1.5 w-full cursor-row-resize' : 'w-1.5 h-full cursor-col-resize'
       }`}
       onMouseDown={onMouseDown}
@@ -230,6 +230,7 @@ function SplitChatContainer({
     <div
       ref={containerRef}
       style={{ '--ra-split-ratio': String(splitRatio) }}
+      data-split={orientation}
       className={`h-full w-full min-w-0 min-h-0 flex ${
         isVertical ? 'flex-col' : 'flex-row'
       } overflow-hidden relative bg-ra-bg`}

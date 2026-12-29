@@ -31,6 +31,7 @@ type wsConn struct {
 	c               *fiberws.Conn
 	connectionCtx   context.Context
 	sessionID       string
+	closeReason     string // 讀取迴圈結束的原因，只給斷線紀錄用
 	tgUserID        int64
 	roomWake        bool
 	mcpAgent        bool

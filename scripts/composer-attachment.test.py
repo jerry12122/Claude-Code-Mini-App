@@ -11,7 +11,7 @@ repo = Path(__file__).resolve().parents[1]
 root = repo / "internal/static"
 styles = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", (root / "index.html").read_text(encoding="utf-8"), re.S))
 tailwind_config = re.search(r"<script>\s*(tailwind.config = .*?)</script>", (root / "index.html").read_text(encoding="utf-8"), re.S)[1]
-files = ["hooks/tabGroups.js", "ui/SplitLayout.js", "core/toast.js", "hooks/composerDrafts.js", "hooks/cliArgs.js", "hooks/messageRows.js", "hooks/autoAllowTrail.js", "hooks/quotaMetrics.js", "hooks/forwardPrompt.js", "ui/icons.js", "ui/uiAtoms.js", "hooks/useChatComposer.js", "chat/AttachmentCards.js", "chat/ChatHeader.js", "chat/AutoAllowTrail.js", "chat/ChatView.js"]
+files = ["hooks/tabGroups.js", "ui/SplitLayout.js", "core/toast.js", "hooks/composerDrafts.js", "hooks/cliArgs.js", "hooks/messageRows.js", "hooks/autoAllowTrail.js", "hooks/quotaMetrics.js", "hooks/forwardPrompt.js", "core/skin.js", "hooks/useSkin.js", "ui/icons.js", "ui/uiAtoms.js", "hooks/useChatComposer.js", "chat/AttachmentCards.js", "chat/ChatHeader.js", "chat/AutoAllowTrail.js", "chat/ChatView.js"]
 if (root / "js/chat/ComposerTools.js").exists():
     files.insert(-1, "chat/ComposerTools.js")
 files.insert(-1, "chat/SessionActionCards.js")
@@ -19,6 +19,9 @@ files[-1:-1] = ["hooks/secretCrypto.js", "hooks/secretPrompts.js", "chat/SecretC
 files.insert(-1, "hooks/quotaResumeBanner.js")
 files.insert(-1, "chat/QuotaResumeBanner.js")
 files[0:0] = ["hooks/useGitStatus.js", "chat/GitControls.js"]
+files[0:0] = ["ui/ErrorBoundary.js", "hooks/pluginMessages.js", "hooks/sideQuestion.js", "hooks/steerRoute.js", "hooks/replyOptions.js",
+              "hooks/voiceSettings.js", "hooks/useVoiceInput.js", "ui/VoiceControls.js", "chat/PluginPanel.js", "chat/ReplyOptions.js",
+              "chat/SideQuestionDialog.js", "chat/AccountSwitchCard.js", "hooks/agentProfiles.js"]
 source = "\n".join((root / "js" / f).read_text(encoding="utf-8") for f in files)
 compiled = subprocess.run(["go", "run", "github.com/evanw/esbuild/cmd/esbuild", "--loader=jsx", "--target=es2020"],
                           input=source, encoding="utf-8", capture_output=True, cwd=repo, check=True).stdout
@@ -28,6 +31,7 @@ const isGuestMode=false, isTMA=false, AGENT_LABEL={claude:'Claude',codex:'Codex'
 const SHARE_TOKEN_FROM_URL='';
 const SESSION_STATE_LABEL={IDLE:'閒置',THINKING:'思考中'};
 function sessionStateChipClass(){return ''}
+function sessionStateIsRunning(){return false}
 function readGuestAuth(){return null}
 function useMediaQuery(query){const [v,s]=useState(()=>matchMedia(query).matches);useEffect(()=>{const m=matchMedia(query),f=()=>s(m.matches);m.addEventListener('change',f);f();return()=>m.removeEventListener('change',f)},[query]);return v}
 function useShareRemaining(){return null}
@@ -68,7 +72,7 @@ function useChatSocket({agentType,showPermModeSelect,showEffortSelect,guest}){
  inputMode,setInputMode,mode,setMode,modelSel,setModelSel,effortSel,setEffortSel,
  histLoaded:false,tgPaging:{},historyPaging:{},loadOlder:()=>{},queue:[],queuePaused:false,
  send,submitInput:async (data,attachment_ids,request_id)=>{wsMessages.push({type:'input',data,attachment_ids,request_id});return {}},
- flushPendingModes,handleQuotaRefresh:()=>{},commitPermMode:()=>true};
+ flushPendingModes,saveSetting,handleQuotaRefresh:()=>{},commitPermMode:()=>true};
 }
 window.tgEvents=new Set();window.tgVisible=false;
 window.Telegram={WebApp:{isVersionAtLeast:()=>true,BackButton:{get isVisible(){return tgVisible},show(){tgVisible=true},hide(){tgVisible=false},onClick(f){tgEvents.add(f)},offClick(f){tgEvents.delete(f)}}}};
@@ -370,7 +374,7 @@ with tempfile.TemporaryDirectory(prefix="composer-check-") as tmp, sync_playwrig
         page.get_by_role("button", name="模型", exact=True).click()
         page.get_by_role("radio", name="Sonnet", exact=True).click()
         expect(page.get_by_role("button", name="模型", exact=True)).to_contain_text("Sonnet")
-        assert page.evaluate("wsMessages.length") == 0
+        assert page.evaluate("wsMessages") == [{"type": "set_model", "model": "sonnet"}]
         page.get_by_role("button", name="關閉聊天工具").click()
         expect(plus).to_be_focused()
         field = page.locator("textarea[data-chat-input]")
@@ -404,22 +408,21 @@ with tempfile.TemporaryDirectory(prefix="composer-check-") as tmp, sync_playwrig
             expect(page.get_by_role('button', name='聊天工具', exact=True)).to_be_focused()
         page.close()
 
-        # Actual draft handlers + useChatSocket's flush callback apply settings only on send.
+        # 設定一選就送出（useChatSocket 的 saveSetting），之後送訊息不重複送。
         page = load(390, 844, True)
-        page.locator('textarea[data-chat-input]').fill('設定於送出套用')
+        page.locator('textarea[data-chat-input]').fill('設定立即儲存')
         page.get_by_role('button', name='聊天工具', exact=True).click()
         expect(page.locator('.ra-chat-header select')).to_have_count(0)
         for label, value in [('模型', 'sonnet'), ('思考強度', 'high'), ('權限', 'bypassPermissions')]:
             page.get_by_role('button', name=label, exact=True).click()
             page.locator(f'input[type=radio][value="{value}"]').click()
         expect(page.get_by_role('button', name='權限', exact=True)).to_have_class(re.compile('danger'))
-        assert page.evaluate('wsMessages.length') == 0
+        assert page.evaluate('wsMessages') == [
+            {'type': 'set_model', 'model': 'sonnet'}, {'type': 'set_effort', 'effort': 'high'}, {'type': 'set_mode', 'mode': 'bypassPermissions'}]
         page.get_by_role('button', name='關閉聊天工具').click()
         page.get_by_role('button', name='送出', exact=True).click()
         page.wait_for_function('wsMessages.some(x=>x.type==="input")')
-        assert page.evaluate('wsMessages.map(x=>x.type)') == ['set_mode', 'set_model', 'set_effort', 'input']
-        assert page.evaluate('wsMessages.slice(0,3)') == [
-            {'type': 'set_mode', 'mode': 'bypassPermissions'}, {'type': 'set_model', 'model': 'sonnet'}, {'type': 'set_effort', 'effort': 'high'}]
+        assert page.evaluate('wsMessages.map(x=>x.type)') == ['set_model', 'set_effort', 'set_mode', 'input']
         page.close()
         page = load(390, 844, True)
         page.get_by_role('button', name='聊天工具', exact=True).click()
@@ -480,7 +483,7 @@ with tempfile.TemporaryDirectory(prefix="composer-check-") as tmp, sync_playwrig
         page.get_by_role("button", name="模型", exact=True).click()
         expect(page.get_by_role("radio", name="custom-model", exact=True)).to_be_checked()
         page.get_by_role("radio", name="預設", exact=True).click()
-        assert page.evaluate("wsMessages.length") == 0
+        expect(page.get_by_role("button", name="模型", exact=True)).to_contain_text("custom-model")
         page.close()
         # An open modal must retain the conversation's scroll position.
         page = load(390, 844, True)

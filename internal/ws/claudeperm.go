@@ -97,8 +97,8 @@ type claudeAsker struct {
 	runCtx      context.Context
 	askQuestion func(context.Context, json.RawMessage) (json.RawMessage, error)
 	askUser     func(ctx context.Context, tools any) bool
-	autoAllow   func() bool
-	audit       func(toolName string, input json.RawMessage)
+	gate        *riskGate // nil 代表每次都問使用者
+	audit       func(toolName string, input json.RawMessage, note string)
 	sem         chan struct{} // 容量 1：同 session 一次只問一題（pendingPerms 每個 session 只有一格）
 
 	mu       sync.Mutex
@@ -108,13 +108,13 @@ type claudeAsker struct {
 var claudeAskers sync.Map // sessionID → *claudeAsker
 
 // registerClaudeAsker 登記本 run 的授權通道；runCtx 取消（使用者中斷）時正在等待的詢問一併解除。
-// autoAllow 在每次詢問時呼叫，為真則不取得信號量、不呼叫 askUser，直接回允許。
+// gate 在每次詢問時先判斷，放行就不取得信號量、不呼叫 askUser，直接回允許。
 // audit 在自動允許時呼叫；可為 nil（仍允許）。askUser／askQuestion 的 nil 與過去相同。
-func registerClaudeAsker(sessionID string, runCtx context.Context, askUser func(context.Context, any) bool, askQuestion func(context.Context, json.RawMessage) (json.RawMessage, error), autoAllow func() bool, audit func(toolName string, input json.RawMessage)) (a *claudeAsker, unregister func()) {
+func registerClaudeAsker(sessionID string, runCtx context.Context, askUser func(context.Context, any) bool, askQuestion func(context.Context, json.RawMessage) (json.RawMessage, error), gate *riskGate, audit func(toolName string, input json.RawMessage, note string)) (a *claudeAsker, unregister func()) {
 	a = &claudeAsker{
 		runCtx:      runCtx,
 		askQuestion: askQuestion,
-		autoAllow:   autoAllow,
+		gate:        gate,
 		audit:       audit,
 		askUser: func(ctx context.Context, tools any) bool {
 			c, cancel := context.WithCancel(ctx)
@@ -140,12 +140,24 @@ func AskClaudePermission(ctx context.Context, sessionID, toolName string, input 
 }
 
 func (a *claudeAsker) ask(ctx context.Context, toolName string, input json.RawMessage, toolUseID string) (bool, string) {
-	// 早於信號量與 askUser：不登記待決權限、不改 session 狀態、不廣播、不發通知。
-	if a.autoAllow != nil && a.autoAllow() {
-		if a.audit != nil {
-			a.audit(toolName, input)
+	// 早於信號量與 askUser：放行時不登記待決權限、不改 session 狀態、不廣播、不發通知。
+	var review *agent.PermissionReview
+	if a.gate != nil {
+		c, cancel := context.WithCancel(ctx)
+		stop := context.AfterFunc(a.runCtx, cancel) // 使用者中斷這一輪時，審查也跟著停
+		res := a.gate.check(c, toolName, input)
+		stop()
+		cancel()
+		if a.runCtx.Err() != nil || ctx.Err() != nil {
+			return false, "已取消"
 		}
-		return true, ""
+		if res.allow {
+			if a.audit != nil {
+				a.audit(toolName, input, res.note)
+			}
+			return true, ""
+		}
+		review = res.review
 	}
 	select {
 	case a.sem <- struct{}{}:
@@ -154,7 +166,7 @@ func (a *claudeAsker) ask(ctx context.Context, toolName string, input json.RawMe
 		return false, "已取消"
 	}
 	// 與 Claude 既有 denial 同形（tool_name／tool_use_id／tool_input），前端授權面板不用分辨來源。
-	tools := []agent.PermissionDenial{{ToolName: toolName, ToolUseID: toolUseID, ToolInput: input}}
+	tools := []agent.PermissionDenial{{ToolName: toolName, ToolUseID: toolUseID, ToolInput: input, Review: review}}
 	allow := a.askUser(ctx, tools)
 	if ctx.Err() != nil {
 		return false, "已取消"
@@ -162,6 +174,9 @@ func (a *claudeAsker) ask(ctx context.Context, toolName string, input json.RawMe
 	a.mu.Lock()
 	a.answered[toolUseID] = true
 	a.mu.Unlock()
+	if a.gate != nil {
+		a.gate.answered(allow, review, toolName, input)
+	}
 	if !allow {
 		return false, "使用者拒絕了此操作"
 	}
@@ -188,28 +203,10 @@ func (a *claudeAsker) dropAnswered(ds []agent.PermissionDenial) []agent.Permissi
 
 const claudeAskSummaryMax = 200
 
-// claudeAutoAllow 判斷這次詢問要不要直接允許。pm 是 run 建立時的權限模式，不中途重讀。
-// 只有 bypassPermissions 會讀設定；讀取失敗視為關並寫 log。
-func claudeAutoAllow(pm string, read func() (bool, error)) bool {
-	if pm != "bypassPermissions" {
-		return false
-	}
-	if read == nil {
-		slog.Warn("[ws] 讀取 claudeAutoAllowAsk 失敗，改走詢問", "err", "未提供讀取函式")
-		return false
-	}
-	on, err := read()
-	if err != nil {
-		slog.Warn("[ws] 讀取 claudeAutoAllowAsk 失敗，改走詢問", "err", err)
-		return false
-	}
-	return on
-}
-
-// claudeAskSummary：Bash 取 command，其他工具取壓縮後的 input JSON，超過 200 字元加省略標記。
+// claudeAskSummary：Bash 與 PowerShell 取 command，其他工具取壓縮後的 input JSON，超過 200 字元加省略標記。
 func claudeAskSummary(toolName string, input json.RawMessage) string {
 	text := compactJSON(input)
-	if toolName == "Bash" {
+	if toolName == "Bash" || toolName == "PowerShell" {
 		var body struct {
 			Command *string `json:"command"`
 		}
@@ -231,9 +228,9 @@ func compactJSON(input json.RawMessage) string {
 	return buf.String()
 }
 
-// claudeAskStoredContent 是畫面要保存的完整內容：Bash 取命令原文，其他工具取排版過的 input JSON。
+// claudeAskStoredContent 是畫面要保存的完整內容：Bash 與 PowerShell 取命令原文，其他工具取排版過的 input JSON。
 func claudeAskStoredContent(toolName string, input json.RawMessage) string {
-	if toolName == "Bash" {
+	if toolName == "Bash" || toolName == "PowerShell" {
 		var body struct {
 			Command *string `json:"command"`
 		}
@@ -260,14 +257,14 @@ func prettyJSON(input json.RawMessage) string {
 type claudeAskAudit struct {
 	sessionID string
 	mu        sync.Mutex
-	save      func(toolName, content string)
+	save      func(toolName, note, content string)
 }
 
 func newClaudeAskAudit(sessionID string) *claudeAskAudit {
 	return &claudeAskAudit{sessionID: sessionID}
 }
 
-func (a *claudeAskAudit) bindSave(save func(toolName, content string)) {
+func (a *claudeAskAudit) bindSave(save func(toolName, note, content string)) {
 	if a == nil {
 		return
 	}
@@ -276,17 +273,17 @@ func (a *claudeAskAudit) bindSave(save func(toolName, content string)) {
 	a.mu.Unlock()
 }
 
-func (a *claudeAskAudit) record(toolName string, input json.RawMessage) {
+func (a *claudeAskAudit) record(toolName string, input json.RawMessage, note string) {
 	if a == nil {
 		return
 	}
 	summary := claudeAskSummary(toolName, input)
-	slog.Info("[ws] claude ask 已自動允許", "session", a.sessionID, "tool", toolName, "summary", summary)
+	slog.Info("[ws] claude ask 已自動允許", "session", a.sessionID, "tool", toolName, "why", note, "summary", summary)
 	a.mu.Lock()
 	save := a.save
 	a.mu.Unlock()
 	if save == nil {
 		return
 	}
-	save(toolName, claudeAskStoredContent(toolName, input))
+	save(toolName, note, claudeAskStoredContent(toolName, input))
 }

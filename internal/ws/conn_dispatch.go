@@ -24,6 +24,9 @@ func (h *wsConn) handleMsg(msg clientMsg) {
 		h.send(serverMsg{Type: "error", Content: "訪客無法使用 Shell"})
 		return
 	}
+	if h.rejectAgent(msg) {
+		return
+	}
 
 	switch msg.Type {
 	case "room_drain":

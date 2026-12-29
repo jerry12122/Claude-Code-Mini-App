@@ -27,6 +27,7 @@ func (h *wsConn) readLoop() {
 	for {
 		_, raw, err := h.c.ReadMessage()
 		if err != nil {
+			h.closeReason = err.Error()
 			break
 		}
 
@@ -136,6 +137,7 @@ func (h *wsConn) onSetInputMode(msg clientMsg) {
 		return
 	}
 	h.broadcast(serverMsg{Type: "input_mode_changed", Value: mode, ShellType: shellTypeString()})
+	NotifySessionsChanged()
 }
 
 func (h *wsConn) onShellRun(msg clientMsg) {
@@ -194,7 +196,7 @@ func (h *wsConn) onShellApprove(msg clientMsg) {
 
 func (h *wsConn) onAllowOnce(msg clientMsg) {
 	// kiroacp 互動式授權：解析 pending 而非重跑。
-	if permResolve(h.sessionID, true) {
+	if msg.Remember && permAllowTurn(h.sessionID) || permResolve(h.sessionID, true) {
 		return
 	}
 	if !h.isClaude {
@@ -294,6 +296,16 @@ func (h *wsConn) onDenyOnce(msg clientMsg) {
 	})
 }
 
+// settingSaved：會話設定寫入後通知清單重抓，切走再切回來才會看到新值。
+// 只在會話本來就閒置時廣播閒置，否則畫面會誤以為任務已結束。看 DB 而不是 taskIsActive：
+// 回完話但程序未退出（lingering）也算閒置，MCP 靠這則 status 收尾。
+func (h *wsConn) settingSaved() {
+	if s, err := h.database.GetSession(h.sessionID); err == nil && s.Status == db.SessionStatusIdle {
+		h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
+	}
+	NotifySessionsChanged()
+}
+
 func (h *wsConn) onSetMode(msg clientMsg) {
 	// 權限模式會寫回會話、影響之後每一回合，畫面只給擁有者，伺服器也要擋。
 	if h.isGuest {
@@ -322,7 +334,7 @@ func (h *wsConn) onSetMode(msg clientMsg) {
 			slog.Info(fmt.Sprintf("[ws] UpdateSessionStatus idle (set_mode): %v", err))
 		}
 	}
-	h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
+	h.settingSaved()
 	slog.Info(fmt.Sprintf("[ws] permission mode: %v", msg.Mode))
 	// 等授權期間排隊的訊息：授權解除後接著跑（非失敗，不暫停）。
 	h.drainIfIdle()
@@ -337,7 +349,7 @@ func (h *wsConn) onSetModel(msg clientMsg) {
 			h.broadcast(serverMsg{Type: "model_update", Model: p})
 		}
 	}
-	h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
+	h.settingSaved()
 	slog.Info(fmt.Sprintf("[ws] model: %v", msg.Model))
 }
 
@@ -349,7 +361,7 @@ func (h *wsConn) onSetEffort(msg clientMsg) {
 	if err := h.database.UpdateEffort(h.sessionID, strings.TrimSpace(msg.Effort)); err != nil {
 		slog.Info(fmt.Sprintf("[ws] UpdateEffort: %v", err))
 	}
-	h.broadcast(serverMsg{Type: "status", Value: idleUIStatus(h.database, h.sessionID)})
+	h.settingSaved()
 	slog.Info(fmt.Sprintf("[ws] effort: %v", msg.Effort))
 }
 

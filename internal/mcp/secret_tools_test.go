@@ -89,6 +89,20 @@ func (e *secretEnv) run(in runWithSecretIn) (runWithSecretOut, error) {
 	return out, err
 }
 
+// runApproved 等同使用者按了「核准一次」後 agent 帶 approval_id 重呼叫。
+func (e *secretEnv) runApproved(t *testing.T, in runWithSecretIn) (runWithSecretOut, error) {
+	t.Helper()
+	out, err := e.run(in)
+	if err != nil || out.Status != "approval_pending" {
+		return out, err
+	}
+	if err := ws.DecideCommandApproval(e.s.ID, out.ApprovalID, true, false); err != nil {
+		t.Fatal(err)
+	}
+	in.ApprovalID = out.ApprovalID
+	return e.run(in)
+}
+
 func helperExe(t *testing.T, mode string) string {
 	t.Helper()
 	t.Setenv("MCP_SECRET_HELPER", mode)
@@ -199,25 +213,22 @@ func TestSecretListAndRevoke(t *testing.T) {
 
 // --- run_with_secret ---
 
-func TestSecretRunEnvInjectionRedactsAndNeedsNoApproval(t *testing.T) {
+func TestSecretRunEnvInjectionRedacts(t *testing.T) {
 	e := newSecretEnv(t, "env")
 	e.put(t, "token-1", "hunter2", 300, 0)
-	out, err := e.run(runWithSecretIn{SecretID: "token-1", Executable: helperExe(t, "env"), EnvVar: "API_TOKEN"})
+	out, err := e.runApproved(t, runWithSecretIn{SecretID: "token-1", Executable: helperExe(t, "env"), EnvVar: "API_TOKEN"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.Status != "completed" || out.ExitCode == nil || *out.ExitCode != 0 || out.Stdout != "password is [REDACTED]" {
 		t.Fatalf("out=%+v", out)
 	}
-	if len(ws.PendingCommandApprovals(e.s.ID)) != 0 {
-		t.Fatal("非直譯器不應要求核准")
-	}
 }
 
 func TestSecretRunStdinInjection(t *testing.T) {
 	e := newSecretEnv(t, "stdin")
 	e.put(t, "sudo-main", "hunter2", 300, 0)
-	out, err := e.run(runWithSecretIn{SecretID: "sudo-main", Executable: helperExe(t, "stdin"), Stdin: true})
+	out, err := e.runApproved(t, runWithSecretIn{SecretID: "sudo-main", Executable: helperExe(t, "stdin"), Stdin: true})
 	if err != nil || out.Status != "completed" || !strings.HasPrefix(out.Stdout, "got:[REDACTED]") {
 		t.Fatalf("out=%+v err=%v", out, err)
 	}
@@ -243,7 +254,7 @@ func TestSecretRunInvalidInjectionMode(t *testing.T) {
 
 func TestSecretRunSecretRequired(t *testing.T) {
 	e := newSecretEnv(t, "missing")
-	out, err := e.run(runWithSecretIn{SecretID: "absent", Executable: helperExe(t, "env"), EnvVar: "API_TOKEN"})
+	out, err := e.runApproved(t, runWithSecretIn{SecretID: "absent", Executable: helperExe(t, "env"), EnvVar: "API_TOKEN"})
 	if err != nil || out.Status != "secret_required" || !strings.Contains(out.Message, "request_secret") {
 		t.Fatalf("out=%+v err=%v", out, err)
 	}
@@ -252,7 +263,7 @@ func TestSecretRunSecretRequired(t *testing.T) {
 func TestSecretRunArgsAreLiteral(t *testing.T) {
 	e := newSecretEnv(t, "args")
 	e.put(t, "k", "hunter2", 300, 0)
-	out, err := e.run(runWithSecretIn{SecretID: "k", Executable: helperExe(t, "args"), Args: []string{"; rm -rf ~"}, EnvVar: "API_TOKEN"})
+	out, err := e.runApproved(t, runWithSecretIn{SecretID: "k", Executable: helperExe(t, "args"), Args: []string{"; rm -rf ~"}, EnvVar: "API_TOKEN"})
 	if err != nil || out.Stdout != "; rm -rf ~" {
 		t.Fatalf("out=%+v err=%v", out, err)
 	}
@@ -261,7 +272,7 @@ func TestSecretRunArgsAreLiteral(t *testing.T) {
 func TestSecretRunTruncationDropsSecretPrefix(t *testing.T) {
 	e := newSecretEnv(t, "cut")
 	e.put(t, "k", "hunter2", 300, 0)
-	out, err := e.run(runWithSecretIn{SecretID: "k", Executable: helperExe(t, "cut"), EnvVar: "API_TOKEN"})
+	out, err := e.runApproved(t, runWithSecretIn{SecretID: "k", Executable: helperExe(t, "cut"), EnvVar: "API_TOKEN"})
 	if err != nil || !out.Truncated {
 		t.Fatalf("out truncated=%v err=%v", out.Truncated, err)
 	}
@@ -278,7 +289,7 @@ func TestSecretRunTruncationDropsSecretPrefix(t *testing.T) {
 func TestSecretRunSingleUseConsumedAndStillRedacted(t *testing.T) {
 	e := newSecretEnv(t, "once")
 	e.put(t, "once", "hunter2", 300, 1)
-	out, err := e.run(runWithSecretIn{SecretID: "once", Executable: helperExe(t, "env"), EnvVar: "API_TOKEN"})
+	out, err := e.runApproved(t, runWithSecretIn{SecretID: "once", Executable: helperExe(t, "env"), EnvVar: "API_TOKEN"})
 	if err != nil || out.Stdout != "password is [REDACTED]" {
 		t.Fatalf("單次密文用完後輸出仍須遮罩: %+v err=%v", out, err)
 	}
@@ -291,7 +302,7 @@ func TestSecretRunTimeout(t *testing.T) {
 	e := newSecretEnv(t, "timeout")
 	e.put(t, "k", "hunter2", 300, 0)
 	start := time.Now()
-	out, err := e.run(runWithSecretIn{SecretID: "k", Executable: helperExe(t, "sleep"), EnvVar: "API_TOKEN", TimeoutSeconds: 1})
+	out, err := e.runApproved(t, runWithSecretIn{SecretID: "k", Executable: helperExe(t, "sleep"), EnvVar: "API_TOKEN", TimeoutSeconds: 1})
 	if err != nil || out.Status != "timed_out" {
 		t.Fatalf("out=%+v err=%v", out, err)
 	}
@@ -304,13 +315,13 @@ func TestSecretRunWorkdir(t *testing.T) {
 	e := newSecretEnv(t, "wd")
 	e.put(t, "k", "hunter2", 300, 0)
 	exe := helperExe(t, "pwd")
-	out, err := e.run(runWithSecretIn{SecretID: "k", Executable: exe, EnvVar: "API_TOKEN"})
+	out, err := e.runApproved(t, runWithSecretIn{SecretID: "k", Executable: exe, EnvVar: "API_TOKEN"})
 	want, _ := filepath.EvalSymlinks(e.s.WorkDir)
 	got, _ := filepath.EvalSymlinks(out.Stdout)
 	if err != nil || got != want {
 		t.Fatalf("預設工作目錄應是 session 的: got %q want %q err=%v", out.Stdout, want, err)
 	}
-	if _, err := e.run(runWithSecretIn{SecretID: "k", Executable: exe, EnvVar: "API_TOKEN", Workdir: filepath.Join(e.s.WorkDir, "nope")}); err == nil {
+	if _, err := e.runApproved(t, runWithSecretIn{SecretID: "k", Executable: exe, EnvVar: "API_TOKEN", Workdir: filepath.Join(e.s.WorkDir, "nope")}); err == nil {
 		t.Fatal("不存在的工作目錄應回錯誤")
 	}
 }
@@ -335,7 +346,7 @@ func TestSecretRunInterpreterNeedsApprovalThenRunsOnce(t *testing.T) {
 		t.Fatal("核准前不應啟動行程")
 	}
 
-	if err := ws.DecideCommandApproval(e.s.ID, first.ApprovalID, true); err != nil {
+	if err := ws.DecideCommandApproval(e.s.ID, first.ApprovalID, true, false); err != nil {
 		t.Fatal(err)
 	}
 	in.ApprovalID = first.ApprovalID
@@ -361,7 +372,7 @@ func TestSecretRunInterpreterDenied(t *testing.T) {
 	if first.Status != "approval_pending" {
 		t.Fatalf("大小寫與 .exe 應被辨識為直譯器: %+v", first)
 	}
-	_ = ws.DecideCommandApproval(e.s.ID, first.ApprovalID, false)
+	_ = ws.DecideCommandApproval(e.s.ID, first.ApprovalID, false, false)
 	in.ApprovalID = first.ApprovalID
 	if out, _ := e.run(in); out.Status != "denied" {
 		t.Fatalf("out=%+v", out)
@@ -395,7 +406,7 @@ func TestSecretErrorsNeverContainSecret(t *testing.T) {
 	// 過期的密文：錯誤文字不含密文。
 	e.put(t, "short", secret, 1, 0)
 	time.Sleep(1100 * time.Millisecond)
-	out, err := e.run(runWithSecretIn{SecretID: "short", Executable: helperExe(t, "env"), EnvVar: "API_TOKEN"})
+	out, err := e.runApproved(t, runWithSecretIn{SecretID: "short", Executable: helperExe(t, "env"), EnvVar: "API_TOKEN"})
 	blob, _ := json.Marshal(out)
 	if err != nil || out.Status != "secret_required" || strings.Contains(string(blob), secret) {
 		t.Fatalf("out=%s err=%v", blob, err)
@@ -413,15 +424,15 @@ func TestSecretSharedAcrossSessions(t *testing.T) {
 	if err != nil || req.Status != "stored" {
 		t.Fatalf("其他 session 以相同 id 應看到 stored: %+v err=%v", req, err)
 	}
-	_, out, err := a.d.runWithSecret(context.Background(), nil, runWithSecretIn{
-		SessionID: b.ID, SecretID: "shared", Executable: helperExe(t, "env"), EnvVar: "API_TOKEN",
+	out, err := (&secretEnv{d: a.d, s: b}).runApproved(t, runWithSecretIn{
+		SecretID: "shared", Executable: helperExe(t, "env"), EnvVar: "API_TOKEN",
 	})
 	if err != nil || out.Status != "completed" || out.Stdout != "password is [REDACTED]" {
 		t.Fatalf("out=%+v err=%v", out, err)
 	}
 }
 
-// 版本化、帶路徑或被 launcher 包裝的直譯器都要核准；一般指令（含 sudo ls）不受影響。
+// 版本化、帶路徑或被 launcher 包裝的直譯器，用途要寫成「執行任何內容」。
 func TestSecretInterpreterDetection(t *testing.T) {
 	cases := []struct {
 		exe  string

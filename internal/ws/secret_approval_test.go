@@ -32,7 +32,7 @@ func TestApprovalApproveOnceThenNeedsNew(t *testing.T) {
 		t.Fatal("輪詢不應重複建卡")
 	}
 
-	if err := DecideCommandApproval("S1", res.ApprovalID, true); err != nil {
+	if err := DecideCommandApproval("S1", res.ApprovalID, true, false); err != nil {
 		t.Fatal(err)
 	}
 	if done := notes.ofType("command_approval_done"); len(done) != 1 || done[0].Approval.Status != "approved" {
@@ -50,7 +50,7 @@ func TestApprovalApproveOnceThenNeedsNew(t *testing.T) {
 func TestApprovalChangedArgsNeedNewApproval(t *testing.T) {
 	freshSecrets(t)
 	res := RequestCommandApproval("S1", cmdSpec(), "")
-	_ = DecideCommandApproval("S1", res.ApprovalID, true)
+	_ = DecideCommandApproval("S1", res.ApprovalID, true, false)
 	changed := cmdSpec()
 	changed.Args = []string{"-c", "print(2)"}
 	got := RequestCommandApproval("S1", changed, res.ApprovalID)
@@ -63,10 +63,58 @@ func TestApprovalChangedArgsNeedNewApproval(t *testing.T) {
 	}
 }
 
+// 「之後不再問」：同用途直接放行、同用途等待中的卡一起定案；別的 session 與別的用途不受影響。
+func TestApprovalRememberScope(t *testing.T) {
+	freshSecrets(t)
+	if err := secrets.vault.Put("tok", "", []byte("v"), 300, 0); err != nil {
+		t.Fatal(err)
+	}
+	spec := func(code, scope string) CommandSpec {
+		c := cmdSpec()
+		c.Args, c.Scope, c.ScopeLabel = []string{"-c", code}, scope, "說明"
+		return c
+	}
+	a, b := RequestCommandApproval("S1", spec("1", "any"), ""), RequestCommandApproval("S1", spec("2", "any"), "")
+	other := RequestCommandApproval("S1", spec("1", "other"), "")
+	if err := DecideCommandApproval("S1", a.ApprovalID, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := PendingCommandApprovals("S1"); len(got) != 1 || got[0].ApprovalID != other.ApprovalID {
+		t.Fatalf("同用途等待中的卡應一起定案，其他用途要留著: %+v", got)
+	}
+	if approvalAwaitingAgent("S1", b.ApprovalID, "approved")() != true {
+		t.Fatal("一起定案的卡應是 approved")
+	}
+	for _, code := range []string{"1", "2", "3"} {
+		if got := RequestCommandApproval("S1", spec(code, "any"), ""); got.Status != "approved" {
+			t.Fatalf("同用途 %s 應直接放行: %+v", code, got)
+		}
+	}
+	if got := RequestCommandApproval("S1", spec("1", "any"), a.ApprovalID); got.Status != "approved" || approvalAwaitingAgent("S1", a.ApprovalID, "approved")() {
+		t.Fatal("agent 用掉核准後不該再被喚醒")
+	}
+	if got := RequestCommandApproval("S2", spec("1", "any"), ""); got.Status != "approval_pending" {
+		t.Fatalf("別的 session 要另外核准: %+v", got)
+	}
+	secrets.vault.Revoke("tok")
+	if got := RequestCommandApproval("S1", spec("9", "any"), ""); got.Status != "approval_pending" {
+		t.Fatalf("密文撤銷後核准要失效: %+v", got)
+	}
+
+	// 沒有提供記住選項的卡，即使訊息帶 remember 也只核准一次。
+	c := RequestCommandApproval("S1", spec("1", ""), "")
+	if err := DecideCommandApproval("S1", c.ApprovalID, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := RequestCommandApproval("S1", spec("1", ""), ""); got.Status == "approved" {
+		t.Fatal("用途為空時不能記住")
+	}
+}
+
 func TestApprovalDenyAndTimeoutBothDenied(t *testing.T) {
 	notes := freshSecrets(t)
 	res := RequestCommandApproval("S1", cmdSpec(), "")
-	_ = DecideCommandApproval("S1", res.ApprovalID, false)
+	_ = DecideCommandApproval("S1", res.ApprovalID, false, false)
 	if got := RequestCommandApproval("S1", cmdSpec(), res.ApprovalID); got.Status != "denied" {
 		t.Fatalf("拒絕應回 denied: %+v", got)
 	}
@@ -79,7 +127,7 @@ func TestApprovalDenyAndTimeoutBothDenied(t *testing.T) {
 	if got := RequestCommandApproval("S1", cmdSpec(), res.ApprovalID); got.Status != "denied" {
 		t.Fatalf("逾時視為拒絕: %+v", got)
 	}
-	if err := DecideCommandApproval("S1", res.ApprovalID, true); err == nil {
+	if err := DecideCommandApproval("S1", res.ApprovalID, true, false); err == nil {
 		t.Fatal("逾時後不能再核准")
 	}
 	done := notes.ofType("command_approval_done")
@@ -95,10 +143,10 @@ func TestApprovalDedupesPendingAndRejectsForeignDecision(t *testing.T) {
 	if a.ApprovalID != b.ApprovalID {
 		t.Fatalf("相同指令的待核准請求應合併: %s vs %s", a.ApprovalID, b.ApprovalID)
 	}
-	if err := DecideCommandApproval("OTHER", a.ApprovalID, true); err == nil {
+	if err := DecideCommandApproval("OTHER", a.ApprovalID, true, false); err == nil {
 		t.Fatal("非所屬 session 不能決定")
 	}
-	if err := DecideCommandApproval("S1", "nope", true); err == nil {
+	if err := DecideCommandApproval("S1", "nope", true, false); err == nil {
 		t.Fatal("未知核准應被拒絕")
 	}
 	if got := PendingCommandApprovals("S1"); len(got) != 1 || got[0].ApprovalID != a.ApprovalID {
@@ -115,7 +163,7 @@ func TestApprovalUnusedApprovalExpires(t *testing.T) {
 	approvalKeep = 40 * time.Millisecond
 	t.Cleanup(func() { approvalKeep = old })
 	res := RequestCommandApproval("S1", cmdSpec(), "")
-	_ = DecideCommandApproval("S1", res.ApprovalID, true)
+	_ = DecideCommandApproval("S1", res.ApprovalID, true, false)
 	time.Sleep(150 * time.Millisecond)
 	if got := RequestCommandApproval("S1", cmdSpec(), res.ApprovalID); got.Status != "approval_pending" || got.ApprovalID == res.ApprovalID {
 		t.Fatalf("保留期過後應要求新核准: %+v", got)
