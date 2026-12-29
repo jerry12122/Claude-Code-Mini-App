@@ -6,27 +6,23 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 )
 
-// ResolveForSession 在 WS 連線或 run 前解析 session model（無 stream 時使用）。
-// storedModel 為 DB 最後已知值；非空時優先採用。
-func ResolveForSession(provider string, cliArgs []string, storedModel, storedSource string) Info {
-	if m := strings.TrimSpace(storedModel); m != "" && m != "—" {
-		return Info{
-			Provider:    provider,
-			Model:       m,
-			DisplayText: m,
-			Source:      Source(storedSource),
-			Ok:          true,
-		}
-	}
+// DefaultLabel 是沒有指定 model、也無從得知 CLI 會用哪一個時的顯示文字。不猜名稱：猜錯比不寫更誤導。
+const DefaultLabel = "預設模型"
 
+func unknownDefault(provider string) Info {
+	return Info{Provider: provider, DisplayText: DefaultLabel, Source: SourceUnknown}
+}
+
+// ResolveForSession 在 CLI 還沒回報之前，依旗標與 acct 帳號的設定檔推論 session model。
+func ResolveForSession(provider string, cliArgs []string, acct *agent.Account) Info {
 	flag := ParseModelFromCliArgs(cliArgs)
 	switch provider {
 	case agent.TypeClaude:
-		return resolveClaudeOffline(flag)
+		return resolveClaudeOffline(flag, acct)
 	case agent.TypeCursor:
 		return resolveCursorOffline(flag)
 	case agent.TypeCodex:
-		return ExtractFromCodexLines(nil, flag)
+		return ExtractFromCodexLines(nil, flag, acct)
 	case agent.TypeKiro, agent.TypeKiroACP:
 		return ResolveKiro(flag)
 	case agent.TypeAntigravity, agent.TypeGemini:
@@ -36,7 +32,7 @@ func ResolveForSession(provider string, cliArgs []string, storedModel, storedSou
 	}
 }
 
-func resolveClaudeOffline(cliFlag string) Info {
+func resolveClaudeOffline(cliFlag string, acct *agent.Account) Info {
 	if m := strings.TrimSpace(cliFlag); m != "" {
 		return Info{
 			Provider:    agent.TypeClaude,
@@ -47,7 +43,7 @@ func resolveClaudeOffline(cliFlag string) Info {
 			Ok:          true,
 		}
 	}
-	if m := readClaudeSettingsModel(); m != "" {
+	if m := readClaudeSettingsModel(acct); m != "" {
 		return Info{
 			Provider:    agent.TypeClaude,
 			Model:       m,
@@ -57,7 +53,7 @@ func resolveClaudeOffline(cliFlag string) Info {
 			Ok:          true,
 		}
 	}
-	return Info{Provider: agent.TypeClaude, DisplayText: "—", Source: SourceUnknown}
+	return unknownDefault(agent.TypeClaude)
 }
 
 func resolveCursorOffline(cliFlag string) Info {
@@ -70,14 +66,7 @@ func resolveCursorOffline(cliFlag string) Info {
 			Ok:          true,
 		}
 	}
-	return Info{
-		Provider:    agent.TypeCursor,
-		Model:       "auto",
-		DisplayText: "auto",
-		Source:      SourceGlobalConfig,
-		RawDetail:   "cursor-agent 帳戶預設",
-		Ok:          true,
-	}
+	return unknownDefault(agent.TypeCursor)
 }
 
 // ResolveKiro：--model → settings.defaultModel → list-models default。
@@ -112,12 +101,7 @@ func ResolveKiro(cliFlag string) Info {
 			Ok:          true,
 		}
 	}
-	return Info{
-		Provider:    agent.TypeKiro,
-		DisplayText: "—",
-		Source:      SourceUnknown,
-		Error:       "無法解析 Kiro model",
-	}
+	return unknownDefault(agent.TypeKiro)
 }
 
 // AgentSnapshot 將 Info 轉為 agent.Event 用的 ModelSnapshot。

@@ -12,6 +12,7 @@ import (
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/media"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/model"
 )
 
 type acpRunState struct {
@@ -79,7 +80,7 @@ func (r *Runner) runACP(ctx context.Context, opts agent.RunOptions, cb agent.Eve
 	c.setSessionID(sess.SessionID)
 	state.mu.Lock()
 	state.sessionID = sess.SessionID
-	cb(agent.Event{Type: agent.EventSessionInit, SessionID: sess.SessionID})
+	cb(agent.Event{Type: agent.EventSessionInit, SessionID: sess.SessionID, Model: model.AgentSnapshot(model.InfoFromStream(agent.TypeAntigravity, sess.currentModel(opts.ExtraArgs)))})
 	// All load replay has been consumed before the load response. Only this
 	// turn's prompt is allowed to contribute text, thought or tool events.
 	state.active = true

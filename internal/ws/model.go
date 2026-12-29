@@ -9,20 +9,8 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/model"
 )
 
-// resolveStreamless 解析 stream 不含 model 的 agent 實際會用的 model：
-// 下拉選的 sess.Model 優先（與 run 時 extra[ArgModel] 的優先序一致），否則 cli_extra_args，最後才是全域設定。
-func resolveStreamless(sess *db.Session, agentType string) model.Info {
-	args := sess.CliExtraArgs
-	if m := strings.TrimSpace(sess.Model); m != "" {
-		args = []string{"--model", m}
-	}
-	return model.ResolveForSession(agentType, args, "", "")
-}
-
-func isStreamless(agentType string) bool {
-	return agentType == agent.TypeCodex || agentType == agent.TypeKiro || agentType == agent.TypeAntigravity || agentType == agent.TypeGemini
-}
-
+// sessionModelPayload 決定 header 顯示的 model：CLI 回報過的優先，否則依下拉選擇、cli_extra_args、
+// 設定檔推論（與執行時的優先序一致）。換 model 時 db.UpdateModel 會清掉舊的回報。
 func sessionModelPayload(sess *db.Session) *model.Payload {
 	if sess == nil {
 		return nil
@@ -31,23 +19,21 @@ func sessionModelPayload(sess *db.Session) *model.Payload {
 	if agentType == "" {
 		agentType = agent.TypeClaude
 	}
-	storedModel, storedSource := sess.ActiveModel, sess.ActiveModelSource
-	// Antigravity 的模型是由設定推論，清除選擇後也須重新解析，避免保留舊標籤。
-	if agentType == agent.TypeAntigravity || agentType == agent.TypeGemini {
-		storedModel, storedSource = "", ""
+	// 舊版也會把推論值寫進 ActiveModel，只有來源是 CLI 回報的才可信。
+	if m := strings.TrimSpace(sess.ActiveModel); m != "" && sess.ActiveModelSource == string(model.SourceInitEvent) {
+		return &model.Payload{DisplayText: m, Source: sess.ActiveModelSource, UpdatedAt: sess.ActiveModelAt}
 	}
-	// 這類 agent 的 ActiveModel 只是推論值（可能是舊版寫入的全域預設），有明確選擇時以選擇為準。
-	if isStreamless(agentType) && strings.TrimSpace(sess.Model) != "" {
-		storedModel, storedSource = sess.Model, string(model.SourceCliFlag)
+	args := sess.CliExtraArgs
+	if m := strings.TrimSpace(sess.Model); m != "" {
+		args = []string{"--model", m}
 	}
-	info := model.ResolveForSession(agentType, sess.CliExtraArgs, storedModel, storedSource)
-	if !info.Ok && info.DisplayText == "—" {
+	// 帳號已刪除時 acct 為 nil；那個會話本來就不能再執行。
+	acct, _ := ResolveAccount(agentType, sess.AgentProfile)
+	info := model.ResolveForSession(agentType, args, acct)
+	if info.DisplayText == "—" {
 		return nil
 	}
 	p := info.ToPayload()
-	if sess.ActiveModelAt != "" {
-		p.UpdatedAt = sess.ActiveModelAt
-	}
 	return &p
 }
 
@@ -65,17 +51,4 @@ func persistModelUpdate(database *db.DB, sessionID string, snap *agent.ModelSnap
 		Source:      snap.Source,
 		UpdatedAt:   time.Now().UTC().Format(time.RFC3339),
 	}
-}
-
-func persistInfoUpdate(database *db.DB, sessionID string, info model.Info) *model.Payload {
-	if !info.Ok || info.DisplayText == "" || info.DisplayText == "—" {
-		return nil
-	}
-	modelName := info.Model
-	if modelName == "" {
-		modelName = info.DisplayText
-	}
-	_ = database.UpdateSessionActiveModel(sessionID, modelName, string(info.Source))
-	p := info.ToPayloadAt(time.Now())
-	return &p
 }

@@ -35,6 +35,7 @@ type acpSession struct {
 		} `json:"availableModes"`
 	} `json:"modes"`
 	Models struct {
+		CurrentModelID  string `json:"currentModelId"`
 		AvailableModels []struct {
 			ModelID string `json:"modelId"`
 		} `json:"availableModels"`
@@ -201,6 +202,27 @@ func (c *acpClient) applySessionOptions(ctx context.Context, sess *acpSession, e
 		}
 	}
 	return nil
+}
+
+// currentModel 回傳這一輪實際用的模型。agy 的模型 ID 帶著推理強度（例如 gemini-4-neon-high），
+// 而 currentModelId 是套用選項之前的值，所以改過強度時要用更新後的選項重組。
+func (sess *acpSession) currentModel(extra map[string]string) string {
+	if m := strings.TrimSpace(extra[agent.ArgModel]); m != "" {
+		return m
+	}
+	if strings.TrimSpace(extra[agent.ArgEffort]) != "" {
+		values := map[string]string{}
+		for _, option := range sess.ConfigOptions {
+			values[option.Category] = option.CurrentValue
+		}
+		id := values["model"] + "-" + values["thought_level"]
+		for _, available := range sess.Models.AvailableModels {
+			if available.ModelID == id {
+				return id
+			}
+		}
+	}
+	return sess.Models.CurrentModelID
 }
 
 func (sess *acpSession) configValue(category, value string) (string, bool) {

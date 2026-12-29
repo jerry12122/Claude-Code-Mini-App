@@ -8,15 +8,8 @@ import (
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 )
 
-func TestResolveForSession_StoredPreferred(t *testing.T) {
-	info := ResolveForSession(agent.TypeClaude, nil, "claude-opus-4-6", "init_event")
-	if info.Model != "claude-opus-4-6" || info.Source != SourceInitEvent {
-		t.Fatalf("got %+v", info)
-	}
-}
-
 func TestResolveForSession_CursorCLI(t *testing.T) {
-	info := ResolveForSession(agent.TypeCursor, []string{"--model", "gpt-5"}, "", "")
+	info := ResolveForSession(agent.TypeCursor, []string{"--model", "gpt-5"}, nil)
 	if !info.Ok || info.Model != "gpt-5" {
 		t.Fatalf("got %+v", info)
 	}

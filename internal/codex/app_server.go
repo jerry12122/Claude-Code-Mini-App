@@ -10,6 +10,7 @@ import (
 
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 	"github.com/jerry12122/Claude-Code-Mini-App/internal/media"
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/model"
 )
 
 const (
@@ -116,7 +117,7 @@ func (r *Runner) runQuestionsAppServer(ctx context.Context, opts agent.RunOption
 		streamedItems: make(map[string]bool),
 		questionIDs:   make(map[string]bool),
 	}
-	cb(agent.Event{Type: agent.EventSessionInit, SessionID: threadID})
+	cb(agent.Event{Type: agent.EventSessionInit, SessionID: threadID, Model: model.AgentSnapshot(model.InfoFromStream(agent.TypeCodex, effectiveModel))})
 
 	turnID, err := startPlanTurn(setupCtx, client, opts, threadID, effectiveModel)
 	cancelSetup()

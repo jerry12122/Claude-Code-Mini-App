@@ -390,10 +390,11 @@ func (db *DB) UpdateSessionActiveModel(id, modelName, source string) error {
 }
 
 // UpdateModel 更新 session 要求的 model（空字串＝不指定）。
+// 換了 model 就清掉 active_model：那是 CLI 對上一個選擇的回報，留著會讓畫面顯示舊的。
 func (db *DB) UpdateModel(id, model string) error {
 	_, err := db.Exec(
-		`UPDATE sessions SET model = ?, last_active = datetime('now') WHERE id = ?`,
-		model, id,
+		`UPDATE sessions SET active_model = CASE WHEN model = ? THEN active_model ELSE '' END, model = ?, last_active = datetime('now') WHERE id = ?`,
+		model, model, id,
 	)
 	return err
 }

@@ -99,14 +99,6 @@ func (t *runTurn) execute(goRelease func()) {
 	// 本體已定稿並寫回 idle；必須先通知，再進入可能等待 dispatchLock 的佇列決策。
 	defer t.finishTask()
 
-	// stream 不含 model，run 前解析並推送。
-	if isStreamless(h.agentType) || h.agentType == agent.TypeKiroACP {
-		info := resolveStreamless(t.s, h.agentType)
-		if p := persistInfoUpdate(h.database, h.sessionID, info); p != nil {
-			h.broadcast(serverMsg{Type: "model_update", Model: p})
-		}
-	}
-
 	t.finish(t.runRunner())
 }
 
