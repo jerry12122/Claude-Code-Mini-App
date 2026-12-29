@@ -66,7 +66,7 @@ func (c Checker) Check(ctx context.Context) []Tool {
 	specs := []Tool{
 		{AgentType: agent.TypeClaude, Label: "Claude", Command: "claude", InstallURL: "https://code.claude.com/docs/en/quickstart"},
 		{AgentType: agent.TypeCodex, Label: "Codex", Command: "codex", InstallURL: "https://developers.openai.com/codex/cli/"},
-		{AgentType: agent.TypeCursor, Label: "Cursor", Command: "cursor-agent", InstallURL: "https://cursor.com/docs/cli/installation", Note: cursorNote},
+		{AgentType: agent.TypeCursor, Label: "Grok Build", Command: "cursor-agent", InstallURL: "https://cursor.com/docs/cli/installation", Note: cursorNote},
 		{AgentType: agent.TypeKiroACP, Label: "Kiro", Command: "kiro-cli", InstallURL: "https://kiro.dev/docs/cli/"},
 		{AgentType: agent.TypeAntigravity, Label: "Antigravity", Command: "agy", InstallURL: "https://antigravity.google/docs/overview?tab=cli"},
 	}

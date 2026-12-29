@@ -61,7 +61,7 @@ function SessionListHeader(props) {
   if (skin) return (
     <>
       <div className="ra-session-list-header ra-list-bar">
-        <h1>會話</h1>
+        <h1 className="truncate" title={appName}>{appName}</h1>
         {isWideScreen ? <>
           <SkinComposeButton {...props} />
           {onToggleSidebar && <button type="button" onClick={onToggleSidebar} aria-label="收合會話列表" title="收合會話列表" className="ra-skin-icon"><RaIcon name="sidebar" className="h-[18px] w-[18px]" /></button>}
