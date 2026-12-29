@@ -156,7 +156,7 @@ function SelectChevron({ danger, compact }) {
       viewBox="0 0 20 20"
       fill="currentColor"
       aria-hidden
-      className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${compact ? 'right-1.5 w-3 h-3' : 'right-2.5 w-3.5 h-3.5'} ${danger ? 'text-amber-400/80' : 'text-gray-500'}`}
+      className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${compact ? 'right-2.5 w-3 h-3' : 'right-2.5 w-3.5 h-3.5'} ${danger ? 'text-amber-400/80' : 'text-gray-500'}`}
     >
       <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
     </svg>
@@ -167,7 +167,7 @@ const EFFORT_OPTIONS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 /** 下拉選單共用樣式：appearance-none + 自畫 chevron，邊框/圓角/hover 跟 PermModeSwitch 對齊 */
 const selectBaseClass = (danger) => [
-  'w-full min-w-0 h-9 appearance-none cursor-pointer rounded-lg pl-3 pr-8 py-1.5 text-sm font-medium truncate',
+  'ra-select w-full min-w-0 h-9 appearance-none cursor-pointer rounded-lg pl-3 pr-8 py-1.5 text-sm font-medium truncate',
   'focus:outline-none disabled:opacity-45 disabled:cursor-not-allowed',
   'transition-[color,background-color,border-color,box-shadow] duration-150',
   danger
@@ -175,18 +175,12 @@ const selectBaseClass = (danger) => [
     : 'border border-gray-700 bg-gray-800 text-gray-200 hover:border-gray-600 hover:bg-gray-700/60 focus:border-violet-600 focus:ring-1 focus:ring-violet-600/30',
 ].join(' ').replace(/\s+/g, ' ').trim();
 
-/** 輸入列用的精簡 chip 樣式（compact prop）：無邊框、h-8、小字，仍是原生 <select> */
-const selectCompactClass = (danger) => [
-  'h-8 max-w-[9rem] appearance-none cursor-pointer rounded-md pl-2 pr-5 text-xs font-medium truncate',
-  'focus:outline-none focus-visible:ring-1 focus-visible:ring-violet-500/50 disabled:opacity-45 disabled:cursor-not-allowed',
-  'transition-colors duration-150',
-  danger
-    ? 'bg-amber-950/45 text-amber-300 hover:bg-amber-950/65'
-    : 'bg-gray-800/80 text-gray-300 hover:bg-gray-700/80 hover:text-gray-100',
-].join(' ').replace(/\s+/g, ' ').trim();
+/** 輸入列用的精簡膠囊（compact prop）：外觀在 index.html 的 .ra-chip，仍是原生 <select> */
+const selectCompactClass = (danger) =>
+  `ra-select ra-chip max-w-[13rem] appearance-none truncate disabled:opacity-45 disabled:cursor-not-allowed${danger ? ' danger' : ''}`;
 
 /** compact 時的外層/select class；未傳 compact 維持既有輸出 */
-const selectWrapClass = (compact, className) => compact ? 'relative shrink-0 min-w-0' : `relative min-w-0 ${className || 'w-full'}`;
+const selectWrapClass = (compact, className) => compact ? 'ra-chip-select relative shrink-0 min-w-0' : `relative min-w-0 ${className || 'w-full'}`;
 
 const selectClass = (compact, danger, className) => compact ? selectCompactClass(danger) : `${selectBaseClass(danger)} ${className || ''}`;
 
@@ -307,7 +301,7 @@ function EffortSelect({ value, onChange, disabled, id, className, compact, sheet
     onChange={onChange} disabled={disabled} sheet={sheet} />;
   return (
     <div className={selectWrapClass(compact, className)}>
-      <span className="ra-select-label" aria-hidden="true">思考強度</span>
+      <span className="ra-select-label" aria-hidden="true">{compact ? '思考' : '思考強度'}</span>
       <select
         id={id || 'effort-select'}
         aria-label="Effort"

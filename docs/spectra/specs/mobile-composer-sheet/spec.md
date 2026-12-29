@@ -100,7 +100,7 @@ An open sheet SHALL remain open when the textarea blurs, the keyboard is dismiss
 #### Scenario: Change a setting inside the sheet
 
 - **WHEN** the user opens a model, effort, or permission choice page and selects a value or returns without changing it
-- **THEN** the sheet remains open on its tools home page, displays the resulting draft selection, and focuses the original settings entry
+- **THEN** the sheet remains open on its tools home page, displays the resulting selection, and focuses the original settings entry
 
 #### Scenario: Rotate and switch layouts
 
@@ -356,17 +356,17 @@ tests:
 ---
 ### Requirement: Sheet lifecycle retains existing control restrictions
 
-The sheet SHALL reuse the existing agent, role, input-mode, busy-state, sending, connection, draft-restoration, and pending-send restrictions for each tool. Model, effort, and permission changes SHALL remain draft selections applied on the next send. Shell mode SHALL hide attachments and agent selectors while retaining the allowed mode switch. Switching input mode through the sheet SHALL return to its tools home page. Session changes, loss of write access, replacement by an interrupt-only bar, transition to desktop, and unmount SHALL release modal state, background scroll locks, and owned history and Telegram handlers without transferring drafts or focus to another session.
+The sheet SHALL reuse the existing agent, role, input-mode, busy-state, sending, connection, draft-restoration, and pending-send restrictions for each tool. Model, effort, and permission changes SHALL be saved immediately and take effect from the next turn. Shell mode SHALL hide attachments and agent selectors while retaining the allowed mode switch. Switching input mode through the sheet SHALL return to its tools home page. Session changes, loss of write access, replacement by an interrupt-only bar, transition to desktop, and unmount SHALL release modal state, background scroll locks, and owned history and Telegram handlers without transferring drafts or focus to another session.
 
 #### Scenario: Supported and restricted tools
 
 - **WHEN** an owner in Claude, Codex, or Cursor agent mode, a writable guest, or an owner in shell mode opens mobile tools
 - **THEN** only the tools permitted by the existing agent, role, and mode are displayed, their current values are shown, and disabled actions remain disabled
 
-#### Scenario: Settings wait for send
+#### Scenario: Settings are saved on selection
 
 - **WHEN** an idle owner changes a supported model, effort, or permission value and closes the sheet
-- **THEN** the draft retains that value and no corresponding setting message is sent until the next message submission
+- **THEN** the corresponding setting message is sent on selection and the value survives switching sessions without sending a message
 
 #### Scenario: Change mode from tools
 
@@ -443,7 +443,7 @@ tests:
 ---
 ### Requirement: Settings use in-sheet single-choice pages
 
-Mobile settings SHALL expose full-row named entries with current values. Activating an entry SHALL replace the tools home with a labelled single-choice page inside the same dialog. The current value SHALL be checked, including values absent from a newly loaded option list. Choosing a value, including the current value, SHALL return to the tools home without closing the sheet; Back or Escape SHALL return without changing the value. Busy-state changes SHALL disable both the entry and its choice inputs. Model-option failures SHALL preserve the draft value and the default choice. Desktop selectors SHALL retain their native presentation.
+Mobile settings SHALL expose full-row named entries with current values. Activating an entry SHALL replace the tools home with a labelled single-choice page inside the same dialog. The current value SHALL be checked, including values absent from a newly loaded option list. Choosing a value, including the current value, SHALL return to the tools home without closing the sheet; Back or Escape SHALL return without changing the value. Busy-state changes SHALL disable both the entry and its choice inputs. Model-option failures SHALL preserve the current value and the default choice. Desktop selectors SHALL retain their native presentation.
 
 #### Scenario: Select and return to the setting
 
@@ -458,7 +458,7 @@ Mobile settings SHALL expose full-row named entries with current values. Activat
 #### Scenario: Options fail or controls become disabled
 
 - **WHEN** model options fail to load or the agent becomes busy while a choice page is open
-- **THEN** a failed option load preserves the default and current draft choices and busy controls cannot change the draft
+- **THEN** a failed option load preserves the default and current choices and busy controls cannot change the value
 
 <!-- @trace
 source: mobile-composer-sheet

@@ -82,7 +82,7 @@ readPrompt().then(async (prompt) => {
     }
     await sleep(40);
   }
-  const denials = /PERM/.test(prompt) ? [{ tool_name: 'Bash', tool_use_id: 'tu1', tool_input: { command: 'ls -la' } }] : [];
+  const denials = /PERM/.test(prompt) ? [{ tool_name: 'Bash', tool_use_id: 'tu1', tool_input: { command: 'ls -la', description: '列出目前資料夾的檔案' } }] : [];
   out({ type: 'result', subtype: 'success', is_error: false, result: 'done', session_id: 'fake-1', stop_reason: 'end_turn', permission_denials: denials });
   // stream-json 回合期間 stdin 仍開著；這支假 CLI 不讀後續插話，結果送出後直接結束，避免測試卡住。
   process.exit(0);

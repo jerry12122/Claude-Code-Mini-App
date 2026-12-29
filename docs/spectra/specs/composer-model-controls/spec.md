@@ -8,7 +8,7 @@ Defines where the model, effort, and permission-mode selectors appear in the cha
 
 ### Requirement: Composer action row hosts model, effort, and permission controls
 
-For a session owner in agent input mode, the chat composer SHALL expose the permission-mode, model, and effort selectors supported by that session's agent type. Desktop layouts SHALL render these controls in the action row immediately after the attachment button. Compact mobile layouts SHALL expose them inside the tools sheet reached by the composer's Plus button, with the current selection visible for each supported control. The sheet SHALL also retain the owner's allowed input-mode switch. Agent-type availability, busy-state disabling, dangerous permission emphasis, and next-send application SHALL retain their existing behavior.
+For a session owner in agent input mode, the chat composer SHALL expose the permission-mode, model, and effort selectors supported by that session's agent type. Desktop layouts SHALL render these controls in the action row immediately after the attachment button. Compact mobile layouts SHALL expose them inside the tools sheet reached by the composer's Plus button, with the current selection visible for each supported control. The sheet SHALL also retain the owner's allowed input-mode switch. Agent-type availability, busy-state disabling, and dangerous permission emphasis SHALL retain their existing behavior.
 
 #### Scenario: Controls visible in agent mode
 
@@ -139,19 +139,19 @@ tests:
 -->
 
 ---
-### Requirement: Selections apply on next send
+### Requirement: Selections are saved immediately
 
-Changing a selector SHALL only update the draft selection; the corresponding `set_model`, `set_effort`, or `set_mode` message MUST be sent when the next message is submitted, matching existing behavior.
+Changing the permission mode, model, effort, or input mode SHALL immediately send the corresponding `set_mode`, `set_model`, `set_effort`, or `set_input_mode` message and persist it for that session. The value takes effect from the next turn. On connect, the server SHALL include the stored permission mode, model, and effort in the owner's `sync` message, and the client SHALL display those values instead of locally cached ones. Guests MUST NOT receive these settings.
 
-#### Scenario: Change model then send
+#### Scenario: Switch sessions after changing a setting
 
-- **WHEN** the user picks a different model and then submits a message
-- **THEN** the client sends `set_model` with the chosen model before the message and the session reports it as the active model
+- **WHEN** the user changes the permission mode, model, effort, or input mode, opens another session without sending a message, and then returns
+- **THEN** the composer shows the changed values
 
-#### Scenario: Change without sending
+#### Scenario: Change while disconnected
 
-- **WHEN** the user picks a different effort and does not submit
-- **THEN** no `set_effort` message is sent
+- **WHEN** the user changes a setting while the connection is down
+- **THEN** the selector keeps its previous value and a notice says the setting was not changed
 
 
 <!-- @trace

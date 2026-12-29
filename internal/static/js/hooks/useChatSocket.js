@@ -659,6 +659,17 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
             setInputMode(msg.input_mode);
             serverInputAppliedRef.current = msg.input_mode;
           }
+          // 傳進來的 session 可能是清單的舊快照，以伺服器已存的設定為準。
+          if (msg.settings) {
+            const { permission_mode: savedMode, model: savedModel, effort: savedEffort } = msg.settings;
+            const pm = normalizePermMode(agentType, savedMode || 'default');
+            serverPermAppliedRef.current = pm;
+            serverModelAppliedRef.current = savedModel;
+            serverEffortAppliedRef.current = savedEffort;
+            setMode(pm);
+            setModelSel(savedModel);
+            setEffortSel(savedEffort);
+          }
           if (msg.shell_type) setShellType(msg.shell_type);
           if (msg.shell_pending) setShellPendingCmd(msg.shell_pending);
           if (isTG) applyTelegramScope(msg);
@@ -1368,6 +1379,21 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     return true;
   }, [send, isGuest, agentType, mode, inputMode, showPermModeSelect, modelSel, effortSel, showEffortSelect]);
 
+  /** 改設定立即存到後端；只改畫面的話，切換會話就會遺失。連線中斷時回 false 且不改畫面。 */
+  const saveSetting = useCallback((kind, value) => {
+    // 輸入模式可能被後端拒絕（忙碌中），applied 等 input_mode_changed 回來才更新。
+    const [type, field, apply, applied] = {
+      mode: ['set_mode', 'mode', setMode, serverPermAppliedRef],
+      model: ['set_model', 'model', setModelSel, serverModelAppliedRef],
+      effort: ['set_effort', 'effort', setEffortSel, serverEffortAppliedRef],
+      input: ['set_input_mode', 'mode', setInputMode, null],
+    }[kind];
+    if (!send({ type, [field]: value })) return false;
+    if (applied) applied.current = value;
+    apply(value);
+    return true;
+  }, [send]);
+
   const handleQuotaRefresh = useCallback(() => {
     if (quotaRefreshing) return;
     if (!send({ type: 'refresh_quota' })) {
@@ -1384,14 +1410,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
 
   useEffect(() => () => clearTimeout(quotaTimerRef.current), []);
 
-  /** 授權面板「允許並記住」：立即寫入後端並更新已套用 ref，不等下次送出才 flush */
-  const commitPermMode = useCallback((newMode) => {
-    const n = normalizePermMode(agentType, newMode);
-    setMode(n);
-    if (!send({ type: 'set_mode', mode: n })) return false;
-    serverPermAppliedRef.current = n;
-    return true;
-  }, [agentType, send]);
+  const commitPermMode = useCallback((newMode) => saveSetting('mode', normalizePermMode(agentType, newMode)), [agentType, saveSetting]);
 
   const changeCodexMode = (next) => {
     if (agentType !== 'codex' || isGuest || codexModeRequest.current || next === codexMode) return;
@@ -1441,6 +1460,7 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
     flushPendingModes,
     handleQuotaRefresh,
     commitPermMode,
+    saveSetting,
     online,
     shareEnded,
   };

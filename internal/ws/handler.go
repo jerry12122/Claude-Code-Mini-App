@@ -154,6 +154,7 @@ type serverMsg struct {
 	AutoAllow      *db.AutoAllow      `json:"auto_allow,omitempty"`
 	AutoAllowCount int                `json:"auto_allow_count,omitempty"`
 	InputMode      string             `json:"input_mode,omitempty"`
+	Settings       *sessionSettings   `json:"settings,omitempty"` // sync：已存的會話設定，只給擁有者
 	CodexMode      string             `json:"codex_mode,omitempty"`
 	ShellType      string             `json:"shell_type,omitempty"`
 	WorkDir        string             `json:"work_dir,omitempty"`
@@ -203,6 +204,12 @@ type serverMsg struct {
 	// 臨時密文傳輸（secret_prompt／secret_prompt_done）。只送給擁有者連線，見 wsConn.send。
 	SecretPrompt *secretPromptMsg    `json:"secret_prompt,omitempty"`
 	Approval     *commandApprovalMsg `json:"approval,omitempty"` // command_approval／command_approval_done，同樣只給擁有者
+}
+
+type sessionSettings struct {
+	PermissionMode string `json:"permission_mode"`
+	Model          string `json:"model"`
+	Effort         string `json:"effort"`
 }
 
 type shellPendingPayload struct {

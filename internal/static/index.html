@@ -711,15 +711,51 @@
     .ra-tool-row:has(input:checked) { background: oklch(var(--ra-accent-text) / .1); }
     .ra-tool-row:has(input:focus-visible) { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: -2px; }
     .ra-select-label { display: none; }
+    /* 輸入列的小工具（模式、附件、下拉選單）共用同一種膠囊 */
+    .ra-chip { display: inline-flex; align-items: center; justify-content: center; height: 32px; border: 0; border-radius: 9999px; background: oklch(var(--ra-raised) / .7); color: oklch(var(--ra-t2)); font-size: 12px; font-weight: 500; cursor: pointer; transition: background-color .15s, color .15s; }
+    .ra-chip:hover:not(:disabled) { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); }
+    .ra-chip.danger { background: oklch(var(--ra-warn) / .14); color: oklch(var(--ra-warn)); }
+    .ra-chip.danger:hover:not(:disabled) { background: oklch(var(--ra-warn) / .22); color: oklch(var(--ra-warn)); }
+    .ra-chip-select > select.ra-chip { justify-content: flex-start; padding: 0 28px 0 12px; }
+    .ra-chip-select > .ra-select-label { position: absolute; left: 12px; top: 0; line-height: 32px; pointer-events: none; }
+    /* 展開的清單：支援 base-select（Chrome 135、Safari 27）就換成同風格的圓角清單，其餘維持系統選單。觸控不套用，保留系統滾輪。 */
+    @supports (appearance: base-select) {
+      @media (hover: hover) and (pointer: fine) {
+        select.ra-select, select.ra-select::picker(select) { appearance: base-select; }
+        select.ra-select { overflow: hidden; white-space: nowrap; }
+        select.ra-select::picker-icon { display: none; }
+        select.ra-select::picker(select) {
+          min-width: max(anchor-size(self-inline), 11rem); max-height: min(60dvh, 26rem); margin-block: 6px; padding: 6px;
+          border: 1px solid oklch(var(--ra-line-strong)); border-radius: 16px; background: oklch(var(--ra-card)); color: oklch(var(--ra-t1));
+          box-shadow: 0 12px 32px #0005; scrollbar-width: thin; scrollbar-color: oklch(var(--ra-thumb)) transparent;
+        }
+        select.ra-select option { min-height: 34px; padding: 6px 10px; border-radius: 10px; font-size: 13px; font-weight: 400; color: oklch(var(--ra-t2)); cursor: pointer; }
+        select.ra-select option:is(:hover, :focus-visible) { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); outline: none; }
+        select.ra-select option:checked { background: oklch(var(--ra-accent-text) / .12); color: oklch(var(--ra-accent-text)); font-weight: 600; }
+        select.ra-select option::checkmark { order: 1; margin-left: auto; padding-left: 12px; color: inherit; }
+        select.ra-select option:is([value="bypassPermissions"], [value="yolo"]) { color: oklch(var(--ra-warn)); }
+        select.ra-select option:disabled { opacity: .5; cursor: default; }
+        @media (prefers-reduced-motion: no-preference) {
+          select.ra-select::picker(select) { opacity: 0; transform: translateY(4px); transition: opacity .14s, transform .14s, display .14s, overlay .14s; transition-behavior: allow-discrete; }
+          select.ra-select:open::picker(select) { opacity: 1; transform: none; }
+          @starting-style { select.ra-select:open::picker(select) { opacity: 0; transform: translateY(4px); } }
+        }
+      }
+    }
+    /* 對話捲到輸入框上緣時淡出，取代原本的分隔線；右側讓出捲軸 */
+    .ra-chat-fade { position: absolute; inset: auto 12px 0 0; height: 20px; background: linear-gradient(transparent, oklch(var(--ra-bg))); pointer-events: none; }
+    /* 執行中：輸入框上方的漂浮膠囊。有活動內容時固定寬度，文字變動才不會一直伸縮 */
+    .ra-activity { position: relative; z-index: 1; } /* 陰影要蓋在輸入區底色上 */
+    .ra-activity-pill { width: fit-content; max-width: 100%; margin-inline: auto; overflow: hidden; border: 1px solid oklch(var(--ra-line)); border-radius: 18px; background: oklch(var(--ra-card)); box-shadow: 0 6px 20px #0003; }
+    .ra-activity-pill.wide { width: min(100%, 36rem); }
     /* 桌面輸入列：下拉選單前面加上「權限／模型／思考強度」，不然一排「預設▾」看不出是什麼 */
     @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
       .ra-composer-tools .ra-select-label {
         display: block;
         font-size: 11px;
-        line-height: 1.25;
         color: oklch(var(--ra-t3));
       }
-      .ra-composer-tools > div:has(> .ra-select-label) { display: flex; align-items: center; gap: 6px; }
+      .ra-chip-select > select.ra-chip { padding-left: 42px; }
     }
     /* ponytail: opt in only on Telegram desktop fullscreen; other layouts keep their existing rules. */
     @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
@@ -836,14 +872,11 @@
     }
     @media (max-width: 639px), (max-width: 1023px) and (max-height: 500px) and (pointer: coarse) {
       body .ra-chat-header.bg-ra-bg,
-      body section[aria-label="即時執行狀態"].bg-ra-bg,
       body .ra-chat-composer.bg-ra-bg { background-color: oklch(var(--ra-bg) / 0.96) !important; }
       .ra-chat-header { padding-bottom: 4px; }
       body .ra-chat-header-mobile { display: flex; }
       body .ra-chat-header-desktop { display: none; }
       .ra-mobile-session-details > summary { padding: 0 4px; }
-      section[aria-label="即時執行狀態"] { padding: 10px 16px 4px; border-top: 1px solid oklch(var(--ra-line-soft) / 0.65); }
-      section[aria-label="即時執行狀態"] + .ra-chat-composer { border-top: 0; padding-top: 6px; }
       body .ra-chat-composer { padding-left: 12px; padding-right: 12px; }
       .ra-composer-actions > button[aria-label="中斷"] { background: rgb(var(--red-400) / 0.1); color: rgb(var(--red-300)); border: 1px solid rgb(var(--red-400) / 0.2); }
       .ra-composer-actions > button[aria-label="再按一次強制停止"] { border: 1px solid rgb(var(--red-400)); }
@@ -868,8 +901,13 @@
       font-weight: 600;
       color: oklch(0.65 0.19 275);
       background: oklch(0.62 0.19 275 / 16%);
-      border-radius: 7px;
-      padding: 5px 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 32px;
+      height: 32px;
+      border-radius: 9999px;
+      padding: 0 10px;
       white-space: nowrap;
       flex-shrink: 0;
     }

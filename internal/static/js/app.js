@@ -318,7 +318,7 @@ function App() {
   useEffect(() => {
     const onKey = (e) => {
       if (document.querySelector('dialog:modal')) return;
-      if (e.isComposing || e.keyCode === 229) return;
+      if (e.isComposing || e.keyCode === 229 || (e.key === 'Escape' && e.target.closest?.('option'))) return; // option：下拉清單展開中，Esc 只收起清單
       const act = resolveTabShortcut(e);
       if (act && act.type === 'toggleSplit') {
         e.preventDefault();
