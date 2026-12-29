@@ -354,13 +354,13 @@ function getAgentBadgeClass(agentType, session) {
     t = session.disguise_agent.toLowerCase();
   }
   const map = {
-    claude: 'bg-ra-agent-claude text-ra-on-agent',
-    cursor: 'bg-ra-agent-cursor text-ra-on-agent',
-    codex: 'bg-ra-agent-codex text-ra-on-agent',
-    antigravity: 'bg-ra-agent-antigravity text-ra-on-agent',
-    kiro: 'bg-ra-agent-kiro text-ra-on-agent',
-    kiroacp: 'bg-ra-agent-kiro text-ra-on-agent',
-    telegram: 'bg-ra-agent-telegram text-ra-on-agent',
+    claude: 'bg-ra-agent-claude/20 text-ra-agent-claude',
+    cursor: 'bg-ra-agent-cursor/20 text-ra-agent-cursor',
+    codex: 'bg-ra-agent-codex/20 text-ra-agent-codex',
+    antigravity: 'bg-ra-agent-antigravity/20 text-ra-agent-antigravity',
+    kiro: 'bg-ra-agent-kiro/20 text-ra-agent-kiro',
+    kiroacp: 'bg-ra-agent-kiro/20 text-ra-agent-kiro',
+    telegram: 'bg-ra-agent-telegram/20 text-ra-agent-telegram',
   };
   return map[t] || 'bg-ra-raised text-ra-t4';
 }
