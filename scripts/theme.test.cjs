@@ -143,7 +143,7 @@ function makeAppearanceDoc() {
 }
 
 const doc1 = makeAppearanceDoc();
-const appCtx = vm.createContext({ document: doc1.document });
+const appCtx = vm.createContext({ document: doc1.document, window: new EventTarget(), Event });
 vm.runInContext(source.slice(appStart, appEnd), appCtx);
 const applyAppearance = appCtx.applyAppearance;
 assert.equal(typeof applyAppearance, 'function');
@@ -158,7 +158,7 @@ assert.deepEqual(
 );
 
 const doc2 = makeAppearanceDoc();
-const appCtx2 = vm.createContext({ document: doc2.document });
+const appCtx2 = vm.createContext({ document: doc2.document, window: new EventTarget(), Event });
 vm.runInContext(source.slice(appStart, appEnd), appCtx2);
 const applyAppearance2 = appCtx2.applyAppearance;
 applyAppearance2({ ...defaults, headingColor: 'oklch(0.5 0.2 30)' });

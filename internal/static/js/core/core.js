@@ -74,7 +74,7 @@ const SIDEBAR_WIDTH_MIN = 260;
 const SIDEBAR_RAIL_WIDTH = 56;
 
 /**
- * 外觀設定（Settings 彈窗）：Markdown 顏色 + 自訂 CSS。
+ * 外觀設定（Settings 彈窗）：Markdown 顏色 + 自訂 CSS + 左上角名稱與分頁標題。
  * localStorage（cc_appearance_v1）當快取；伺服器 SQLite 為準（GET/PUT /settings/appearance）。
  */
 const APPEARANCE_STORAGE_KEY = 'cc_appearance_v1';
@@ -82,8 +82,9 @@ const APPEARANCE_DEFAULTS = {
   headingColor: 'oklch(0.78 0.15 65)',
   boldColor: 'oklch(0.72 0.07 145)',
   codeColor: 'oklch(0.63 0.12 275)',
-  customCss: '',
+  customCss: '', appName: '', tabTitle: '', // 後兩個見 hooks/appTitles.js
 };
+const APPEARANCE_CHANGED_EVENT = 'miniapp:appearance-changed';
 const APPEARANCE_CSS_VAR = {
   headingColor: '--md-heading-color',
   boldColor: '--md-bold-color',
@@ -241,6 +242,7 @@ function applyAppearance(appearance) {
   }
   const styleEl = document.getElementById('ra-custom-css');
   if (styleEl) styleEl.textContent = a.customCss || '';
+  window.dispatchEvent(new Event(APPEARANCE_CHANGED_EVENT));
 }
 
 /** PUT /settings/appearance；成功回 appearance 物件，失敗 throw Error。 */
@@ -250,6 +252,7 @@ async function putAppearance(appearance) {
     boldColor: appearance.boldColor ?? APPEARANCE_DEFAULTS.boldColor,
     codeColor: appearance.codeColor ?? APPEARANCE_DEFAULTS.codeColor,
     customCss: appearance.customCss ?? '',
+    appName: (appearance.appName ?? '').trim(), tabTitle: (appearance.tabTitle ?? '').trim(),
   };
   const res = await apiFetch('/settings/appearance', {
     method: 'PUT',

@@ -1,6 +1,6 @@
 // ── 設定彈窗（桌面左側分類＋右側內容；手機分組清單 → 內容 → 返回）──────────────
 // 每頁只放一類東西，最常找的放最上面：
-//   偏好：一般（模型清單、任務模式上限、佇列、開機自動啟動、VS Code）／外觀（主題、文字大小、Markdown 顏色、自訂 CSS，要按儲存）／通知（Telegram）。
+//   偏好：一般（模型清單、任務模式上限、佇列、開機自動啟動、VS Code）／外觀（主題、文字大小、名稱與分頁標題、Markdown 顏色、自訂 CSS，要按儲存）／通知（Telegram）。
 //   Agent：Agent 帳號（AgentProfileSettings.js）／Agent 指令（全域指令、回答選項）／權限與自動化／MCP（MCPSettings.js）／外掛（PluginSettings.js）。
 //     一般、Agent 指令、權限與自動化共用 GeneralSection（GeneralSettings.js）。
 //   分享與安全：分享／登入與鎖定（App 鎖定、登入有效期、伺服器允許時的改密碼）。
@@ -159,6 +159,20 @@ function ChatFontSizeField() {
   );
 }
 
+/** 左上角名稱／分頁標題的單行輸入；placeholder 是留空時實際會顯示的字。 */
+function TitleField({ id, name, hint, value, onChange, placeholder }) {
+  return (
+    <div className="ra-set-row stack">
+      <span className="ra-set-text">
+        <label htmlFor={id} className="ra-set-name">{name}</label>
+        <span id={`${id}-help`} className="ra-set-hint">{hint}</span>
+      </span>
+      <input id={id} type="text" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+        maxLength={APP_TITLE_MAX} autoComplete="off" aria-describedby={`${id}-help`} className={`${settingsControlCls} w-full`} />
+    </div>
+  );
+}
+
 function AppearanceSection({ draft, setDraft }) {
   const set = (key) => (val) => setDraft((prev) => ({ ...prev, [key]: val }));
   return (
@@ -169,6 +183,10 @@ function AppearanceSection({ draft, setDraft }) {
       </SettingsGroup>
 
       <SettingsGroup title="所有裝置（按下方儲存）">
+        <TitleField id="settings-app-name" name="左上角名稱" hint="顯示在會話列表最上面，最多 60 個字。留空顯示 MiniApp。"
+          value={draft.appName} onChange={set('appName')} placeholder={APP_NAME_DEFAULT} />
+        <TitleField id="settings-tab-title" name="分頁標題" hint="瀏覽器分頁上的文字，最多 60 個字；前面仍會加上未讀數與等你處理的數量。留空就跟左上角名稱一樣。"
+          value={draft.tabTitle} onChange={set('tabTitle')} placeholder={appTitles({ appName: draft.appName }).name} />
         {/* 只拿掉 fieldset 預設的外框，保留 .ra-set-row 的底線（Tailwind 的 border-0 會連底線一起拿掉） */}
         <fieldset className="ra-set-row stack min-w-0" style={{ borderTop: 0, borderLeft: 0, borderRight: 0, marginInline: 0, paddingInline: 0 }}>
           <legend className="sr-only">Markdown 顏色</legend>
