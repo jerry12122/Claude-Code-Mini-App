@@ -110,6 +110,7 @@ func (r *Runner) readStream(stdout io.Reader, cb agent.EventCallback, opts agent
 	st.compact = strings.TrimSpace(opts.Prompt) == "/compact"
 	st.expectSession = strings.TrimSpace(opts.SessionID)
 	st.holdDone = opts.Steer != nil
+	st.onToolUse = opts.OnToolUse
 	sessionID = opts.SessionID
 
 	lines := make(chan []byte, 16)

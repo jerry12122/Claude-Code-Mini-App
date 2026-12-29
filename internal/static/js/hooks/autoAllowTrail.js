@@ -13,7 +13,7 @@ function autoAllowFirstLine(text) {
 
 function autoAllowToolHint(item) {
   if (!item) return '';
-  if (item.tool === 'Bash') return autoAllowFirstLine(item.content);
+  if (item.tool === 'Bash' || item.tool === 'PowerShell') return autoAllowFirstLine(item.content);
   const raw = String(item.content || '').trim();
   if (!raw) return '';
   try {

@@ -26,6 +26,7 @@ type roomWorkerIn struct {
 	RoomID          string `json:"room_id,omitempty"`
 	Name            string `json:"name"`
 	AgentType       string `json:"agent_type,omitempty"`
+	PermissionMode  string `json:"permission_mode,omitempty" jsonschema:"執行者的權限，預設 default。claude 執行者請用 auto（有自動審查，不會一直停下來等核准）；略過授權（bypassPermissions）只有 PM 自己也是時才給得出去，否則會降級，實際結果看回傳值"`
 }
 
 type roomDispatchIn struct {
@@ -61,7 +62,7 @@ func NewRoomHTTPHandler(database *db.DB, quotaSvc *quota.Service, reset func(con
 		}
 		return room, pm, err
 	}
-	registerRoomTools(s, database, "", workroomOnlyScope(database, scope))
+	registerRoomTools(s, database, "", workroomOnlyScope(database, scope), true)
 	registerTaskTools(s, database, "", scope)
 	registerCloseoutTools(s, database, "", workroomOnlyScope(database, scope), reset)
 	d := deps{quota: quotaSvc}
@@ -74,7 +75,8 @@ func NewRoomHTTPHandler(database *db.DB, quotaSvc *quota.Service, reset func(con
 	return gomcp.NewStreamableHTTPHandler(func(*http.Request) *gomcp.Server { return s }, &gomcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 }
 
-func registerRoomTools(s *gomcp.Server, database *db.DB, prefix string, scope func(*gomcp.CallToolRequest, string) (string, string, error)) {
+// verifiedPM 為真代表憑證是這位 PM 專屬的，才可以把自己的權限分給執行者。
+func registerRoomTools(s *gomcp.Server, database *db.DB, prefix string, scope func(*gomcp.CallToolRequest, string) (string, string, error), verifiedPM bool) {
 
 	gomcp.AddTool(s, &gomcp.Tool{Name: prefix + "get_board", Description: "查看工作室備忘、派工狀態與成員"}, func(_ context.Context, req *gomcp.CallToolRequest, in roomLookup) (*gomcp.CallToolResult, any, error) {
 		roomID, _, err := scope(req, in.RoomID)
@@ -108,7 +110,7 @@ func registerRoomTools(s *gomcp.Server, database *db.DB, prefix string, scope fu
 		err = database.SaveRoomMemo(roomID, pm, strings.TrimSpace(in.Text), in.ExpectedVersion)
 		return nil, okOut{OK: err == nil}, err
 	})
-	gomcp.AddTool(s, &gomcp.Tool{Name: prefix + "create_worker", Description: "在工作室建立執行者會話，使用 PM 的工作目錄與預設權限"}, func(_ context.Context, req *gomcp.CallToolRequest, in roomWorkerIn) (*gomcp.CallToolResult, createdWorker, error) {
+	gomcp.AddTool(s, &gomcp.Tool{Name: prefix + "create_worker", Description: "在工作室建立執行者會話，使用 PM 的工作目錄；權限用 permission_mode 指定"}, func(_ context.Context, req *gomcp.CallToolRequest, in roomWorkerIn) (*gomcp.CallToolResult, createdWorker, error) {
 		roomID, pm, err := scope(req, in.RoomID)
 		if err != nil {
 			return nil, createdWorker{}, err
@@ -124,8 +126,18 @@ func registerRoomTools(s *gomcp.Server, database *db.DB, prefix string, scope fu
 		if !agent.CanCreate(at) || at == agent.TypeTelegram {
 			return nil, createdWorker{}, errors.New("不支援這個執行者類型")
 		}
+		mode := agent.NormalizePermissionMode(at, in.PermissionMode)
+		if ws.AgentRaisesPermission(at, ws.AgentCreateCeiling, in.PermissionMode) {
+			if !verifiedPM {
+				return nil, createdWorker{}, ws.ErrAgentRaise
+			}
+			mode = ws.WorkerPermissionMode(database, roomID, at, in.PermissionMode)
+		}
 		id, err := database.CreateRoomWorker(roomID, pm, name, at, in.ExpectedVersion)
-		return nil, createdWorker{SessionID: id}, err
+		if err == nil && mode != "default" {
+			err = database.UpdatePermissionMode(id, mode)
+		}
+		return nil, createdWorker{SessionID: id, PermissionMode: mode}, err
 	})
 	gomcp.AddTool(s, &gomcp.Tool{Name: prefix + "dispatch", Description: "交辦訊息給本工作室的閒置執行者，完成後回報給目前的 PM"}, func(_ context.Context, req *gomcp.CallToolRequest, in roomDispatchIn) (*gomcp.CallToolResult, dispatchedJob, error) {
 		roomID, pm, err := scope(req, in.RoomID)
@@ -243,7 +255,8 @@ type roomHistoryMessage struct {
 }
 
 type createdWorker struct {
-	SessionID string `json:"session_id"`
+	SessionID      string `json:"session_id"`
+	PermissionMode string `json:"permission_mode"`
 }
 
 type dispatchedJob struct {

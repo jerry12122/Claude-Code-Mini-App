@@ -43,7 +43,7 @@ func newHTTPHandler(d *deps) http.Handler {
 		pm, err := database.RoomPM(roomID)
 		return roomID, pm, err
 	}
-	registerRoomTools(server, database, "room_", workroomOnlyScope(database, roomScope))
+	registerRoomTools(server, database, "room_", workroomOnlyScope(database, roomScope), false) // 共用憑證，驗不出呼叫者是不是 PM
 	registerTaskTools(server, database, "room_", roomScope)
 	gomcp.AddTool(server, &gomcp.Tool{Name: "list_rooms", Description: "列出工作室名稱和 room_id，供手動接手或呼叫 room_ 工具"}, func(_ context.Context, _ *gomcp.CallToolRequest, _ struct{}) (*gomcp.CallToolResult, listRoomsOut, error) {
 		rooms, err := database.ListRooms()

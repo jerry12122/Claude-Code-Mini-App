@@ -5,7 +5,7 @@
 ---
 
 ## 🚀 待執行項目
-- [ ] 只攔真正危險的動作：自動審查、PM 審執行者、密文核准一次、看得懂的核准卡。各家能力已查證並部分實測，草案待使用者決定；目前只做了授權卡顯示 AI 的說明（見 [草案](todo/smart-approval.md)）
+- [ ] 只攔真正危險的動作：AI 不能替自己核准、密文核准一次、Claude 的三關（規則 → 獨立審查 → 問使用者）與看得懂的核准卡已實作（2026-12-29）；Codex 沙箱與 PM 審查待使用者決定（見 [草案](todo/smart-approval.md)）
 - [ ] 語音輸入：已實作並合併（2026-12-28，#133、#135、#136），iPhone 的 Telegram Mini App 已驗。待驗：iPhone Safari、實際錄滿三分鐘（失敗就調低上限）、Antigravity 每句消耗的額度、真的 OpenRouter 與 Gemini API、桌面版與 Android 錄音
 - [ ] Telegram 授權按鈕與側問（`/btw`）：已實作並合併（2026-12-28，#130、#131）。真實 Claude 與 Antigravity 搭配假的 Bot API 已驗；待真實 Telegram 與手機驗收：允許一次、拒絕、App 先回答、超長內容、App 鎖定，以及手機上的側問浮層
 - [ ] Antigravity 在 `default` 模式改檔不會詢問：2026-12-28 實測，執行指令會要求授權，改檔不會，與下方「授權每次都問」不符。待決定要在介面說明或改用其他限制
@@ -25,7 +25,7 @@
 - [ ] Antigravity 後續驗收：真實 CLI 多輪對話、權限模式、帳戶配額與 TG WebView；回合 Token 統計串接待補（見 [整合計劃](agy-integration.md)）；補充（2026-11-18 核對）：「回合 Token 統計」不是只補 agy 一條線，而是尚未設計的跨 provider 資料流（`agent.Event` 沒有用量欄位；`internal/usage` 的單回合 `Info` 與 `FromClaudeResult` 等解析函式沒有呼叫者，2026-12-17 已刪除，該套件其餘部分則被額度功能使用）。已寫設計草案並建議預設不做，待使用者決定（見 [草案](todo/turn-token-usage.md)）
 - [ ] agy 預設改走 ACP：程式已改預設 `agy acp`、授權每次都問。**暫定未定案：** 30 分鐘沒人批准就拒絕那一步；舊 stream-json 用 `CC_AGY_LEGACY_STREAM_JSON=1` 再留兩個版本後刪（常數在 `internal/antigravity/defaults.go`）。待驗：真實 agy CLI 的 ACP 對話、授權面板、舊會話 `session/load`、Telegram 通知
 - [x] 附件輸入與聊天呈現：輸入框內佔位／重試、訊息附件卡片、驗證預覽與歷史持久化；實機驗證待補（見 [計劃](todo/attachment-experience.md)）
-- [ ] Claude ask 規則走 miniapp 授權：瀏覽器已驗（2026-11-18，臨時實例，`bypassPermissions`，既有 `Bash(curl *)`）：面板顯示 `Bash` 與 `curl --version`；允許後同輪執行（回覆為 curl 8.8.0）；拒絕後不執行、也不再跳第二次允許。單元測試 `TestClaudeAsker`／handoff 通過。另有全域開關「Claude 完全跳過授權」（`claudeAutoAllowAsk`，預設關，開啟需確認）：只對 `bypassPermissions` 的 Claude run 自動允許 ask 規則詢問，回覆與 server log 各留一行摘要（最多 200 字元）。尚未做：桌面版、Telegram 通知、連續 20 次、等待超過 5 分鐘、未命中規則不詢問。開關的真實 `claude -p` 端到端已驗（2026-11-18）：關有面板、開無面板且回覆有稽核行、`AskUserQuestion` 仍提問、`deny` 仍擋（見 [計劃](todo/claude-permission-prompt.md)）
+- [ ] Claude ask 規則走 miniapp 授權：瀏覽器已驗（2026-11-18，臨時實例，`bypassPermissions`，既有 `Bash(curl *)`）：面板顯示 `Bash` 與 `curl --version`；允許後同輪執行（回覆為 curl 8.8.0）；拒絕後不執行、也不再跳第二次允許。單元測試 `TestClaudeAsker`／handoff 通過。另有全域開關 `claudeAutoAllowAsk`（預設關，開啟需確認；2026-12-29 起改為「危險指令先自動審查」，不再全部放行）：當時只對 `bypassPermissions` 的 Claude run 自動允許 ask 規則詢問，回覆與 server log 各留一行摘要（最多 200 字元）。尚未做：桌面版、Telegram 通知、連續 20 次、等待超過 5 分鐘、未命中規則不詢問。開關的真實 `claude -p` 端到端已驗（2026-11-18）：關有面板、開無面板且回覆有稽核行、`AskUserQuestion` 仍提問、`deny` 仍擋（見 [計劃](todo/claude-permission-prompt.md)）
 - [ ] 手機實機驗證：TG WebView（iOS／Android）📎 檔案選擇器、佇列 UI
 - [x] 驗證 Codex／Cursor／Kiro 能以絕對路徑讀取工作目錄外的圖片（2026-11-18）：claude／codex／kiroacp／antigravity／cursor 皆讀到影像且像素核對正確；測試路徑是 `workspace/rooms/…`，不是真實附件上傳流程，附件流程的實機驗證仍待補（見 [supervisor 試跑紀錄](todo/supervisor-room.md)）
 - [ ] （未來優化，2026-10-06 決定暫緩）agent 圖片的 session／分享驗證與歷史 URL 遷移；目前 `internal/static/uploads` 仍由公開靜態路由讀取，需先確認相容性與授權載入方式

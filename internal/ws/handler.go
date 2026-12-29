@@ -127,6 +127,7 @@ type clientMsg struct {
 	SingleUse       bool   `json:"single_use,omitempty"`
 	ApprovalID      string `json:"approval_id,omitempty"`
 	Allow           bool   `json:"allow,omitempty"`
+	Remember        bool   `json:"remember,omitempty"`
 }
 
 type serverMsg struct {

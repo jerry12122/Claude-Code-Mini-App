@@ -137,7 +137,7 @@ func (h *wsConn) askClaudeQuestion(rctx context.Context, input json.RawMessage) 
 
 // setupClaudePermBridge 為這一輪 Claude run 寫出權限詢問 MCP 設定並登記授權通道。
 // ok=false 表示橋接未啟用或設定檔建立失敗（已記 log），本輪不走權限詢問。
-func (h *wsConn) setupClaudePermBridge(ctx context.Context, pm string, extra map[string]string) (asker *claudeAsker, audit *claudeAskAudit, cleanup func(), ok bool) {
+func (h *wsConn) setupClaudePermBridge(ctx context.Context, gate *riskGate, extra map[string]string) (asker *claudeAsker, audit *claudeAskAudit, cleanup func(), ok bool) {
 	if _, _, enabled := claudePermMCP(); !enabled {
 		return nil, nil, nil, false
 	}
@@ -147,17 +147,11 @@ func (h *wsConn) setupClaudePermBridge(ctx context.Context, pm string, extra map
 		return nil, nil, nil, false
 	}
 	audit = newClaudeAskAudit(h.sessionID)
-	autoAllow := func() bool {
-		// 權限模式用本輪的 pm，不中途重讀；開關每次詢問才讀。
-		return claudeAutoAllow(pm, func() (bool, error) {
-			gs, err := h.database.GetGeneralSettings()
-			if err != nil {
-				return false, err
-			}
-			return gs.ClaudeAutoAllowAsk, nil
-		})
-	}
-	a, unreg := registerClaudeAsker(h.sessionID, ctx, h.askUser, h.askClaudeQuestion, autoAllow, audit.record)
+	a, unreg := registerClaudeAsker(h.sessionID, ctx, h.askUser, h.askClaudeQuestion, gate, audit.record)
 	extra[agent.ArgPermPromptConfig] = cfgPath
+	// 略過權限時 Claude 什麼都不問，要自己加規則才攔得到；自動審查模式有 Claude 內建的審查，不重複加。
+	if gate.mode == "bypassPermissions" && !gate.skipAll && gate.on() {
+		extra[agent.ArgGuardAsk] = "true"
+	}
 	return a, audit, func() { unreg(); rmCfg() }, true
 }

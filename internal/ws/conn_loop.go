@@ -195,7 +195,7 @@ func (h *wsConn) onShellApprove(msg clientMsg) {
 
 func (h *wsConn) onAllowOnce(msg clientMsg) {
 	// kiroacp 互動式授權：解析 pending 而非重跑。
-	if permResolve(h.sessionID, true) {
+	if msg.Remember && permAllowTurn(h.sessionID) || permResolve(h.sessionID, true) {
 		return
 	}
 	if !h.isClaude {

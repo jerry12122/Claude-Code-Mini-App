@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/jerry12122/Claude-Code-Mini-App/internal/agent"
 )
 
 type taskEntry struct {
@@ -111,6 +113,25 @@ func permResolve(sessionID string, allow bool) bool {
 		return false
 	}
 	e.decide(allow) // 已有決定在途（重複點擊）就忽略
+	return true
+}
+
+// permAllowTurn 允許這一次，並標記使用者選了「這一輪刪這個資料夾裡的東西不再問」。
+func permAllowTurn(sessionID string) bool {
+	pendingPerms.mu.Lock()
+	defer pendingPerms.mu.Unlock()
+	e, ok := pendingPerms.m[sessionID]
+	if !ok {
+		return false
+	}
+	if ds, isDenial := e.tools.([]agent.PermissionDenial); isDenial && !e.decided {
+		for _, d := range ds {
+			if d.Review != nil && len(d.Review.TurnDirs) > 0 {
+				d.Review.Turn = true
+			}
+		}
+	}
+	e.decide(true)
 	return true
 }
 

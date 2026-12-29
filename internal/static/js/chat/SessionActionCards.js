@@ -82,10 +82,12 @@ function SessionActionCards({ socket, canAct = true, isGuest = false }) {
     showToast('連線中斷，操作未送出，請稍後再試', { error: true, duration: 3000 });
     return false;
   };
-  const handleAllowOnce = () => {
+  // 「這一輪不再問」只有刪除、而且位置確定時伺服器才會提供。
+  const turnDirs = [...new Set(permTools.flatMap(t => t.review?.turn_dirs || []))];
+  const handleAllowOnce = (remember = false) => {
     if (actionLock.current) return;
     actionLock.current = true;
-    if (!sendOrToast({ type: 'allow_once', tools: permTools.map(t => t.tool_name) })) {
+    if (!sendOrToast({ type: 'allow_once', tools: permTools.map(t => t.tool_name), remember })) {
       actionLock.current = false;
       return;
     }
@@ -204,11 +206,21 @@ function SessionActionCards({ socket, canAct = true, isGuest = false }) {
                 允許後會重試任務，並在本次重試中放行以上工具，不限於畫面上的單一操作。這次允許不會永久記住。
               </div>
             )}
+            {canAct && turnDirs.length > 0 && (
+              <div className="mt-2 text-xs text-gray-200 break-words">
+                選「這一輪刪這裡不再問」，直到這次回覆結束前，刪除下面資料夾裡的東西都直接執行：
+                {turnDirs.map(d => <code key={d} className="block break-all">{d}</code>)}
+              </div>
+            )}
             {!canAct && <div className="mt-2 text-xs text-yellow-200/70">等待有權限的人處理…</div>}
             <div className={canAct ? 'flex flex-wrap gap-2 mt-3' : 'hidden'}>
-              {!autoReview && <button type="button" disabled={!connected} onClick={handleAllowOnce}
+              {!autoReview && <button type="button" disabled={!connected} onClick={() => handleAllowOnce()}
                 className="min-h-11 px-3 py-1.5 bg-yellow-700 hover:bg-yellow-600 text-white rounded-lg text-xs">
                 {permRetryTools ? '允許工具並重試' : '允許此操作'}
+              </button>}
+              {!autoReview && turnDirs.length > 0 && <button type="button" disabled={!connected} onClick={() => handleAllowOnce(true)}
+                className="min-h-11 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-gray-100 rounded-lg text-xs">
+                允許，這一輪刪這裡不再問
               </button>}
               {autoReview && !isGuest && (
                 <button type="button" disabled={!connected} onClick={handleForceRetry}

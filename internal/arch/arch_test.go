@@ -42,6 +42,9 @@ var layerOf = map[string]int{
 	// L2 外掛：經 shell.RunDirect 執行 command hook，自己不 spawn 子進程
 	"internal/plugins": 2,
 
+	// L2 危險指令判斷：讀 gitinfo 的現況，審查用的 agent 由 ws 傳進來
+	"internal/cmdguard": 2,
+
 	// L2 Agent runner：實作 agent.Runner 並以 agent.Register 註冊
 	"internal/antigravity": 2, "internal/claude": 2, "internal/codex": 2,
 	"internal/cursor": 2, "internal/kiro": 2, "internal/kiroacp": 2,

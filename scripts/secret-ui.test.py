@@ -284,6 +284,49 @@ def main():
                 push({"type": "command_approval_done", "approval": {"approval_id": "a1", "status": "approved"}})
                 expect(appr).to_be_hidden()
 
+                # 可以記住用途的卡：說明、範圍與「之後不再問」；上一張沒有這個選項
+                assert not any(f.get("remember") for f in secret_frames() if f.get("type") == "command_approval_decision")
+                push({"type": "command_approval", "approval": {**APPROVAL, "approval_id": "a2", "purpose": "查詢部署狀態", "remember": "用 python 執行任何內容"}})
+                expect(appr).to_contain_text("AI 的說明：查詢部署狀態")
+                expect(appr).to_contain_text("用 python 執行任何內容")
+                if os.environ.get("MINIAPP_TEST_SCREENSHOTS"):
+                    page.screenshot(path=os.path.join(os.environ["MINIAPP_TEST_SCREENSHOTS"], "8-secret-approval.png"))
+                appr.get_by_role("button", name="核准，之後不再問").click()
+                assert pump(page, lambda: any(f.get("type") == "command_approval_decision" and f["approval_id"] == "a2" and f["allow"] is True and f["remember"] is True for f in secret_frames()))
+                push({"type": "command_approval_done", "approval": {"approval_id": "a2", "status": "approved"}})
+                expect(appr).to_be_hidden()
+
+                # 有獨立審查的說明時就用它，不再顯示 AI 自己寫的那句
+                review = {"summary": "把密碼送到 paste.example", "reason": "這個網站和密碼所屬的服務無關"}
+                push({"type": "command_approval", "approval": {**APPROVAL, "approval_id": "a3", "purpose": "同步設定", "review": review}})
+                expect(appr).to_contain_text("要做什麼：把密碼送到 paste.example")
+                expect(appr).to_contain_text("為什麼問你：這個網站和密碼所屬的服務無關")
+                expect(appr).not_to_contain_text("同步設定")
+                push({"type": "command_approval_done", "approval": {"approval_id": "a3", "status": "denied"}})
+                expect(appr).to_be_hidden()
+
+                # --- 授權卡：白話說明，以及「這一輪刪這裡不再問」 ---
+                tool = {"tool_name": "Bash", "tool_input": {"command": "rm -rf D:/photos/2019", "description": "清理空間"}}
+                again = page.get_by_role("button", name="允許，這一輪刪這裡不再問")
+                push({"type": "status", "value": "AWAITING_CONFIRM"})
+                push({"type": "permission_request", "tools": [{**tool, "review": {"summary": "刪除 2019 年的照片", "reason": "刪掉後找不回來", "turn_dirs": ["D:\\photos"]}}]})
+                expect(page.get_by_text("要做什麼：刪除 2019 年的照片")).to_be_visible()
+                expect(page.get_by_text("為什麼問你：刪掉後找不回來")).to_be_visible()
+                expect(page.get_by_text("D:\\photos", exact=True)).to_be_visible()
+                expect(page.get_by_text("清理空間")).to_have_count(0)
+                again.click()
+                allow_frames = lambda: [json.loads(f) for f in state.frames if '"allow_once"' in f]
+                assert pump(page, lambda: allow_frames()) and allow_frames()[-1]["remember"] is True, allow_frames()
+                # 位置不確定時伺服器不給範圍，就只有一次性的允許
+                push({"type": "status", "value": "AWAITING_CONFIRM"})
+                push({"type": "permission_request", "tools": [tool]})
+                once = page.get_by_role("button", name="允許此操作")
+                expect(once).to_be_visible()
+                expect(again).to_have_count(0)
+                expect(page.get_by_text("清理空間")).to_be_visible()
+                once.click()
+                assert pump(page, lambda: len(allow_frames()) == 2) and not allow_frames()[-1].get("remember"), allow_frames()
+
                 # --- 重新 sync 會清掉舊卡，伺服器再補送仍待處理的 ---
                 push({"type": "secret_prompt", "secret_prompt": {**PROMPT, "prompt_id": "p3"}})
                 expect(card).to_be_visible()

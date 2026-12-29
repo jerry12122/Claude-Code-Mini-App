@@ -272,6 +272,9 @@ func (h *RoomsHandler) Create(c *fiber.Ctx) error {
 			return jsonErr(c, 400, db.ErrInvalidRoomMode.Error())
 		}
 	}
+	if err := forbidAgentTaskDefaults(c, body.TaskDefaults); err != nil {
+		return err
+	}
 	defaults, err := parseRoomTaskDefaults(body.TaskDefaults)
 	if err != nil {
 		return jsonErr(c, 400, err.Error())
@@ -322,6 +325,9 @@ func (h *RoomsHandler) Update(c *fiber.Ctx) error {
 	}
 	if body.Name == nil && body.Members == nil && !hasTaskDefaults(body.TaskDefaults) {
 		return jsonErr(c, 400, "請提供要更新的 name、members 或 task_defaults")
+	}
+	if err := forbidAgentTaskDefaults(c, body.TaskDefaults); err != nil {
+		return err
 	}
 	var namePtr *string
 	var membersPtr *[]db.RoomMember

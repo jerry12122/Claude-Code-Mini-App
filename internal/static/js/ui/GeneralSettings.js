@@ -1,7 +1,7 @@
 // ── 設定 → 一般、Agent 指令、權限與自動化：三頁共用同一份 /settings/general，開關即時 PUT ─────────
 //   一般：模型清單（放最上面，新模型沒出現時找得到）、任務模式上限、佇列送出方式、開機自動啟動（僅桌面版）、VS Code。
 //   Agent 指令：全域指令、回答附上可點的選項。
-//   權限與自動化：無人看管時的自動繼續、額度守門、自動允許 ask 與 Telegram 授權按鈕（兩者開啟前在頁內確認）。
+//   權限與自動化：無人看管時的自動繼續、額度守門、危險指令審查與 Telegram 授權按鈕（兩者開啟前在頁內確認）。
 // 必須在 SettingsModal.js 之前載入。
 
 function GlobalInstructionSettings() {
@@ -91,8 +91,8 @@ function GlobalInstructionSettings() {
   );
 }
 
-// 開啟「自動允許 ask」前的說明；改在頁內確認卡顯示，不再用瀏覽器的 confirm 視窗。
-const AUTO_ALLOW_ASK_WARNING = 'ask 規則原本是要先問你的指令（例如刪除檔案、對外連線）。開啟後，權限模式為「跳過授權」的 Claude 會話會直接放行這些詢問，不再跳出面板。確定要開啟？';
+// 開啟「危險指令先自動審查」前的說明；改在頁內確認卡顯示，不再用瀏覽器的 confirm 視窗。
+const AUTO_ALLOW_ASK_WARNING = '開啟後，判斷為無害的刪除、對外連線和密文指令會直接執行，不再先問你。判斷的是規則和另一個 AI，有可能看錯；包在腳本裡的動作也看不到。每次放行都會記在那則回覆下方。確定要開啟？';
 
 const TELEGRAM_BUTTONS_WARNING = '開啟後，指令、檔案內容等完整的授權內容會經過 Telegram 的伺服器，並留在聊天紀錄裡。啟用 App 鎖定時，在 Telegram 上只能拒絕。確定要開啟？';
 
@@ -299,7 +299,7 @@ function GeneralSection({ part = 'general' } = {}) {
     return saveGeneral(decision.next);
   };
 
-  // 由關變開要先確認：這是唯一會讓 ask 規則直接放行的設定。關閉不確認。
+  // 由關變開要先確認：這是唯一會讓原本要問的指令不問就執行的設定。關閉不確認。
   // 第一次切換只打開頁內確認卡（confirmed=false 時 generalPatch 不 PUT），按卡上的「開啟」才真的存。
   const toggleAutoAllow = (checked, confirmed = false) => {
     const decision = generalPatch(general, { claudeAutoAllowAsk: checked }, () => confirmed);
@@ -365,8 +365,8 @@ function GeneralSection({ part = 'general' } = {}) {
           />} />
       </SettingsGroup>
       <SettingsGroup title="授權">
-        <SettingRow htmlFor="claude-auto-allow-ask" name="自動允許 ask 規則詢問" badge={<SettingBadge tone="danger">注意</SettingBadge>} hintId="claude-auto-allow-ask-hint"
-          hint="僅作用於權限模式為「跳過授權」的 Claude 會話。開啟後，命中 ask 規則的工具呼叫會由伺服器直接允許，並在該輪回覆留一行紀錄。deny 規則與 Claude 的提問不受影響。預設關閉。"
+        <SettingRow htmlFor="claude-auto-allow-ask" name="危險指令先自動審查" badge={<SettingBadge tone="danger">注意</SettingBadge>} hintId="claude-auto-allow-ask-hint"
+          hint="刪除檔案、對外連線、用密文執行指令之前，先由規則和另一個 AI 檢查：無害就直接執行，有疑慮才問你，並附上白話說明。適用於「跳過授權」與「自動審查」模式的 Claude 會話，以及所有 AI 使用密文時；其他模式照樣由你決定，只多了說明。審查會用一點 Claude 額度。關閉時，設了 ask 規則的指令和密文指令每次都問你。"
           control={<SettingSwitch id="claude-auto-allow-ask" describedBy="claude-auto-allow-ask-hint" checked={!!general.claudeAutoAllowAsk} disabled={busy}
             onChange={(e) => {
               const want = e.target.checked;
@@ -375,7 +375,7 @@ function GeneralSection({ part = 'general' } = {}) {
               toggleAutoAllow(want);
             }} />} />
         {askConfirm && !general.claudeAutoAllowAsk && (
-          <div className="ra-set-confirm" role="group" aria-label="確認開啟自動允許 ask 規則">
+          <div className="ra-set-confirm" role="group" aria-label="確認開啟危險指令自動審查">
             <p>{AUTO_ALLOW_ASK_WARNING}</p>
             <div>
               <button type="button" autoFocus className="ra-btn" onClick={() => setAskConfirm(false)}>取消</button>

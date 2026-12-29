@@ -98,24 +98,33 @@ function CommandApprovalCard({ approval, error, connected, send }) {
   const [sent, setSent] = useState(false);
   const remoteError = error && error.id === approval.approval_id ? error.message : '';
   useEffect(() => { if (remoteError) setSent(false); }, [error]);
-  const decide = (allow) => {
+  const decide = (allow, remember = false) => {
     if (sent || !connected) return;
-    if (send({ type: 'command_approval_decision', approval_id: approval.approval_id, allow })) setSent(true);
+    if (send({ type: 'command_approval_decision', approval_id: approval.approval_id, allow, remember })) setSent(true);
   };
   const injection = approval.injection === 'stdin' ? '從標準輸入餵入' : `放進環境變數 ${String(approval.injection || '').replace(/^env:/, '')}`;
   return (
     <div role="group" aria-labelledby={titleId} className="ra-enter-up rounded-xl border border-amber-700 bg-amber-950/30 px-4 py-3 text-sm">
       <div id={titleId} className="text-amber-300 font-semibold mb-2">⚠️ 要用密碼執行這個指令嗎？</div>
+      <ReviewNote review={approval.review} />
+      {!approval.review?.summary && approval.purpose && <div className="mb-1 text-gray-100 break-words">AI 的說明：{approval.purpose}</div>}
       <div className="text-xs text-gray-400">密文 <code>{approval.secret_id}</code>，{injection}</div>
       <pre className="mt-2 rounded bg-gray-900 p-2 text-xs whitespace-pre-wrap break-all text-gray-100">
         {[approval.executable, ...(approval.args || [])].map((a) => JSON.stringify(a)).join(' ')}
       </pre>
       {approval.work_dir && <div className="text-xs text-gray-400 mt-1">工作目錄 <code className="break-all">{approval.work_dir}</code></div>}
-      <div className="text-xs text-gray-400 mt-1">直譯器能把密文送到任何地方，請確認指令內容。每次核准只能執行一次，逾時視為拒絕。</div>
+      {approval.remember && (
+        <div className="text-xs text-gray-200 mt-2 break-words">選「之後不再問」，在這份密文過期、撤銷或更換之前都會自動放行：<strong>{approval.remember}</strong></div>
+      )}
+      <div className="text-xs text-gray-400 mt-1">說明是 AI 寫的，可能有錯，請以指令為準。逾時視為拒絕。</div>
       {remoteError && <div role="alert" className="text-red-300 mt-2">{remoteError}</div>}
-      <div className="flex gap-2 mt-3">
+      <div className="flex flex-wrap gap-2 mt-3">
+        {approval.remember && (
+          <button type="button" onClick={() => decide(true, true)} disabled={sent || !connected}
+            className="min-h-11 px-3 py-2 bg-amber-700 hover:bg-amber-600 text-white rounded-lg disabled:opacity-40">核准，之後不再問</button>
+        )}
         <button type="button" onClick={() => decide(true)} disabled={sent || !connected}
-          className="min-h-11 px-3 py-2 bg-amber-700 hover:bg-amber-600 text-white rounded-lg disabled:opacity-40">核准一次</button>
+          className={`min-h-11 px-3 py-2 rounded-lg disabled:opacity-40 ${approval.remember ? 'bg-gray-700 hover:bg-gray-600 text-gray-100' : 'bg-amber-700 hover:bg-amber-600 text-white'}`}>核准一次</button>
         <button type="button" onClick={() => decide(false)} disabled={sent || !connected}
           className="min-h-11 px-3 py-2 bg-gray-700 hover:bg-gray-600 text-gray-100 rounded-lg disabled:opacity-40">拒絕</button>
       </div>

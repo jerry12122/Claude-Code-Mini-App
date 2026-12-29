@@ -29,7 +29,7 @@ const (
 	maxSecretRunOutput      = 64 * 1024 // 每條輸出串流
 )
 
-// interpreters 是需要使用者核准才能拿到密文的直譯器與 shell（比對時忽略大小寫、副檔名與結尾的版本號）。
+// interpreters 是能執行任意內容的直譯器與 shell（比對時忽略大小寫、副檔名與結尾的版本號）。
 var interpreters = map[string]bool{
 	"python": true, "py": true, "pypy": true, "node": true, "deno": true, "bun": true,
 	"ruby": true, "perl": true, "php": true, "lua": true, "powershell": true, "pwsh": true,
@@ -55,7 +55,7 @@ func baseName(executable string) string {
 	return strings.TrimRight(b, "0123456789._-")
 }
 
-// isInterpreter 判斷這個指令是否需要核准：可執行檔本身是直譯器，或是 launcher 且引數中有直譯器。
+// isInterpreter 判斷這個指令能不能執行任意內容：可執行檔本身是直譯器，或是 launcher 且引數中有直譯器。
 func isInterpreter(executable string, args []string) bool {
 	if b := baseName(executable); interpreters[b] || strings.HasPrefix(b, "pwsh") || strings.HasPrefix(b, "powershell") {
 		return true
@@ -147,7 +147,8 @@ type runWithSecretIn struct {
 	Stdin          bool     `json:"stdin,omitempty" jsonschema:"把密文加換行從標準輸入餵入（例如 sudo -S）；與 env_var 恰選其一"`
 	Workdir        string   `json:"workdir,omitempty" jsonschema:"工作目錄，預設為 session 的工作目錄"`
 	TimeoutSeconds int      `json:"timeout_seconds,omitempty" jsonschema:"預設 60、上限 600"`
-	ApprovalID     string   `json:"approval_id,omitempty" jsonschema:"直譯器類指令需要使用者核准：第一次回 approval_pending 與 approval_id，使用者核准後帶相同指令與此 id 重呼叫"`
+	Description    string   `json:"description,omitempty" jsonschema:"用一句白話說明這個指令要做什麼、為什麼需要密文，顯示在核准卡上"`
+	ApprovalID     string   `json:"approval_id,omitempty" jsonschema:"需要使用者核准：第一次回 approval_pending 與 approval_id，使用者核准後帶相同指令與此 id 重呼叫"`
 }
 
 type runWithSecretOut struct {
@@ -181,41 +182,52 @@ func (d *deps) runWithSecret(ctx context.Context, _ *gomcp.CallToolRequest, in r
 		return nil, secretRequired(), nil
 	}
 	// 找不到執行檔就在這裡擋掉：往下會扣用單次密文與一次性核准。
-	if err := findExecutable(in.Executable, workdir); err != nil {
+	exePath, err := findExecutable(in.Executable, workdir)
+	if err != nil {
 		return nil, runWithSecretOut{}, err
 	}
 
-	if isInterpreter(in.Executable, in.Args) {
-		injection := "stdin"
-		if in.EnvVar != "" {
-			injection = "env:" + in.EnvVar
+	injection := "stdin"
+	if in.EnvVar != "" {
+		injection = "env:" + in.EnvVar
+	}
+	scope, label := approvalScope(in.Executable, exePath, in.Args, workdir)
+	spec := ws.CommandSpec{
+		SecretID: in.SecretID, Executable: in.Executable, Args: in.Args, Injection: injection, WorkDir: workdir,
+		Scope: scope, ScopeLabel: label, Purpose: strings.TrimSpace(in.Description),
+	}
+	res, known := ws.CommandApproval(in.SessionID, spec, in.ApprovalID)
+	if !known {
+		safe, review := d.reviewSecret(ctx, in, exePath, workdir)
+		if safe {
+			return runSecretCommand(ctx, in, workdir)
 		}
-		res := ws.RequestCommandApproval(in.SessionID, ws.CommandSpec{
-			SecretID: in.SecretID, Executable: in.Executable, Args: in.Args, Injection: injection, WorkDir: workdir,
-		}, in.ApprovalID)
-		switch res.Status {
-		case "approval_pending":
-			return nil, runWithSecretOut{Status: "approval_pending", ApprovalID: res.ApprovalID,
-				Message: "需要使用者在聊天的核准卡按核准；核准後用相同指令與 approval_id 再呼叫一次"}, nil
-		case "busy":
-			return nil, runWithSecretOut{}, errors.New("待核准的指令過多，請先處理聊天裡的核准卡")
-		case "denied":
-			return nil, runWithSecretOut{Status: "denied", Message: "使用者拒絕或核准已逾時"}, nil
-		}
+		spec.Review = review
+		res = ws.RequestCommandApproval(in.SessionID, spec, in.ApprovalID)
+	}
+	switch res.Status {
+	case "approval_pending":
+		return nil, runWithSecretOut{Status: "approval_pending", ApprovalID: res.ApprovalID,
+			Message: "獨立審查無法確認安全，或使用者沒有開自動審查，需要使用者在聊天的核准卡按核准；核准後用相同指令與 approval_id 再呼叫一次"}, nil
+	case "busy":
+		return nil, runWithSecretOut{}, errors.New("待核准的指令過多，請先處理聊天裡的核准卡")
+	case "denied":
+		return nil, runWithSecretOut{Status: "denied", Message: "使用者拒絕或核准已逾時"}, nil
 	}
 	return runSecretCommand(ctx, in, workdir)
 }
 
 // findExecutable 依啟動時的規則找執行檔：帶路徑的相對名稱以 workdir 為準，其餘查 PATH。
-func findExecutable(name, workdir string) error {
+func findExecutable(name, workdir string) (string, error) {
 	path := name
-	if filepath.Base(name) != name && !filepath.IsAbs(name) {
-		path = filepath.Join(workdir, name)
+	if filepath.Base(name) != name {
+		path = inDir(workdir, name)
 	}
-	if _, err := exec.LookPath(path); err != nil {
-		return fmt.Errorf("找不到可執行的 %s", filepath.Base(name))
+	found, err := exec.LookPath(path)
+	if err != nil {
+		return "", fmt.Errorf("找不到可執行的 %s", filepath.Base(name))
 	}
-	return nil
+	return found, nil
 }
 
 func secretRequired() runWithSecretOut {
@@ -283,7 +295,7 @@ func runSecretCommand(ctx context.Context, in runWithSecretIn, workdir string) (
 
 func registerSecretTools(s *gomcp.Server, d *deps) {
 	gomcp.AddTool(s, &gomcp.Tool{Name: "request_secret", Description: "向使用者要一份密碼或 token，不經聊天內容。非阻塞：status 為 pending 時使用者還沒輸入，請稍後用同一個工具輪詢；stored 才可用 run_with_secret；cancelled／expired 只回報一次，代表使用者拒絕或沒回應，不要連續重問。結果永遠不含密文值。送出卡片後可以結束這一輪、不必空等：使用者操作完，伺服器會自動以「[系統通知]」訊息喚醒你"}, d.requestSecret)
-	gomcp.AddTool(s, &gomcp.Tool{Name: "run_with_secret", Description: "用已儲存的密文在本機直接啟動指令（不經 shell），密文只經 env_var 或 stdin 注入，輸出會先遮罩再回傳。python、node、bash、powershell 等直譯器需要使用者核准：先回 approval_pending，核准後帶相同指令與 approval_id 再呼叫。其他指令不需核准，請只對可信的指令使用。預設逾時 60 秒、上限 600 秒。回 approval_pending 後可結束這一輪，使用者核准時會收到「[系統通知]」"}, d.runWithSecret)
+	gomcp.AddTool(s, &gomcp.Tool{Name: "run_with_secret", Description: "用已儲存的密文在本機直接啟動指令（不經 shell），密文只經 env_var 或 stdin 注入，輸出會先遮罩再回傳。執行前會先自動審查，看得出安全就直接執行；所以腳本請寫成檔案、內容完整，不要引用審查看不到的檔案。審查不確定時才要使用者核准：先回 approval_pending，核准後帶相同指令與 approval_id 再呼叫。請用 description 寫一句白話說明。預設逾時 60 秒、上限 600 秒。回 approval_pending 後可結束這一輪，使用者核准時會收到「[系統通知]」"}, d.runWithSecret)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "list_secrets", Description: "列出目前有效密文的 id、描述、剩餘秒數與使用次數；不含密文值"}, d.listSecrets)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "revoke_secret", Description: "立即清除一份密文；id 不存在時回錯誤"}, d.revokeSecret)
 	gomcp.AddTool(s, &gomcp.Tool{Name: "revoke_all_secrets", Description: "立即清除全部密文，回傳清除筆數"}, d.revokeAllSecrets)

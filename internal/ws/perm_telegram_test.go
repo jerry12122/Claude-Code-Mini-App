@@ -142,15 +142,16 @@ func TestPermMessageButtons(t *testing.T) {
 		want      bool
 		contains  string
 	}{
-		"完整內容":            {permDetail{"Bash", bash}, true, true, "git push"},
-		"內容太長":            {permDetail{"Write", big}, true, false, "請到 App 查看"},
+		"完整內容":            {permDetail{Name: "Bash", Input: bash}, true, true, "git push"},
+		"內容太長":            {permDetail{Name: "Write", Input: big}, true, false, "請到 App 查看"},
 		"ACP 沒有 rawInput": {permDetail{Name: "Write"}, true, false, "請到 App 查看"},
-		"rawInput 是 null": {permDetail{"Write", json.RawMessage(`null`)}, true, false, "請到 App 查看"},
-		"沒有任何參數":          {permDetail{"Write", json.RawMessage(`{}`)}, true, false, "請到 App 查看"},
-		"App 鎖定":          {permDetail{"Bash", bash}, false, false, "已啟用 App 鎖定"},
-		"列出所有參數":          {permDetail{"Bash", json.RawMessage(`{"command":"ls","timeout":5,"x":{"y":[1]}}`)}, true, true, `{"y":[1]}`},
-		"重複的鍵都要看得到":       {permDetail{"Bash", json.RawMessage(`{"command":"safe","command":"evil"}`)}, true, true, "evil"},
-		"改變文字方向的字元":       {permDetail{"Bash", json.RawMessage(`{"command":"a\u202eb"}`)}, true, true, `a\u{202e}b`},
+		"rawInput 是 null": {permDetail{Name: "Write", Input: json.RawMessage(`null`)}, true, false, "請到 App 查看"},
+		"沒有任何參數":          {permDetail{Name: "Write", Input: json.RawMessage(`{}`)}, true, false, "請到 App 查看"},
+		"App 鎖定":          {permDetail{Name: "Bash", Input: bash}, false, false, "已啟用 App 鎖定"},
+		"列出所有參數":          {permDetail{Name: "Bash", Input: json.RawMessage(`{"command":"ls","timeout":5,"x":{"y":[1]}}`)}, true, true, `{"y":[1]}`},
+		"重複的鍵都要看得到":       {permDetail{Name: "Bash", Input: json.RawMessage(`{"command":"safe","command":"evil"}`)}, true, true, "evil"},
+		"審查的說明":           {permDetail{Name: "Bash", Input: bash, Review: &agent.PermissionReview{Summary: "刪除照片", Reason: "找不回來"}}, true, true, "要做什麼：刪除照片\n為什麼問你：找不回來"},
+		"改變文字方向的字元":       {permDetail{Name: "Bash", Input: json.RawMessage(`{"command":"a\u202eb"}`)}, true, true, `a\u{202e}b`},
 	} {
 		text, allow := permMessage("專案", tc.d, tc.lockAllow)
 		if allow != tc.want || !strings.Contains(text, tc.contains) || !strings.Contains(text, tc.d.Name) {
@@ -164,7 +165,7 @@ func TestPermMessageLengthCountsUTF16(t *testing.T) {
 	for _, unit := range []string{"a", "字", "😀"} {
 		size := func(n int) (string, bool) {
 			raw, _ := json.Marshal(map[string]string{"command": strings.Repeat(unit, n)})
-			return permMessage("s", permDetail{"Bash", raw}, true)
+			return permMessage("s", permDetail{Name: "Bash", Input: raw}, true)
 		}
 		base, _ := size(1)
 		each := utf16Len(unit)

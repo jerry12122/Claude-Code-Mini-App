@@ -142,11 +142,28 @@ func TestSecretE2E(t *testing.T) {
 	record(req)
 	_, list, _ := e.d.listSecrets(context.Background(), nil, struct{}{})
 	record(list)
-	out, err := e.run(runWithSecretIn{SecretID: "sudo-main", Executable: helperExe(t, "env"), EnvVar: "API_TOKEN"})
-	if err != nil || out.Status != "completed" || out.Stdout != "password is [REDACTED]" {
-		t.Fatalf("out=%+v err=%v", out, err)
+	in := runWithSecretIn{SecretID: "sudo-main", Executable: helperExe(t, "env"), EnvVar: "API_TOKEN", Description: "讀取測試值"}
+	out, err := e.run(in)
+	if err != nil || out.Status != "approval_pending" {
+		t.Fatalf("第一次使用應先要求核准: out=%+v err=%v", out, err)
 	}
 	record(out)
+	card := next("command_approval")["approval"].(map[string]any)
+	if card["purpose"] != "讀取測試值" || card["remember"] == nil {
+		t.Fatalf("核准卡應有說明與可記住的用途: %v", card)
+	}
+	if err := conn.WriteJSON(map[string]any{"type": "command_approval_decision", "approval_id": card["approval_id"], "allow": true, "remember": true}); err != nil {
+		t.Fatal(err)
+	}
+	next("command_approval_done")
+	for i, args := range [][]string{nil, {"another"}} {
+		in.Args = args
+		out, err = e.run(in)
+		if err != nil || out.Status != "completed" || out.Stdout != "password is [REDACTED]" {
+			t.Fatalf("核准用途後第 %d 次應直接執行: out=%+v err=%v", i+1, out, err)
+		}
+		record(out)
+	}
 
 	// 4. 全程都不含密文
 	msgsAfter, _ := e.d.db.ListMessages(e.s.ID)
@@ -156,8 +173,8 @@ func TestSecretE2E(t *testing.T) {
 	}
 	time.Sleep(100 * time.Millisecond)
 	wokeMu.Lock()
-	if len(woke) != 1 || !strings.Contains(woke[0], `"sudo-main"`) {
-		t.Fatalf("提交後應喚醒 agent 一次: %q", woke)
+	if len(woke) != 2 || !strings.Contains(woke[0], `"sudo-main"`) || !strings.Contains(woke[1], "已核准指令") {
+		t.Fatalf("提交與核准後應各喚醒 agent 一次: %q", woke)
 	}
 	wokeMu.Unlock()
 	rawMu.Lock()

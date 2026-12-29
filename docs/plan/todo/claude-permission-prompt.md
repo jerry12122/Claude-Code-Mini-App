@@ -129,6 +129,8 @@ runAgent(Claude, pm=bypassPermissions)
 
 ## 8. 完全跳過授權（claudeAutoAllowAsk）
 
+> 2026-12-29 起這個開關改成「危險指令先自動審查」，不再全部放行，也適用於 `auto` 模式。現行行為見 `docs/spectra/specs/claude-ask-auto-allow/spec.md`；本節是當時的紀錄。
+
 設定頁「一般」有全域開關「Claude 完全跳過授權」，存在伺服器一般設定 `claudeAutoAllowAsk`，預設關。由關變開時先確認，文案說明 ask 規則原本要先問、開啟後會直接放行；關閉不確認。
 
 開啟後，只有權限模式為 `bypassPermissions` 的 Claude run，在命中 ask 規則並經授權通道詢問時，由後端直接回允許：不跳出面板、不把 session 改成等授權、不發 Telegram 授權通知。每次允許都在該輪回覆附一行「已自動允許 `<工具>`：`<摘要>`」，並寫 server log（session、工具名稱、同一段摘要）。Bash 的摘要是命令文字，其他工具是壓縮後的 input JSON；超過 200 字元就截斷並加上「…」。

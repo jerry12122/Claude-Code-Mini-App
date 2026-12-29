@@ -97,11 +97,11 @@ func (h *wsConn) onCommandApprovalDecision(msg clientMsg) {
 		h.send(serverMsg{Type: "error", Content: "只有擁有者可以核准指令"})
 		return
 	}
-	if err := DecideCommandApproval(h.sessionID, msg.ApprovalID, msg.Allow); err != nil {
+	if err := DecideCommandApproval(h.sessionID, msg.ApprovalID, msg.Allow, msg.Remember); err != nil {
 		h.send(serverMsg{Type: "secret_error", Content: err.Error(), Approval: &commandApprovalMsg{ApprovalID: msg.ApprovalID}})
 		return
 	}
-	slog.Info(fmt.Sprintf("[ws] command_approval_decision approval=%s allow=%v", msg.ApprovalID, msg.Allow))
+	slog.Info(fmt.Sprintf("[ws] command_approval_decision approval=%s allow=%v remember=%v", msg.ApprovalID, msg.Allow, msg.Remember))
 	if msg.Allow {
 		h.wakeAgent(fmt.Sprintf("[系統通知] 使用者已核准指令（approval_id=%s）。請用完全相同的參數與這個 approval_id 再呼叫 run_with_secret。", msg.ApprovalID),
 			approvalAwaitingAgent(h.sessionID, msg.ApprovalID, "approved"))

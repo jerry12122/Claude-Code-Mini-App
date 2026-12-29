@@ -49,7 +49,12 @@ def test_settings_survive_session_switch(page, login):
     shot(page, "1-idle")
     mode.select_option("bypassPermissions")
     effort.select_option("high")
-    saved = page.evaluate("async id => (await (await apiFetch('/sessions')).json()).find(s => s.id === id)", first_id)
+    # 存檔走 WebSocket，讀回來前給它一點時間
+    for _ in range(50):
+        saved = page.evaluate("async id => (await (await apiFetch('/sessions')).json()).find(s => s.id === id)", first_id)
+        if saved["effort"] == "high":
+            break
+        page.wait_for_timeout(100)
     assert (saved["permission_mode"], saved["effort"]) == ("bypassPermissions", "high"), "沒送訊息也要已存檔"
 
     # 馬上切走再切回來（清單可能還沒重抓完），值要是新的

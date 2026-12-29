@@ -4,6 +4,7 @@ package ws
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"strings"
@@ -197,7 +198,9 @@ func (h *wsConn) runAgentAs(modeOnce, prompt string, allowedOnce []string, userM
 
 	// All Claude modes use the prompt bridge for both permissions and AskUserQuestion.
 	if h.isClaude {
-		if a, audit, cleanup, ok := h.setupClaudePermBridge(ctx, pm, extra); ok {
+		t.opts.OnToolUse = func(tool string, input json.RawMessage) { sessionLedger(h.sessionID).Note(wdir, tool, input) }
+		gate := h.newRiskGate(pm, modeOnce == "bypassPermissions", account, wdir)
+		if a, audit, cleanup, ok := h.setupClaudePermBridge(ctx, gate, extra); ok {
 			t.permAsker, t.askAudit, t.permCleanup = a, audit, cleanup
 		}
 	}

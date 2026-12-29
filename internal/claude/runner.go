@@ -3,10 +3,12 @@ package claude
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -39,6 +41,11 @@ func (r *Runner) SupportsSide() bool { return true }
 // sideSettings 讓側問的每個工具呼叫都被 hook 擋下（結束碼 2）。disableAllHooks 要明寫 false，才蓋得過使用者設定。
 // 不用 --tools "" 或 deny ["*"]：工具清單一變，prompt cache 幾乎全部失效；--max-turns 1 則擋不住第一次呼叫。
 const sideSettings = `{"disableAllHooks":false,"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"exit 2"}]}]}}`
+
+// guardSettings 讓刪除與對外連線的指令先轉給 --permission-prompt-tool。
+// CLI 會把這份清單和使用者自己的 ask／deny 合併，不會蓋掉。PowerShell 的 rm、del、iwr、irm 別名由 CLI 換成正式名稱比對；curl 不是別名，要另外列。
+const guardSettings = `{"permissions":{"ask":["Bash(rm *)","Bash(curl *)","Bash(curl.exe *)","Bash(wget *)","Bash(shred *)","Bash(unlink *)",` +
+	`"PowerShell(Remove-Item *)","PowerShell(Invoke-WebRequest *)","PowerShell(Invoke-RestMethod *)","PowerShell(curl *)","PowerShell(curl.exe *)"]}}`
 
 // buildClaudeArgs 組出傳給 `claude` 可執行檔的 argv（不含程式名本身）。供 Run 與單元測試共用。
 func buildClaudeArgs(opts agent.RunOptions) []string {
@@ -88,6 +95,10 @@ func buildClaudeArgs(opts agent.RunOptions) []string {
 		// 權限詢問 MCP：設定檔路徑（內含 token 的 header 不出現在 argv／log）。
 		if p := strings.TrimSpace(opts.ExtraArgs[agent.ArgPermPromptConfig]); p != "" {
 			args = append(args, "--mcp-config", p, "--permission-prompt-tool", agent.PermPromptFlag)
+			// 會話自訂參數已經帶 --settings 時不疊第二份，CLI 只認一份；那個會話就只看使用者自己的 ask 規則。
+			if opts.ExtraArgs[agent.ArgGuardAsk] == "true" && !opts.Side && !hasSettingsFlag(opts.CliExtraArgs) {
+				args = append(args, "--settings", guardSettings)
+			}
 		}
 	}
 	if opts.SystemInstruction != "" {
@@ -98,6 +109,10 @@ func buildClaudeArgs(opts agent.RunOptions) []string {
 		args = append(args, "--fork-session", "--no-session-persistence", "--settings", sideSettings)
 	}
 	return args
+}
+
+func hasSettingsFlag(args []string) bool {
+	return slices.ContainsFunc(args, func(a string) bool { return a == "--settings" || strings.HasPrefix(a, "--settings=") })
 }
 
 // claudeArgsForLog hides instruction bodies without changing the process argv.
@@ -293,6 +308,7 @@ type streamState struct {
 	// holdDone：插話模式下先扣住 EventDone，等確認這是最後一次 result 再送，避免後續 delta 寫不進已定稿的訊息。
 	holdDone   bool
 	heldResult *StreamEvent
+	onToolUse  func(tool string, input json.RawMessage)
 }
 
 func (st *streamState) emitDelta(cb agent.EventCallback, text string) {
@@ -423,6 +439,9 @@ func (r *Runner) dispatch(e *StreamEvent, cb agent.EventCallback, st *streamStat
 					st.toolNames = make(map[string]string)
 				}
 				st.toolNames[block.ID] = block.Name
+				if st.onToolUse != nil {
+					st.onToolUse(block.Name, block.Input)
+				}
 				cb(agent.Event{Type: agent.EventActivity, Text: "執行工具：" + agent.ToolActivity(block.Name, block.Input)})
 			}
 		}

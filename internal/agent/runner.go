@@ -51,6 +51,8 @@ type RunOptions struct {
 	Steer <-chan SteerRequest
 	// OnSteerClosed 在 runner 關閉 stdin、不再接受插話時呼叫一次。nil 表示不需要。
 	OnSteerClosed func()
+	// OnToolUse 在 agent 宣告要用一個工具時呼叫（還沒執行，也可能之後被拒）。nil 表示不需要。目前只有 Claude 會呼叫。
+	OnToolUse func(tool string, input json.RawMessage)
 	// Side 表示這是側問：從 SessionID 分叉一份不落地的對話來回答，原對話不變，工具一律擋下。
 	// 只能傳給 AgentSupportsSide 為 true 的 agent。
 	Side bool
@@ -163,6 +165,8 @@ type PermissionDenial struct {
 	// BlockedByRule：該次呼叫被 settings 的 permissions.deny 規則擋下（stream 的 non_execution_kind=permission-rule）。
 	// 按「允許」重跑也不會通過，所以不該進等授權。只在記憶體流動，不寫入 pending_denials。
 	BlockedByRule bool `json:"blocked_by_rule,omitempty"`
+	// Review 是獨立審查的說明；nil 代表沒有審查過。
+	Review *PermissionReview `json:"review,omitempty"`
 }
 
 // ToolCall 是 tool_started / tool_completed 事件的共用承載結構，
@@ -230,6 +234,8 @@ const (
 	// ArgPermPromptConfig 為 --mcp-config 的 JSON 檔路徑；有值時 Claude runner 同時帶
 	// --permission-prompt-tool，讓命中 permissions.ask 的呼叫轉給 miniapp 詢問使用者。
 	ArgPermPromptConfig = "perm_prompt_config"
+	// ArgGuardAsk 為 "true" 時，刪除與對外連線的指令一律先轉給 miniapp 判斷，不管使用者自己有沒有設 ask 規則。
+	ArgGuardAsk = "guard_ask"
 
 	// Cursor Agent / Gemini 共用
 	ArgModel = "model" // --model <m>

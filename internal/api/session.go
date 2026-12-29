@@ -248,6 +248,9 @@ func (h *SessionHandler) Create(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
+	if err := forbidAgentRaise(c, body.AgentType, body.PermissionMode, cliExtra); err != nil {
+		return err
+	}
 	if instruction != "" && (body.InputMode == "shell" || !agent.SupportsSystemInstruction(body.AgentType)) {
 		return c.Status(400).JSON(fiber.Map{"error": "system_instruction 僅支援 Claude、Codex、Antigravity 的 agent 模式"})
 	}
@@ -352,6 +355,9 @@ func (h *SessionHandler) Patch(c *fiber.Ctx) error {
 		cliExtra, err = normalizeCliExtraArgs(*body.CliExtraArgs)
 		if err != nil {
 			return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+		}
+		if err := forbidAgentRaise(c, s.AgentType, "", cliExtra); err != nil {
+			return err
 		}
 		if err := ws.ValidateInstructionArgs(s, cliExtra); err != nil {
 			return c.Status(400).JSON(fiber.Map{"error": err.Error()})

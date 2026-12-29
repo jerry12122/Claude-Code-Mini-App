@@ -1771,6 +1771,17 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
 
 const EDIT_TOOL_NAMES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
+/** 獨立審查的白話說明：這個動作要做什麼、為什麼要使用者決定。授權卡與密文核准卡共用。 */
+function ReviewNote({ review }) {
+  if (!review || (!review.summary && !review.reason)) return null;
+  return (
+    <div className="mb-2 text-sm break-words">
+      {review.summary && <div className="text-gray-100"><span className="text-gray-400">要做什麼：</span>{review.summary}</div>}
+      {review.reason && <div className="mt-1 text-gray-100"><span className="text-gray-400">為什麼問你：</span>{review.reason}</div>}
+    </div>
+  );
+}
+
 /** 授權面板的單一工具：Bash 顯示完整指令，編輯類顯示檔名與內容，其餘退回格式化 JSON。長內容可捲動。 */
 function PermToolDetail({ tool }) {
   const input = tool.tool_input && typeof tool.tool_input === 'object' ? tool.tool_input : null;
@@ -1791,9 +1802,10 @@ function PermToolDetail({ tool }) {
   }
   return (
     <div className="mb-2">
+      <ReviewNote review={tool.review} />
       <div className="text-gray-300 text-xs font-mono font-semibold">{tool.tool_name}</div>
-      {/* 這句是 agent 自己寫的，只幫助理解，不能當成安全依據，所以標明來源並保留完整指令 */}
-      {typeof input?.description === 'string' && input.description.trim() && (
+      {/* 沒有獨立審查的說明時才用這句；它是 agent 自己寫的，不能當成安全依據，所以標明來源並保留完整指令 */}
+      {!tool.review?.summary && typeof input?.description === 'string' && input.description.trim() && (
         <div className="mt-1 text-sm text-gray-100 break-words">AI 的說明：{input.description}</div>
       )}
       {body}
