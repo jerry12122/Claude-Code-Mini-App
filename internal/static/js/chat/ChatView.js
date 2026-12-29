@@ -1483,7 +1483,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
       ) : (
       <div
         className="ra-chat-composer shrink-0 px-3 sm:px-7 pt-2"
-        style={{ paddingBottom: 'calc(0.75rem + var(--ra-safe-bottom, env(safe-area-inset-bottom)))' }}
+        style={{ paddingBottom: 'calc(var(--ra-composer-gap, 1.25rem) + var(--ra-safe-bottom, env(safe-area-inset-bottom)))' }}
       >
         <PluginPanel items={pluginItems(pluginState, session.id)} onDismiss={() => setPluginState(pluginDismiss)} />
         {/* 執行中不能排佇列（Shell 執行中等）時仍保留輸入框與草稿，只把送出鈕旁換成停止鈕，版面不跳。 */}
