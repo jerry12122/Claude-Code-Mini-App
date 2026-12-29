@@ -106,6 +106,11 @@ func TestSocketLogsDeviceAndReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseGoingAway, ""), time.Now().Add(time.Second))
+	// 等伺服器回覆關閉再切斷；太早切，伺服器看到的會是連線中斷而不是 1001。
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	for err = nil; err == nil; {
+		_, _, err = conn.ReadMessage()
+	}
 	conn.Close()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) && !strings.Contains(logs.String(), "disconnected") {
