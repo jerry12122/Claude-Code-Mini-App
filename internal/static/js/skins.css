@@ -400,6 +400,8 @@ html[data-skin="glass"] .ra-chat-body { --float-t: 0px; --float-b: 0px; }
 html[data-skin="glass"] .ra-chat-header { position: relative; z-index: 2; margin: 2px 12px 0; border: 0; border-radius: 22px; }
 html[data-skin="glass"] .ra-chat-header + .ra-chat-body { --float-t: 56px; margin-top: -56px; }
 html[data-skin="glass"] .ra-chat-body:has(+ .ra-chat-composer) { --float-b: 64px; margin-bottom: -64px; }
+/* 聊天區延伸到輸入區底下，輸入區要疊在上面，外掛面板等按鈕才點得到。 */
+html[data-skin="glass"] .ra-chat-composer { position: relative; }
 html[data-skin="glass"] .ra-chat-body > .ra-chat-fade {
   padding-top: calc(var(--float-t) + 24px); padding-bottom: calc(var(--float-b) + 24px);
   -webkit-mask: linear-gradient(transparent, #000 var(--float-t), #000 calc(100% - var(--float-b)), transparent); mask: linear-gradient(transparent, #000 var(--float-t), #000 calc(100% - var(--float-b)), transparent);

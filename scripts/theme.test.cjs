@@ -144,6 +144,8 @@ const skinVars = (selector) => {
   return new Set([...body.matchAll(/(--[\w-]+): (?=[\d.])/g)].map((m) => m[1]));
 };
 const skinLight = skinVars('html[data-skin][data-theme="light"]');
+// 液態玻璃的聊天區會墊到輸入區底下；輸入區沒有定位的話，外掛面板的按鈕會被聊天區擋住點擊
+assert.match(skinsCss, /html\[data-skin="glass"\] \.ra-chat-composer \{ position: relative; \}/);
 for (const name of skinVars('html[data-skin]')) assert.ok(skinLight.has(name), `淺色缺 ${name}`);
 
 // 自製主題：以內建風格為底；重新載入時換成新內容、寫壞時維持原樣、被移除就退回底下的風格
