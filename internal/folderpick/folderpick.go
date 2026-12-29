@@ -43,9 +43,12 @@ var (
 )
 
 // Request 是頁面要求開視窗的內容。Dir 只當作視窗一開始停留的位置，不影響其他行為。
+// Files 為 true 時改選檔案（見 files.go），Multiple 表示可以選多個。
 type Request struct {
-	ID  int    `json:"id"`
-	Dir string `json:"dir"`
+	ID       int    `json:"id"`
+	Dir      string `json:"dir"`
+	Files    bool   `json:"files"`
+	Multiple bool   `json:"multiple"`
 }
 
 // Result 會以事件送回頁面，ID 對應 Request.ID。
@@ -53,6 +56,7 @@ type Result struct {
 	ID     int    `json:"id"`
 	Status string `json:"status"`
 	Path   string `json:"path,omitempty"`
+	Files  []File `json:"files,omitempty"`
 }
 
 // Inbound 是桌面端收到的一則原始訊息與其來源（來自 Wails OriginInfo 與視窗名稱）。
@@ -133,6 +137,9 @@ type Picker struct {
 	show    func(dir string) (string, error) // 開視窗；取消時回傳 ErrCancelled
 	deliver func(Result)                     // 把結果送回頁面
 
+	// ShowFiles 開選檔視窗；取消時回傳 ErrCancelled。沒設定時選檔請求一律回 error。
+	ShowFiles func(multiple bool) ([]string, error)
+
 	mu   sync.Mutex
 	busy bool
 }
@@ -163,6 +170,9 @@ func (p *Picker) Handle(in Inbound) error {
 		p.mu.Unlock()
 	}()
 
+	if req.Files {
+		return p.handleFiles(req)
+	}
 	path, err := p.show(InitialDir(req.Dir))
 	switch {
 	case errors.Is(err, ErrCancelled):
@@ -196,16 +206,24 @@ func BridgeScript(homeOrigin string) string {
     if (!d || !Object.prototype.hasOwnProperty.call(pending, d.id)) return;
     var resolve = pending[d.id];
     delete pending[d.id];
-    resolve({ status: String(d.status || "error"), path: typeof d.path === "string" ? d.path : "" });
+    var r = { status: String(d.status || "error"), path: typeof d.path === "string" ? d.path : "" };
+    if (Array.isArray(d.files)) r.files = d.files;
+    resolve(r);
   });
+  function ask(req) {
+    return new Promise(function (resolve) {
+      req.id = ++seq;
+      pending[req.id] = resolve;
+      wv.postMessage("pick-folder:" + JSON.stringify(req));
+    });
+  }
   Object.defineProperty(window, "__desktopFolderPicker", {
     value: Object.freeze({
       pick: function (dir) {
-        return new Promise(function (resolve) {
-          var id = ++seq;
-          pending[id] = resolve;
-          wv.postMessage("pick-folder:" + JSON.stringify({ id: id, dir: typeof dir === "string" ? dir.slice(0, 1024) : "" }));
-        });
+        return ask({ dir: typeof dir === "string" ? dir.slice(0, 1024) : "" });
+      },
+      pickFiles: function (multiple) {
+        return ask({ files: true, multiple: !!multiple });
       }
     })
   });
