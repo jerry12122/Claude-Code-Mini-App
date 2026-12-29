@@ -2,6 +2,7 @@ package ws
 
 import (
 	"encoding/json"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -83,6 +84,7 @@ func (w *socketWriter) Send(msg serverMsg) bool {
 		return true
 	default:
 		w.mu.Unlock()
+		slog.Warn("[ws] 前端收得太慢，先斷線讓它重連補資料", "queued", cap(w.queue))
 		w.stop()
 		return false
 	}

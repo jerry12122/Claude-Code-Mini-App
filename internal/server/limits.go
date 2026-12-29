@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -110,13 +111,14 @@ func guardedSocket(handler func(*fiberws.Conn)) func(*fiberws.Conn) {
 		go func() {
 			defer close(exited)
 			reason := "authentication ended"
+			cause := "登入已失效" // 只給紀錄用；送給前端的 reason 不變
 		watch:
 			for {
 				select {
 				case <-revoked:
 					break watch
 				case <-lockCh:
-					reason = "app locked"
+					reason, cause = "app locked", "App 上鎖"
 					break watch
 				case <-idleTick:
 					idleCheck()
@@ -124,15 +126,19 @@ func guardedSocket(handler func(*fiberws.Conn)) func(*fiberws.Conn) {
 					break watch
 				case <-refreshTick:
 					if time.Since(time.Unix(0, lastPong.Load())) > 2*interval {
+						cause = "前端沒有回應心跳"
 						break watch
 					}
 					if err := c.WriteControl(fiberws.PingMessage, nil, time.Now().Add(min(interval, time.Second))); err != nil {
+						cause = "心跳送不出去: " + err.Error()
 						break watch
 					}
 				case <-stopped:
 					return
 				}
 			}
+			client, _ := c.Locals("ws_client").(string)
+			slog.Info("[ws] 伺服器主動斷線", "client", client, "cause", cause)
 			_ = c.WriteControl(fiberws.CloseMessage, fiberws.FormatCloseMessage(fiberws.ClosePolicyViolation, reason), time.Now().Add(time.Second))
 			// fasthttp's hijack Close is a no-op until the handler returns.
 			// Interrupt both reader and writer so the handler can actually return.

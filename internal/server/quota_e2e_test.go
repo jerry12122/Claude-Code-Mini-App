@@ -131,6 +131,12 @@ func TestQuotaResumeDefaultInterval(t *testing.T) {
 
 func startQuotaE2E(t *testing.T, refresh func(context.Context, string) (quota.Snapshot, error), seed quota.Snapshot, prepare func(*db.DB)) (*db.DB, string) {
 	t.Helper()
+	database, srv := startQuotaE2EServer(t, refresh, seed, prepare)
+	return database, srv.URL()
+}
+
+func startQuotaE2EServer(t *testing.T, refresh func(context.Context, string) (quota.Snapshot, error), seed quota.Snapshot, prepare func(*db.DB)) (*db.DB, *Server) {
+	t.Helper()
 	prevEvery := quotaResumeEvery
 	quotaResumeEvery = e2eTick
 	t.Cleanup(func() { quotaResumeEvery = prevEvery })
@@ -180,7 +186,7 @@ func startQuotaE2E(t *testing.T, refresh func(context.Context, string) (quota.Sn
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { opened.Close() })
-	return opened, srv.URL()
+	return opened, srv
 }
 
 func quote(s string) string { return `"` + s + `"` }

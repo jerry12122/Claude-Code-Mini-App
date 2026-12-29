@@ -479,7 +479,15 @@ function useChatSocket({ session, agentType, showPermModeSelect, showEffortSelec
 
     const connectWS = async () => {
       if (isTelegram) {
-        try { await ensureTelegramSession(); } catch { return; }
+        try { await ensureTelegramSession(); } catch {
+          // 只是網路失敗就繼續重試；登入真的失效才停，畫面會請使用者重新開啟。
+          if (isCurrent() && !telegramAuthEnded) {
+            clearReconnectTimer();
+            wsStarted = true; // 回到前景時也能立刻重連
+            reconnectTimerRef.current = setTimeout(connectWS, 3000);
+          }
+          return;
+        }
       }
       if (!isCurrent()) return;
       clearReconnectTimer();

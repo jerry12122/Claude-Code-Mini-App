@@ -278,7 +278,7 @@ func registerSockets(app *fiber.App, authMiddleware fiber.Handler, database *db.
 	if external.refresh != nil {
 		handlerOpts = append(handlerOpts, ws.WithQuotaResumeRefresh(external.refresh))
 	}
-	app.Get("/sessions/:id/ws", rooms.wsAuth(authMiddleware), fiberws.New(guardedSocket(ws.NewHandler(database, cfg.BotToken, shellOpts, quotaSvc, notifyCfg, handlerOpts...))))
+	app.Get("/sessions/:id/ws", noteSocketClient, rooms.wsAuth(authMiddleware), fiberws.New(guardedSocket(ws.NewHandler(database, cfg.BotToken, shellOpts, quotaSvc, notifyCfg, handlerOpts...))))
 }
 
 // registerMCP 掛公開 /mcp 與 Claude 權限橋接用的私有 /mcp/perm。

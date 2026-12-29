@@ -280,8 +280,12 @@ func NewHandler(database *db.DB, botToken string, shellCfg ShellOpts, quotaSvc *
 				return
 			}
 		}
-		slog.Info(fmt.Sprintf("[ws] session %s connected (agent=%s agentSessionID=%q mode=%s)", h.sessionID, h.sess.AgentType, h.sess.AgentSessionID, h.sess.PermissionMode))
-		defer slog.Info(fmt.Sprintf("[ws] session %s disconnected", h.sessionID))
+		client, _ := h.c.Locals("ws_client").(string)
+		connectedAt := time.Now()
+		slog.Info(fmt.Sprintf("[ws] session %s connected (agent=%s agentSessionID=%q mode=%s)", h.sessionID, h.sess.AgentType, h.sess.AgentSessionID, h.sess.PermissionMode), "client", client)
+		defer func() {
+			slog.Info(fmt.Sprintf("[ws] session %s disconnected", h.sessionID), "client", client, "after", time.Since(connectedAt).Round(time.Second), "reason", h.closeReason)
+		}()
 
 		h.agentType = h.sess.AgentType
 		if h.agentType == "" {

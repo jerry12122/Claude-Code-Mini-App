@@ -27,6 +27,7 @@ func (h *wsConn) readLoop() {
 	for {
 		_, raw, err := h.c.ReadMessage()
 		if err != nil {
+			h.closeReason = err.Error()
 			break
 		}
 
