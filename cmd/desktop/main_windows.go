@@ -211,8 +211,7 @@ func main() {
 		// 標題列由前端照所選風格自己畫，見 internal/static/js/desktop-frame.js。
 		Frameless: true,
 		Windows: application.WindowsWindow{
-			DisableMenu:            true,
-			NonClientRegionSupport: true, // 讓 CSS 的 app-region: drag 具有原生標題列的拖曳、雙擊放大與右鍵選單
+			DisableMenu: true,
 		},
 		KeyBindings: map[string]func(application.Window){
 			"ctrl+q": func(application.Window) { app.Quit() },

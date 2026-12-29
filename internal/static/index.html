@@ -859,12 +859,16 @@
     html[data-desktop-frame] { --ra-frame-h: 36px; --ra-frame-w: 112px; --tg-content-safe-top: var(--ra-frame-h) !important; } /* core.js 會寫行內值 0 */
     .ra-frame { position: fixed; inset: 0 0 auto; z-index: 190; height: 0; }
     .ra-frame-drag { position: absolute; inset: 5px 5px auto; height: calc(var(--ra-frame-h) - 5px); app-region: drag; }
+    /* 游標停在捲軸上時瀏覽器只給一般箭頭：右緣蓋一條細邊負責縮放，對話的捲軸再往內讓開，兩邊都抓得到。最大化時不需要。 */
+    .ra-frame-edge { position: fixed; inset: 0 0 0 auto; width: 5px; }
+    html[data-desktop-frame="max"] .ra-frame-edge { display: none; }
+    html[data-desktop-frame=""] :is(.ra-chat-fade, .ra-chat-composer) { margin-right: 6px; }
     .ra-frame-buttons { position: absolute; top: 0; right: 8px; display: flex; align-items: center; gap: 4px; height: var(--ra-frame-h); app-region: no-drag; }
     .ra-frame-buttons > button { display: grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: oklch(var(--ra-t3)); }
     .ra-frame-buttons > button:hover { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); }
     .ra-frame-buttons > [data-win="close"]:hover { background: #c42b1c; color: #fff; }
     .ra-frame-buttons svg { width: 16px; height: 16px; }
-    html[data-desktop-frame] :is(dialog, .fixed, [role="menu"], button, a, input, select, .session-tab) { app-region: no-drag; }
+    html[data-desktop-frame] :is(dialog, .fixed, [role="menu"], button, a, input, select, .session-tab, .ra-chat-header :is(details, [title])) { app-region: no-drag; }
     html:is([data-resize-edge="n"], [data-resize-edge="s"]) * { cursor: ns-resize !important; }
     html:is([data-resize-edge="e"], [data-resize-edge="w"]) * { cursor: ew-resize !important; }
     html:is([data-resize-edge="nw"], [data-resize-edge="se"]) * { cursor: nwse-resize !important; }
@@ -873,9 +877,11 @@
       html[data-desktop-frame] .ra-desktop-shell { padding-top: 0; }
       html[data-desktop-frame] .ra-desktop-shell > main:not(:has(.session-tab-bar)) { box-sizing: border-box; padding-top: var(--ra-frame-h); }
       html[data-desktop-frame] body:has(.ra-desktop-shell .session-tab-bar) .ra-frame-drag { display: none; }
-      html[data-desktop-frame] .ra-desktop-shell :is(.session-tab-bar, .ra-session-list-header) { app-region: drag; }
-      html[data-desktop-frame] .session-group-frame { --ra-frame-pad: var(--ra-frame-w); }
-      html[data-desktop-frame] .session-tab-bar { min-height: var(--ra-frame-h); padding-right: var(--ra-frame-pad); }
+      html[data-desktop-frame] .ra-desktop-shell :is(.session-tab-bar, .ra-session-list-header, .ra-chat-header) { app-region: drag; }
+      /* 分頁再多也留一段空白可以抓著拖曳視窗 */
+      html[data-desktop-frame] .session-group-frame { --ra-frame-pad: var(--ra-frame-w); --ra-frame-gap: 120px; }
+      html[data-desktop-frame] [data-split] .session-group-frame { --ra-frame-gap: 64px; }
+      html[data-desktop-frame] .session-tab-bar { min-height: var(--ra-frame-h); padding-right: calc(var(--ra-frame-pad) + var(--ra-frame-gap)); }
       html[data-desktop-frame] :is([data-split="horizontal"] > :first-child, [data-split="vertical"] > :last-child) .session-group-frame { --ra-frame-pad: 6px; }
     }
     /* 保留 32px 點擊區，避免更多操作按鈕把會話列從 38px 撐成 48px。 */
