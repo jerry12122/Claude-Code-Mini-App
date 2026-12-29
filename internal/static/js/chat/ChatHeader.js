@@ -41,6 +41,7 @@ function SlashCommandMenu({ items, activeIndex, onSelect }) {
 /** 「開啟 VSCode」「開啟目錄」icon button：僅本機位址且有 work_dir 時顯示，不受 shell.enabled 控制。 */
 function OpenInHostButton({ sessionId, kind }) {
   const [busy, setBusy] = useState(false);
+  const skin = useSkin();
   const isVscode = kind === 'vscode';
   const title = isVscode ? '在伺服器端開啟 VSCode' : '在伺服器端開啟目錄';
   const path = isVscode ? 'open-vscode' : 'open-folder';
@@ -70,7 +71,7 @@ function OpenInHostButton({ sessionId, kind }) {
       aria-label={title}
       className="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-md text-ra-t4 hover:text-violet-300 hover:bg-ra-card disabled:opacity-40"
     >
-      {isVscode ? (
+      {skin ? <RaIcon name={isVscode ? 'code' : 'folder'} className="w-[18px] h-[18px]" /> : isVscode ? (
         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden>
           <path d="M17.5 2.4l-6.8 6.4L5.6 4.6 3.3 5.8l5 5.9-5 6 2.3 1.2 5.1-4.7 6.8 6.5 3.2-1.5V4l-3.2-1.6zm-.6 5.1v9l-4.6-4.4 4.6-4.6zM12 12l-4.4 4.2-1.5-.8 3.5-3.4-3.5-3.4 1.5-.8L12 12z"/>
         </svg>
@@ -85,6 +86,7 @@ function OpenInHostButton({ sessionId, kind }) {
 
 /** 擁有者頂欄的「分享」按鈕：開啟分享設定彈窗。 */
 function ShareButton({ onClick }) {
+  const skin = useSkin();
   return (
     <button
       type="button"
@@ -93,7 +95,7 @@ function ShareButton({ onClick }) {
       aria-label="分享這個會話"
       className="ra-share-btn shrink-0 inline-flex items-center justify-center h-8 min-w-8 px-1.5 rounded-md text-ra-t3 hover:text-violet-300 hover:bg-ra-card"
     >
-      <RaIcon name="share" className="w-[15px] h-[15px]" />
+      <RaIcon name={skin ? 'shareUp' : 'share'} className={skin ? 'w-[18px] h-[18px]' : 'w-[15px] h-[15px]'} />
     </button>
   );
 }
@@ -129,6 +131,7 @@ function ChatSessionHeader({
   permMode = null,
 }) {
   const isGuest = !!guest;
+  const skin = useSkin();
   const floatingTG = !isGuest && isTMA && ['ios', 'android'].includes(tgApp.platform);
   const git = useGitStatus(!isGuest && session.git_branch ? session.id : null, state);
   const gitBadge = isGuest ? <GitBranchBadge branch={session.git_branch} compact />
@@ -145,10 +148,9 @@ function ChatSessionHeader({
   const modelOk = modelLabel && modelLabel !== '—';
   const quotaText = !isGuest && quota && quota.display_text && quota.display_text !== '—' ? quota.display_text : '';
   const quotaBars = !isGuest && !!resolveQuotaBars(quota, agentType);
-  const subParts = [
-    repoLabel !== '（未設定工作目錄）' ? repoLabel : null,
-    modelOk ? modelLabel : null,
-  ].filter(Boolean);
+  const subRepo = repoLabel !== '（未設定工作目錄）' ? repoLabel : null;
+  const subModel = modelOk ? modelLabel : null;
+  const subParts = (skin ? [subModel, subRepo && subRepo.split('/').pop()] : [subRepo, subModel]).filter(Boolean);
   const subLine = subParts.join(' · ');
   // 手機標題列只在權限不是預設時才顯示，讓人一眼看出「現在會自動放行」
   const permOpt = permMode && permMode !== 'default'
@@ -156,6 +158,25 @@ function ChatSessionHeader({
     : null;
   const permDanger = permMode === 'bypassPermissions' || permMode === 'yolo';
   const permLabel = permOpt ? permOpt.label.replace(/\s*⚠️\s*$/, '') : '';
+
+  const quotaNode = quotaBars || quotaText ? (
+      <span className="ra-header-quota inline-flex items-center gap-2 text-xs ra-mono">
+        {quotaBars ? <QuotaUsage quota={quota} agentType={agentType} /> : (
+          <span className="min-w-0 truncate" title={quotaText}><QuotaSegments quota={quota} text={quotaText} /></span>
+        )}
+        <button
+          type="button"
+          onClick={onQuotaRefresh}
+          disabled={quotaRefreshing}
+          style={{ width: 24, height: 24 }}
+          className={'ra-quota-refresh shrink-0 text-xs ra-mono ' + (quotaRefreshing ? 'text-violet-400 animate-spin motion-reduce:animate-none' : 'text-ra-t3 hover:text-violet-300')}
+          title="刷新帳戶用量"
+          aria-label="刷新帳戶用量"
+        >
+          ↻
+        </button>
+      </span>
+    ) : null;
 
   // tailwind-keep: gap-x-4 gap-y-2 min-w-[7rem] gap-y-1 px-7 lg:block
   return (
@@ -168,13 +189,14 @@ function ChatSessionHeader({
         {showBack && !isGuest && (
           <button type="button" onClick={onBack} aria-label="回到會話列表"
             className="ra-chat-back shrink-0 flex h-11 w-11 items-center justify-center rounded-lg text-ra-t3 hover:text-ra-t1 focus-visible:ring-2 focus-visible:ring-violet-400">
-            ←
+            {skin ? <RaIcon name="chevronLeft" className="w-[22px] h-[22px]" /> : '←'}
           </button>
         )}
         <details key={session.id} className="ra-mobile-session-details min-w-0 flex-1">
           <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400" title="會話資訊與操作" aria-label={floatingTG ? `會話資訊與操作：${session.name || '未命名'}` : undefined}>
             <AgentIconChip agentType={displayAgent} running={sessionStateIsRunning(state)} className="ra-mobile-header-agent" />
             <span className="ra-mobile-header-name min-w-0 flex-1 truncate text-sm font-semibold text-ra-t1" title={session.name || '未命名'}>{session.name || '未命名'}</span>
+            {skin && <span className="ra-mobile-header-who">{AGENT_LABEL[displayAgent] || displayAgent}</span>}
             {permLabel && (
               <span className={`ra-mobile-header-perm shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md ${permDanger ? 'bg-ra-warn/15 text-ra-warn' : 'bg-ra-raised text-ra-t2'}`}
                 title={`權限模式：${permLabel}`} aria-label={`權限模式：${permLabel}`}>
@@ -183,9 +205,9 @@ function ChatSessionHeader({
             )}
             <SessionStateChip state={state} className="ra-mobile-header-state shrink-0" />
             {isGuest && <GuestRoleChip guest={guest} />}
-            <svg className="ra-mobile-header-chevron shrink-0 text-ra-t4" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m6 9 6 6 6-6" />
-            </svg>
+            {skin ? <RaIcon name="more" className="ra-mobile-header-more w-[22px] h-[22px]" /> : <svg className="ra-mobile-header-chevron shrink-0 text-ra-t4" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>}
           </summary>
           <div className="pb-2 pt-1 text-xs text-ra-t3">
             {!isGuest && account && (
@@ -215,10 +237,11 @@ function ChatSessionHeader({
             <AgentIconChip agentType={displayAgent} running={sessionStateIsRunning(state)} className="mr-1" />
             <h2 className="min-w-0 max-w-full truncate text-base font-bold text-ra-t1" title={session.name || '未命名'}>{session.name || '未命名'}</h2>
             <SessionStateChip state={state} className="shrink-0" />
-            {gitBadge}
+            {!skin && gitBadge}
             {isGuest && <GuestRoleChip guest={guest} />}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2 justify-end">
+          <div className="ra-header-actions flex shrink-0 flex-wrap items-center gap-2 justify-end">
+          {skin && quotaNode}
           {!isGuest && isSplit && onToggleSplitOrientation && (
             <SplitOrientationButton
               orientation={splitOrientation}
@@ -258,24 +281,7 @@ function ChatSessionHeader({
           {subLine ? (
             <span className="ra-subline min-w-0 text-xs text-ra-t3 ra-mono truncate" title={[!isGuest && session.work_dir, modelOk && modelLabel].filter(Boolean).join(' · ')}>{subLine}</span>
           ) : null}
-          {quotaBars || quotaText ? (
-            <span className="ra-header-quota inline-flex items-center gap-2 text-xs ra-mono">
-              {quotaBars ? <QuotaUsage quota={quota} agentType={agentType} /> : (
-                <span className="min-w-0 truncate" title={quotaText}><QuotaSegments quota={quota} text={quotaText} /></span>
-              )}
-              <button
-                type="button"
-                onClick={onQuotaRefresh}
-                disabled={quotaRefreshing}
-                style={{ width: 24, height: 24 }}
-                className={'ra-quota-refresh shrink-0 text-xs ra-mono ' + (quotaRefreshing ? 'text-violet-400 animate-spin motion-reduce:animate-none' : 'text-ra-t3 hover:text-violet-300')}
-                title="刷新帳戶用量"
-                aria-label="刷新帳戶用量"
-              >
-                ↻
-              </button>
-            </span>
-          ) : null}
+          {skin ? gitBadge : quotaNode}
         </div>
       </div>
       {!isGuest && git.error && <p role="alert" className="max-h-24 overflow-y-auto app-scroll whitespace-pre-wrap break-all px-3 pb-2 text-xs text-red-400 sm:px-7">{git.error}</p>}

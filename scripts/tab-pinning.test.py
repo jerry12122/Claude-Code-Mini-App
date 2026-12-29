@@ -12,7 +12,7 @@ html = (root / "index.html").read_text(encoding="utf-8")
 styles = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", html, re.S))
 config = re.search(r"<script>\s*(tailwind.config = .*?)</script>", html, re.S)[1]
 source = "\n".join((root / "js" / f).read_text(encoding="utf-8") for f in [
-    "hooks/tabGroups.js", "hooks/messageRows.js", "ui/ContextMenu.js", "chat/MessageActions.js", "ui/SessionTabs.js",
+    "hooks/tabGroups.js", "hooks/messageRows.js", "ui/ContextMenu.js", "chat/MessageActions.js", "core/skin.js", "hooks/useSkin.js", "ui/SessionTabs.js",
 ])
 harness = r"""
 const {useState,useEffect,useLayoutEffect,useRef,useCallback,useMemo}=React;

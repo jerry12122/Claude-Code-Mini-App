@@ -83,7 +83,7 @@ app.js         ← 組裝與路由
 * 跨層共用的顯示字串常數（`PERM_MODE_LABEL`、`AGENT_LABEL`、`SESSION_STATE_LABEL`）
 * 不含 React 的純 DOM 工具：`showToast`、`copyText`、`hapticTap`（在 `core/toast.js`）
 
-目前的檔案：`core/core.js`（平台、認證、API／WS、Markdown、偏好）、`core/skin.js`（介面風格）、`core/toast.js`，
+目前的檔案：`core/core.js`（平台、認證、API／WS、Markdown、偏好）、`core/skin.js`（介面風格；樣式在 `js/skins.css`，元件用 `hooks/useSkin.js` 判斷要不要換標記）、`core/toast.js`，
 以及 `core/desktopFolder.js`（桌面視窗的系統資料夾選擇 bridge，`internal/folderpick` 注入）。
 
 `core/toast.js` 已用 `popover="manual"`。日後若依 `persistent-toast-notifications` 加上共用的

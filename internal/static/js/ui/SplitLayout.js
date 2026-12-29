@@ -230,6 +230,7 @@ function SplitChatContainer({
     <div
       ref={containerRef}
       style={{ '--ra-split-ratio': String(splitRatio) }}
+      data-split={orientation}
       className={`h-full w-full min-w-0 min-h-0 flex ${
         isVertical ? 'flex-col' : 'flex-row'
       } overflow-hidden relative bg-ra-bg`}

@@ -615,7 +615,7 @@ function App() {
         <aside
           ref={sidebarAsideRef}
           style={{ width: sidebarCollapsed ? SIDEBAR_RAIL_WIDTH : sidebarWidthPx, flexShrink: 0 }}
-          className="min-w-0 bg-ra-sunken border-r border-ra-line-soft flex flex-col"
+          className="ra-sidebar min-w-0 bg-ra-sunken border-r border-ra-line-soft flex flex-col"
         >
           <SessionView
             onEnter={selectSession}
@@ -680,7 +680,7 @@ function App() {
                   isFocused={activePane === 'primary'}
                   allSessions={sidebarSortedSessions}
                   groupCount={tabGroups.groups.length}
-                  isWideScreen={isWideScreen}
+                  isWideScreen={isWideScreen} isSplit={isSplit} onToggleSplit={toggleSplit}
                   onSelectTab={(tabId) => dispatchTabGroups({ type: 'open', sessionId: tabId, groupIndex: 0 })}
                   onCloseTab={(tabId) => dispatchTabGroups({ type: 'close', sessionId: tabId, groupIndex: 0 })}
                   onMoveTab={tabId => openInOtherPane({ id: tabId }, 0)}
@@ -721,7 +721,7 @@ function App() {
                   isFocused={activePane === 'secondary'}
                   allSessions={sidebarSortedSessions}
                   groupCount={tabGroups.groups.length}
-                  isWideScreen={isWideScreen}
+                  isWideScreen={isWideScreen} isSplit={isSplit} onToggleSplit={toggleSplit}
                   onSelectTab={(tabId) => dispatchTabGroups({ type: 'open', sessionId: tabId, groupIndex: 1 })}
                   onCloseTab={(tabId) => dispatchTabGroups({ type: 'close', sessionId: tabId, groupIndex: 1 })}
                   onMoveTab={tabId => openInOtherPane({ id: tabId }, 1)}

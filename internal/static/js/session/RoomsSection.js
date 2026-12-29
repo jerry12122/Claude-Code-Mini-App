@@ -89,6 +89,14 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
   );
   const menuRoom = menu ? rooms.find((r) => r.id === menu.roomId) : null;
 
+  // 蘋果與玻璃風格沒有工作室時不佔版面，改從列表的「更多」新增。
+  const skin = useSkin();
+  useEffect(() => {
+    const create = () => setForm({ room: null });
+    window.addEventListener(NEW_ROOM_EVENT, create);
+    return () => window.removeEventListener(NEW_ROOM_EVENT, create);
+  }, []);
+
   const openEdit = async (room) => {
     try {
       const res = await apiFetch(roomUrl(room.id));
@@ -105,7 +113,7 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
   ] : [];
 
   return (
-    <section className="mt-2" aria-label="工作室">
+    <section className="ra-rooms mt-2" data-empty={skin && loaded && !error && rooms.length === 0 ? '' : undefined} aria-label="工作室">
       <AttentionInbox rooms={rooms} onOpenRoom={onOpenRoom} />
       <div className="flex items-center gap-1 px-2 py-1.5">
         <h2 className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px] font-bold text-ra-t3">
@@ -117,7 +125,7 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
       </div>
       {error ? <div role="alert" className="px-2 pb-1 text-[11px] text-red-300">{error}</div> : null}
       {loaded && rooms.length === 0 && !error ? <div className="px-3 pb-2 text-[11px] text-ra-t5">尚無工作室，點 ＋ 建立</div> : null}
-      <ul className="ml-[18px] border-l border-ra-line-soft pl-2.5">
+      <ul className="ra-room-list ml-[18px] border-l border-ra-line-soft pl-2.5">
         {rooms.map((r) => {
           const active = r.id === activeRoomId;
           const tasksMode = roomIsTasksMode(r);

@@ -444,7 +444,10 @@ function QuotaBar({ quota, pct, bar, className = 'w-12' }) {
 }
 
 /** 依 runner 版型顯示的精簡用量條；resolveQuotaBars 為 null 時不渲染（呼叫端先判斷、退回文字） */
+const QUOTA_LABEL_ZH = { '5h': '5 小時', Week: '本週', Total: '總計', Credits: '點數' };
+
 function QuotaUsage({ quota, agentType }) {
+  const skin = useSkin();
   const res = resolveQuotaBars(quota, agentType);
   if (!res) return null;
   const { layout, groups } = res;
@@ -455,7 +458,7 @@ function QuotaUsage({ quota, agentType }) {
           {g.label ? <span className="text-ra-t3">{g.label}</span> : null}
           {g.bars.map((b) => (
             <span key={b.key} className="inline-flex items-center gap-1">
-              {layout.showPct ? <span className="text-ra-t3">{b.label}</span> : null}
+              {layout.showPct ? <span className="text-ra-t3">{skin ? QUOTA_LABEL_ZH[b.label] || b.label : b.label}</span> : null}
               <QuotaBar quota={quota} pct={b.pct} bar={b.key} className={layout.showPct ? 'w-12' : 'w-7'} />
               {layout.showPct ? <span className={quotaBarTone(quota, b.pct).text}>{Math.round(b.pct)}%</span> : null}
               {layout.showUsed && b.win && typeof b.win.used === 'number' && typeof b.win.limit === 'number' ? (
