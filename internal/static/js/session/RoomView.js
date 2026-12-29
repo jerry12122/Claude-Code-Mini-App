@@ -29,7 +29,7 @@ function RoomMemberChip({ member, onOpen, compact = false, filter }) {
       className={'room-member-chip flex min-h-11 shrink-0 max-w-[16rem] items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left hover:bg-ra-raised ' +
         (filter && filter.pressed ? 'border-violet-400/70 bg-violet-500/15' : 'border-ra-line-soft bg-ra-card')}
     >
-      <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${getAgentBadgeClass(chip.agentType)}`} aria-hidden="true">
+      <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${getAgentBadgeClass(chip.agentType)}${dotClass === 'ra-status-dot running' ? ' ra-agent-run' : ''}`} aria-hidden="true">
         <AgentBadgeIcon agentType={chip.agentType} />
       </span>
       <span className="flex min-w-0 flex-col leading-tight">

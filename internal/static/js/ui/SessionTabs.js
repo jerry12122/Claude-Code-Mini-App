@@ -347,9 +347,9 @@ function SessionTabBar({
             >
             {/* Agent 圖示 */}
             <span
-              className={`inline-flex items-center justify-center w-4 h-4 shrink-0 rounded text-[10px] ${getAgentBadgeClass(
+              className={`inline-flex items-center justify-center w-[18px] h-[18px] shrink-0 rounded-full text-[10px] ${getAgentBadgeClass(
                 agentType
-              )}`}
+              )}${dotClass === 'ra-status-dot running' ? ' ra-agent-run' : ''}`}
               title={AGENT_LABEL[agentType] || agentType}
             >
               <AgentBadgeIcon agentType={agentType} session={s} />

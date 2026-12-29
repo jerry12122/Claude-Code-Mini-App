@@ -320,7 +320,7 @@ def main():
                 # 位置不確定時伺服器不給範圍，就只有一次性的允許
                 push({"type": "status", "value": "AWAITING_CONFIRM"})
                 push({"type": "permission_request", "tools": [tool]})
-                once = page.get_by_role("button", name="允許此操作")
+                once = page.get_by_role("button", name="允許一次")
                 expect(once).to_be_visible()
                 expect(again).to_have_count(0)
                 expect(page.get_by_text("清理空間")).to_be_visible()

@@ -207,6 +207,7 @@ function filterMentionSessions(){return []}
 function mentionQueryAtCursor(){return null}
 function readGuestAuth(){return null}
 function sessionStateChipClass(){return ''}
+function sessionStateIsRunning(){return false}
 function ensureTelegramSession(){return Promise.resolve('')}
 const ShareStatusBar=()=>null,ForwardModal=()=>null,MessageActionsHost=()=>null,SelectionQuotePopover=()=>null,MentionChips=()=>null,GuestReadOnlyBar=()=>null,MentionMenu=()=>null;
 const AGENT_LABEL={claude:'Claude'};

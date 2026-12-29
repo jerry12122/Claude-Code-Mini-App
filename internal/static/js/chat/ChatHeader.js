@@ -173,10 +173,10 @@ function ChatSessionHeader({
         )}
         <details key={session.id} className="ra-mobile-session-details min-w-0 flex-1">
           <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400" title="會話資訊與操作" aria-label={floatingTG ? `會話資訊與操作：${session.name || '未命名'}` : undefined}>
-            <AgentIconChip agentType={displayAgent} className="ra-mobile-header-agent" />
+            <AgentIconChip agentType={displayAgent} running={sessionStateIsRunning(state)} className="ra-mobile-header-agent" />
             <span className="ra-mobile-header-name min-w-0 flex-1 truncate text-sm font-semibold text-ra-t1" title={session.name || '未命名'}>{session.name || '未命名'}</span>
             {permLabel && (
-              <span className={`ra-mobile-header-perm shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md ${permDanger ? 'bg-amber-500/20 text-ra-warn' : 'bg-violet-500/15 text-violet-200'}`}
+              <span className={`ra-mobile-header-perm shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md ${permDanger ? 'bg-ra-warn/15 text-ra-warn' : 'bg-ra-raised text-ra-t2'}`}
                 title={`權限模式：${permLabel}`} aria-label={`權限模式：${permLabel}`}>
                 {permDanger ? '⚠ ' : ''}{permLabel}
               </span>
@@ -196,7 +196,7 @@ function ChatSessionHeader({
             {!isGuest && session.work_dir && <div className="break-all ra-mono text-ra-t4">{session.work_dir}</div>}
             {modelOk && <div className="mt-1 break-words">{modelLabel}</div>}
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className={`inline-flex items-center gap-1 text-[11.5px] font-semibold px-2 py-1 rounded-md ${getAgentBadgeClass(displayAgent, session)}`}>
+              <span className={`inline-flex items-center gap-1 text-[11.5px] font-semibold px-2 py-1 rounded-full ${getAgentBadgeClass(displayAgent, session)}`}>
                 <AgentBadgeIcon agentType={displayAgent} session={session} />
                 {AGENT_LABEL[displayAgent] || displayAgent}
               </span>
@@ -212,6 +212,7 @@ function ChatSessionHeader({
       <div className="ra-chat-header-desktop">
         <div className="ra-header-primary" data-header-row="primary">
           <div className="flex flex-1 flex-wrap items-center gap-2 min-w-0">
+            <AgentIconChip agentType={displayAgent} running={sessionStateIsRunning(state)} className="mr-1" />
             <h2 className="min-w-0 max-w-full truncate text-base font-bold text-ra-t1" title={session.name || '未命名'}>{session.name || '未命名'}</h2>
             <SessionStateChip state={state} className="shrink-0" />
             {gitBadge}
@@ -247,36 +248,35 @@ function ChatSessionHeader({
           ) : null}
           </div>
         </div>
-        {(account || subLine || quotaBars || quotaText) ? (
-          <div className="ra-header-secondary" data-header-row="secondary">
-            {!isGuest && account ? (
-              <span className="ra-session-account min-w-0 truncate text-xs text-ra-t3" data-session-account title={accountTitle} aria-label={`帳號：${account.text}`}>
-                <span className="font-semibold text-ra-t2">{account.label}</span>{account.idText ? ` · ${account.idText}` : ''}
-              </span>
-            ) : null}
-            {subLine ? (
-              <span className="ra-subline min-w-0 text-xs text-ra-t3 ra-mono truncate" title={[!isGuest && session.work_dir, modelOk && modelLabel].filter(Boolean).join(' · ')}>{subLine}</span>
-            ) : null}
-            {quotaBars || quotaText ? (
-              <span className="ra-header-quota inline-flex items-center gap-2 text-xs ra-mono">
-                {quotaBars ? <QuotaUsage quota={quota} agentType={agentType} /> : (
-                  <span className="min-w-0 truncate" title={quotaText}><QuotaSegments quota={quota} text={quotaText} /></span>
-                )}
-                <button
-                  type="button"
-                  onClick={onQuotaRefresh}
-                  disabled={quotaRefreshing}
-                  style={{ width: 24, height: 24 }}
-                  className={'ra-quota-refresh shrink-0 text-xs ra-mono ' + (quotaRefreshing ? 'text-violet-400 animate-spin motion-reduce:animate-none' : 'text-ra-t3 hover:text-violet-300')}
-                  title="刷新帳戶用量"
-                  aria-label="刷新帳戶用量"
-                >
-                  ↻
-                </button>
-              </span>
-            ) : null}
-          </div>
-        ) : null}
+        <div className="ra-header-secondary" data-header-row="secondary">
+          <span className="shrink-0 text-xs font-semibold text-ra-t2">{AGENT_LABEL[displayAgent] || displayAgent}</span>
+          {!isGuest && account ? (
+            <span className="ra-session-account min-w-0 truncate text-xs text-ra-t3" data-session-account title={accountTitle} aria-label={`帳號：${account.text}`}>
+              <span className="font-semibold text-ra-t2">{account.label}</span>{account.idText ? ` · ${account.idText}` : ''}
+            </span>
+          ) : null}
+          {subLine ? (
+            <span className="ra-subline min-w-0 text-xs text-ra-t3 ra-mono truncate" title={[!isGuest && session.work_dir, modelOk && modelLabel].filter(Boolean).join(' · ')}>{subLine}</span>
+          ) : null}
+          {quotaBars || quotaText ? (
+            <span className="ra-header-quota inline-flex items-center gap-2 text-xs ra-mono">
+              {quotaBars ? <QuotaUsage quota={quota} agentType={agentType} /> : (
+                <span className="min-w-0 truncate" title={quotaText}><QuotaSegments quota={quota} text={quotaText} /></span>
+              )}
+              <button
+                type="button"
+                onClick={onQuotaRefresh}
+                disabled={quotaRefreshing}
+                style={{ width: 24, height: 24 }}
+                className={'ra-quota-refresh shrink-0 text-xs ra-mono ' + (quotaRefreshing ? 'text-violet-400 animate-spin motion-reduce:animate-none' : 'text-ra-t3 hover:text-violet-300')}
+                title="刷新帳戶用量"
+                aria-label="刷新帳戶用量"
+              >
+                ↻
+              </button>
+            </span>
+          ) : null}
+        </div>
       </div>
       {!isGuest && git.error && <p role="alert" className="max-h-24 overflow-y-auto app-scroll whitespace-pre-wrap break-all px-3 pb-2 text-xs text-red-400 sm:px-7">{git.error}</p>}
       {!isGuest && !git.error && git.result && <p role="status" className="px-3 pb-2 text-xs text-emerald-400 sm:px-7">Git 操作完成</p>}

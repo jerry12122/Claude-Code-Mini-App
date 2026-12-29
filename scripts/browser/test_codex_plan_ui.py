@@ -36,6 +36,7 @@ function filterMentionSessions(){return []}
 function mentionQueryAtCursor(){return null}
 function readGuestAuth(){return {token:'fixture'}}
 function sessionStateChipClass(){return ''}
+function sessionStateIsRunning(){return false}
 function ensureTelegramSession(){return Promise.resolve('')}
 """
 BOOT = """
@@ -218,7 +219,7 @@ def exercise(context, base, out, width):
         emit(type="status", value="AWAITING_CONFIRM")
         emit(type="question_resolved", request_id="fixture-q")
         emit(type="permission_request", tools=[{"tool_name": "Read", "tool_input": {"file_path": "fixture.txt"}}])
-        expect(page.get_by_text("需要授權", exact=True)).to_be_visible()
+        expect(page.get_by_role("region", name="需要授權", exact=True)).to_be_visible()
         expect(card).to_have_count(0)
         state["question"] = {**QUESTION, "native": False, "request_id": "claude-q", "questions": [
             {"question": "Claude 選擇", "options": [{"label": "Alpha"}, {"label": "Beta"}], "multiSelect": True}

@@ -15,7 +15,7 @@ function TaskMembers({ managerSession, tasks, onOpenTask, collapsible }) {
     const title = `${label}，${model}${member.kind === 'task' ? '，' + member.task_title : '，總管'}${gone ? '，已離開' : ''}${state ? '，' + state : ''}`;
     const body = (
       <>
-        <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${getAgentBadgeClass(member.agent_type)}`} aria-hidden="true">
+        <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${getAgentBadgeClass(member.agent_type)}`} aria-hidden="true">
           <AgentBadgeIcon agentType={member.agent_type} />
         </span>
         <span className="min-w-0 flex-1">

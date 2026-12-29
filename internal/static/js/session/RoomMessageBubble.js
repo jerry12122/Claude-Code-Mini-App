@@ -153,7 +153,7 @@ const RoomMessageBubble = React.memo(function RoomMessageBubble({ m, grouped, so
           <header className="room-chat-meta flex min-w-0 flex-wrap items-baseline gap-x-2">
             {!grouped ? <>
               {agent ? (
-                <span className={'room-chat-avatar inline-flex h-[22px] w-[22px] items-center justify-center rounded-md ' + getAgentBadgeClass(agent)} aria-hidden="true">
+                <span className={'room-chat-avatar inline-flex h-[22px] w-[22px] items-center justify-center rounded-full ' + getAgentBadgeClass(agent)} aria-hidden="true">
                   <AgentBadgeIcon agentType={agent} />
                 </span>
               ) : null}

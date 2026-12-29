@@ -95,7 +95,7 @@ function NewSessionComposer({ prefill, onCreated, onCancel }) {
                     : 'border-ra-line bg-ra-card text-ra-t4 hover:text-ra-t2'
                 }`}
               >
-                <span className={`inline-flex items-center justify-center w-[18px] h-[18px] rounded-[5px] ${getAgentBadgeClass(opt.value)}`}>
+                <span className={`inline-flex items-center justify-center w-[18px] h-[18px] rounded-full ${getAgentBadgeClass(opt.value)}`}>
                   <AgentBadgeIcon agentType={opt.value} />
                 </span>
                 {opt.label}

@@ -627,16 +627,8 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
     }
     if (!copyTextExecCommand(text)) return;
     btn.classList.add('copied');
-    const iconCopy = btn.querySelector('.icon-copy');
-    const iconCheck = btn.querySelector('.icon-check');
-    if (iconCopy) iconCopy.style.display = 'none';
-    if (iconCheck) iconCheck.style.display = '';
     clearTimeout(btn._copyResetTimer);
-    btn._copyResetTimer = setTimeout(() => {
-      btn.classList.remove('copied');
-      if (iconCopy) iconCopy.style.display = '';
-      if (iconCheck) iconCheck.style.display = 'none';
-    }, 2000);
+    btn._copyResetTimer = setTimeout(() => btn.classList.remove('copied'), 2000);
   };
 
   const closeComposerMenus = () => {
@@ -1337,7 +1329,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
               <div className="bubble-claude w-fit max-w-full min-w-0 flex flex-col gap-3">
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className={`inline-flex items-center justify-center w-[22px] h-[22px] rounded-md shrink-0 ${getAgentBadgeClass(displayAgent, session)}`} aria-hidden>
+                    <span className={`inline-flex items-center justify-center w-[22px] h-[22px] rounded-full shrink-0 ${getAgentBadgeClass(displayAgent, session)}`} aria-hidden>
                       <AgentBadgeIcon agentType={displayAgent} session={session} />
                     </span>
                     <span className="text-[13px] font-bold text-ra-t2">{agentType === 'telegram' && m.author ? m.author : (AGENT_LABEL[displayAgent] || displayAgent || 'Claude')}</span>
@@ -1775,8 +1767,8 @@ function ReviewNote({ review }) {
   if (!review || (!review.summary && !review.reason)) return null;
   return (
     <div className="mb-2 text-sm break-words">
-      {review.summary && <div className="text-gray-100"><span className="text-gray-400">要做什麼：</span>{review.summary}</div>}
-      {review.reason && <div className="mt-1 text-gray-100"><span className="text-gray-400">為什麼問你：</span>{review.reason}</div>}
+      {review.summary && <div className="text-ra-t1"><span className="text-ra-t3">要做什麼：</span>{review.summary}</div>}
+      {review.reason && <div className="mt-1 text-ra-t1"><span className="text-ra-t3">為什麼問你：</span>{review.reason}</div>}
     </div>
   );
 }
@@ -1784,7 +1776,7 @@ function ReviewNote({ review }) {
 /** 授權面板的單一工具：Bash 顯示完整指令，編輯類顯示檔名與內容，其餘退回格式化 JSON。長內容可捲動。 */
 function PermToolDetail({ tool }) {
   const input = tool.tool_input && typeof tool.tool_input === 'object' ? tool.tool_input : null;
-  const preCls = 'mt-1 max-h-40 overflow-auto app-scroll rounded bg-gray-900/60 px-2.5 py-2 text-xs font-mono text-gray-200 whitespace-pre-wrap break-words';
+  const preCls = 'ra-ask-code mt-2 app-scroll';
   let body = null;
   if (input && typeof input.command === 'string') {
     body = <pre className={preCls}>{input.command}</pre>;
@@ -1792,7 +1784,7 @@ function PermToolDetail({ tool }) {
     const text = input.new_string ?? input.content ?? '';
     body = (
       <>
-        <div className="mt-1 text-xs font-mono text-gray-400 break-all">{input.file_path}</div>
+        <div className="mt-1 text-xs font-mono text-ra-t2 break-all">{input.file_path}</div>
         {text ? <pre className={preCls}>{String(text)}</pre> : null}
       </>
     );
@@ -1800,12 +1792,12 @@ function PermToolDetail({ tool }) {
     body = <pre className={preCls}>{JSON.stringify(input, null, 2)}</pre>;
   }
   return (
-    <div className="mb-2">
+    <div>
       <ReviewNote review={tool.review} />
-      <div className="text-gray-300 text-xs font-mono font-semibold">{tool.tool_name}</div>
+      <div className="text-ra-t3 text-xs font-mono font-semibold">{tool.tool_name}</div>
       {/* 沒有獨立審查的說明時才用這句；它是 agent 自己寫的，不能當成安全依據，所以標明來源並保留完整指令 */}
       {!tool.review?.summary && typeof input?.description === 'string' && input.description.trim() && (
-        <div className="mt-1 text-sm text-gray-100 break-words">AI 的說明：{input.description}</div>
+        <div className="mt-1 text-sm text-ra-t1 break-words">AI 的說明：{input.description}</div>
       )}
       {body}
     </div>

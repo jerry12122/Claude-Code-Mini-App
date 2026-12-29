@@ -31,6 +31,7 @@ const isGuestMode=false, isTMA=false, AGENT_LABEL={claude:'Claude',codex:'Codex'
 const SHARE_TOKEN_FROM_URL='';
 const SESSION_STATE_LABEL={IDLE:'閒置',THINKING:'思考中'};
 function sessionStateChipClass(){return ''}
+function sessionStateIsRunning(){return false}
 function readGuestAuth(){return null}
 function useMediaQuery(query){const [v,s]=useState(()=>matchMedia(query).matches);useEffect(()=>{const m=matchMedia(query),f=()=>s(m.matches);m.addEventListener('change',f);f();return()=>m.removeEventListener('change',f)},[query]);return v}
 function useShareRemaining(){return null}

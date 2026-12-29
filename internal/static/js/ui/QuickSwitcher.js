@@ -93,7 +93,7 @@ function QuickSwitcher({ sessions, onSelect }) {
               className={`w-full flex items-center gap-2 border-l-2 px-4 py-2 text-left ${i === idx ? 'border-violet-400 bg-violet-500/15' : 'border-transparent'}`}
             >
               <span
-                className={`inline-flex shrink-0 items-center justify-center w-[22px] h-[22px] rounded-[6px] ${getAgentBadgeClass(displayAgent, s)}`}
+                className={`inline-flex shrink-0 items-center justify-center w-[22px] h-[22px] rounded-full ${getAgentBadgeClass(displayAgent, s)}${dotClass === 'ra-status-dot running' ? ' ra-agent-run' : ''}`}
                 title={displayAgent}
               >
                 <AgentBadgeIcon agentType={displayAgent} session={s} />

@@ -467,6 +467,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
     const unreadCountNum = sessionUnreadCount(s);
     const unread = unreadCountNum > 0;
     const statusClass = sessionStatusDotClass(s);
+    const running = statusClass === 'ra-status-dot running';
     const rowTitle = [agentLabel, s.git_branch, extraArgN > 0 ? `+${extraArgN} CLI 引數` : '']
       .filter(Boolean)
       .join(' · ');
@@ -514,7 +515,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
             />
           ) : (
             <div className="flex items-center gap-2 min-w-0" title={rowTitle}>
-              <span className={`inline-flex shrink-0 items-center justify-center w-[22px] h-[22px] rounded-[6px] ${getAgentBadgeClass(displayAgent, s)}`} title={agentLabel}>
+              <span className={`inline-flex shrink-0 items-center justify-center w-[22px] h-[22px] rounded-full ${getAgentBadgeClass(displayAgent, s)}${running ? ' ra-agent-run' : ''}`} title={agentLabel}>
                 <AgentBadgeIcon agentType={displayAgent} session={s} />
               </span>
               <span
@@ -529,7 +530,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
               <button type="button" data-context-surface aria-label={`更多操作：${s.name || '未命名'}`} aria-haspopup="menu"
                 className="shrink-0 min-w-[32px] min-h-[32px] max-sm:min-w-11 rounded-lg text-ra-t4 hover:bg-ra-raised hover:text-ra-t1 focus-visible:ring-2 focus-visible:ring-violet-400"
                 onClick={event => { event.stopPropagation(); setSessionMenu(openContextPayload(event, { sessionId: s.id }, !isWideScreen)); }}>⋯</button>
-              {statusClass ? <span className={statusClass} title={sessionStatusLabel(s)} aria-label={sessionStatusLabel(s)} /> : null}
+              {statusClass ? <span className={'ra-status-tag' + (running ? ' running' : '')}><span className={statusClass} aria-hidden="true" />{sessionStatusLabel(s)}</span> : null}
               <ManualUnreadBadge session={s} />
             </div>
         )}
@@ -667,7 +668,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
           onClick={() => onCreateNew?.()}
           aria-label="建立新會話"
           title="新會話"
-          className="ra-touch-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[oklch(0.62_0.19_275)] text-white text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
+          className="ra-touch-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-ra-primary text-ra-on-primary text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
         >
           +
         </button>
@@ -770,7 +771,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
           onClick={() => onCreateNew?.()}
           aria-label="建立新會話"
           title="新會話"
-          className="mb-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-[oklch(0.62_0.19_275)] text-white text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
+          className="mb-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-ra-primary text-ra-on-primary text-lg leading-none transition hover:brightness-110 active:scale-95 focus:outline-none"
         >
           +
         </button>
@@ -819,9 +820,9 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
                     aria-description={statusLabel || undefined}
                     title={(s.name || '未命名') + ' · ' + agentLabel}
                     className={
-                      'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] transition-colors ' +
+                      'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ' +
                       (active ? 'ring-2 ring-violet-500 ' : 'hover:brightness-110 ') +
-                      getAgentBadgeClass(displayAgent, s)
+                      getAgentBadgeClass(displayAgent, s) + (statusClass === 'ra-status-dot running' ? ' ra-agent-run' : '')
                     }
                   >
                     <AgentBadgeIcon agentType={displayAgent} session={s} />

@@ -61,7 +61,7 @@ def test_room_controls(page, login, width, scenario):
         screen.locator('textarea[name="text"]').fill(scenario)
         screen.get_by_role("button", name="傳給 PM", exact=True).click()
         actions = screen.get_by_role("region", name=name + " PM 的授權與回答", exact=True)
-        expect(actions.get_by_text("需要授權", exact=True)).to_be_visible(timeout=30000)
+        expect(actions.get_by_role("region", name="需要授權", exact=True)).to_be_visible(timeout=30000)
         expect(actions.get_by_text("ls -la", exact=False)).to_be_visible()
     else:
         # 對執行者開工，確認工作室也能回答執行者的選項，不只 PM。
@@ -86,7 +86,7 @@ def test_room_controls(page, login, width, scenario):
     page.screenshot(path=str(artifacts / f"{width}-{scenario}.png"), full_page=True)
     if scenario == "PERM":
         actions.get_by_role("button", name="拒絕", exact=True).click()
-        expect(actions.get_by_text("需要授權", exact=True)).to_have_count(0)
+        expect(actions.get_by_role("region", name="需要授權", exact=True)).to_have_count(0)
     else:
         actions.get_by_role("radio", name=re.compile("繼續")).check()
         actions.get_by_role("button", name="送出回答", exact=True).click()
