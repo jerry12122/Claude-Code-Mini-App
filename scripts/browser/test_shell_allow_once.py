@@ -98,7 +98,7 @@ def _switch_to_shell(page):
 def _run_pending_echo(page, command):
     page.locator("textarea[data-chat-input]").fill(command)
     page.get_by_role("button", name="送出", exact=True).click()
-    expect(page.get_by_text("允許執行 Shell 指令？", exact=True)).to_be_visible()
+    expect(page.get_by_text("要允許這個 Shell 指令嗎？", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="允許一次", exact=True)).to_be_visible()
 
 
@@ -127,7 +127,7 @@ def test_shell_allow_once_double_click_runs_once(page, shell_app):
     _switch_to_shell(page)
     _run_pending_echo(page, command)
     _sync_double_click(page, "允許一次")
-    expect(page.get_by_text("允許執行 Shell 指令？", exact=True)).to_have_count(0)
+    expect(page.get_by_text("要允許這個 Shell 指令嗎？", exact=True)).to_have_count(0)
     expect(page.locator(".bubble-shell")).to_have_count(1, timeout=15000)
     expect(page.get_by_text("[interrupted]")).to_have_count(0)
     expect(page.get_by_text("（已中止）")).to_have_count(0)
@@ -154,7 +154,7 @@ def test_shell_allow_remember_workdir_double_click_runs_once(page, shell_app):
     _switch_to_shell(page)
     _run_pending_echo(page, command)
     _sync_double_click(page, "允許並記住此目錄")
-    expect(page.get_by_text("允許執行 Shell 指令？", exact=True)).to_have_count(0)
+    expect(page.get_by_text("要允許這個 Shell 指令嗎？", exact=True)).to_have_count(0)
     expect(page.locator(".bubble-shell")).to_have_count(1, timeout=15000)
     expect(page.get_by_text("[interrupted]")).to_have_count(0)
     _wait_shell_idle(page)
@@ -169,7 +169,7 @@ def test_shell_allow_remember_workdir_double_click_runs_once(page, shell_app):
     again = "echo " + marker + "-again"
     page.locator("textarea[data-chat-input]").fill(again)
     page.get_by_role("button", name="送出", exact=True).click()
-    expect(page.get_by_text("允許執行 Shell 指令？", exact=True)).to_have_count(0)
+    expect(page.get_by_text("要允許這個 Shell 指令嗎？", exact=True)).to_have_count(0)
     expect(page.locator(".bubble-shell")).to_have_count(2, timeout=15000)
     _wait_shell_idle(page)
     page.reload()
