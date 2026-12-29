@@ -198,6 +198,10 @@ html[data-skin] .ra-header-quota { margin-right: 8px; color: oklch(var(--ra-t3))
 html[data-skin] .ra-header-quota [data-quota-usage]:not(:has(> :nth-child(2))) { display: grid; grid-template-columns: auto 4rem auto; gap: 0 8px; align-items: center; font-family: inherit; font-size: 12px; line-height: 1.3; }
 html[data-skin] .ra-header-quota [data-quota-usage]:not(:has(> :nth-child(2))) :is(.inline-flex) { display: contents; }
 html[data-skin] .ra-header-quota [data-quota-usage]:not(:has(> :nth-child(2))) [data-quota-bar] { width: 4rem; }
+html[data-skin] .ra-quota-matrix { display: inline-grid; gap: 0 8px; align-items: center; white-space: nowrap; font-family: inherit; font-size: 12px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+html[data-skin] .ra-quota-chip { display: inline-flex; align-items: center; order: 1; flex: 0 0 100%; min-height: 44px; color: oklch(var(--ra-t3)); }
+html[data-skin] .ra-quota-chip :is(.font-mono, .ra-mono) { font-family: inherit; font-size: 12px; }
+html[data-skin] .ra-quota-group { grid-column: span 2; font-size: 11px; }
 html[data-skin] [data-quota-bar] > .bg-violet-400 { background: oklch(var(--ra-ok)); }
 html[data-skin] .ra-header-quota .text-gray-400 { color: inherit; }
 @media (hover: hover) and (pointer: fine) {
@@ -302,7 +306,7 @@ html[data-skin="glass"] {
   --glass: oklch(0.3 0.015 275 / .5);
   --glass-thick: oklch(0.21 0.012 275 / .78);
   --glass-edge: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 0 0 1px rgb(255 255 255 / .09), 0 10px 32px rgb(0 0 0 / .32);
-  --glass-press: rgb(255 255 255 / .13);
+  --glass-press: rgb(255 255 255 / .13); --glass-hover: rgb(255 255 255 / .2); --glass-line: rgb(255 255 255 / .16); --glass-field: var(--glass-press);
   --wash-1: oklch(0.42 0.16 285 / .55); --wash-2: oklch(0.45 0.11 225 / .45); --wash-3: oklch(0.42 0.13 340 / .32);
   --ra-t3: 0.84 0.008 275; --ra-t4: 0.8 0.008 275; --ra-t5: 0.76 0.01 275;
 }
@@ -310,7 +314,7 @@ html[data-skin="glass"][data-theme="light"] {
   --glass: rgb(255 255 255 / .52);
   --glass-thick: oklch(0.975 0.004 275 / .94);
   --glass-edge: inset 0 1px 0 rgb(255 255 255 / .95), inset 0 0 0 1px rgb(255 255 255 / .55), 0 0 0 .5px rgb(0 0 0 / .1), 0 10px 30px rgb(20 20 60 / .13);
-  --glass-press: rgb(40 40 80 / .1);
+  --glass-press: rgb(40 40 80 / .1); --glass-hover: rgb(40 40 80 / .16); --glass-line: rgb(40 40 80 / .22); --glass-field: rgb(255 255 255 / .62);
   --wash-1: oklch(0.82 0.1 285 / .6); --wash-2: oklch(0.86 0.08 225 / .7); --wash-3: oklch(0.88 0.06 345 / .4);
   --ra-t3: 0.36 0.012 275; --ra-t4: 0.4 0.012 275; --ra-t5: 0.43 0.012 275;
   --ra-warn: 0.41 0.11 55; --ra-run: 0.38 0.11 240; --ra-accent-text: 0.43 0.19 275;
@@ -349,7 +353,29 @@ html[data-skin="glass"] .ra-dialog::backdrop { backdrop-filter: none; }
 html[data-skin="glass"] .ra-dialog-settings .bg-ra-sunken, html[data-skin="glass"] .ra-dialog-settings .ra-set-nav-btn[aria-current="page"] { background: var(--glass-press); }
 html[data-skin="glass"] .ra-dialog-settings .ra-set-hint { color: oklch(var(--ra-t3)); }
 /* 主要按鈕是上了主色的玻璃：只加亮邊，底色維持實色才看得清楚字 */
-html[data-skin="glass"] :is(.ra-btn-primary, main[data-view] .ra-skin-compose, .ra-composer-actions > .bg-ra-brand) { box-shadow: inset 0 1px 0 rgb(255 255 255 / .4), inset 0 0 0 1px rgb(255 255 255 / .12); }
+html[data-skin="glass"] :is(.ra-btn-primary, button.bg-violet-600, main[data-view] .ra-skin-compose, .ra-composer-actions > .bg-ra-brand) { box-shadow: inset 0 1px 0 rgb(255 255 255 / .4), inset 0 0 0 1px rgb(255 255 255 / .12); }
+
+/* 按鈕、欄位、選單與對話框共用一套：按鈕是膠囊、欄位半透明圓角 12、面板圓角 22。
+   舊表單還在用的 gray／violet 工具類別也一起收進來。 */
+html[data-skin="glass"] :is(.ra-btn, button.bg-gray-700, button.bg-violet-600, button[class~="rounded-[9px]"], .ra-set-seg > button) { border-radius: 999px; }
+html[data-skin="glass"] :is(.ra-btn:not(.ra-btn-primary, .ra-btn-danger), .ra-ask-actions > .ra-btn:not(.ra-btn-primary), button.bg-gray-700) { border-color: transparent; background: var(--glass-press); color: oklch(var(--ra-t1)); }
+html[data-skin="glass"] :is(.ra-btn:not(.ra-btn-primary, .ra-btn-danger), .ra-ask-actions > .ra-btn:not(.ra-btn-primary), button.bg-gray-700):hover:not(:disabled) { background: var(--glass-hover); }
+html[data-skin="glass"] :is(input, select, textarea):is([class~="border"], .ra-set-input) { border-color: var(--glass-line); border-radius: 12px; background-color: var(--glass-field); }
+html[data-skin="glass"] :is(input, textarea):is([class~="border"], .ra-set-input)::placeholder { color: oklch(var(--ra-t5)); opacity: 1; }
+html[data-skin="glass"] button.bg-ra-card[class~="rounded-[9px]"] { border-color: transparent; background: var(--glass-press); }
+html[data-skin="glass"] button.bg-ra-card[class~="rounded-[9px]"]:hover { background: var(--glass-hover); }
+html[data-skin="glass"] :is(.rounded-lg.border.border-ra-line-soft, .ra-dialog-settings .rounded-lg.bg-ra-sunken) { border-radius: 12px; }
+html[data-skin="glass"] select > option { background: oklch(var(--ra-card)); color: oklch(var(--ra-t1)); }
+html[data-skin="glass"] .bg-ra-card.border:has(> textarea) { border-color: var(--glass-line); border-radius: 22px; background: var(--glass-field); }
+html[data-skin="glass"] :is(input, select, textarea):is([class~="border"], .ra-set-input):focus, html[data-skin="glass"] .bg-ra-card.border:has(> textarea:focus) { border-color: oklch(var(--ra-accent-text)); }
+html[data-skin="glass"] :is(.ra-set-seg, [role="radiogroup"].bg-gray-800) { border-color: transparent; border-radius: 18px; background: var(--glass-press); }
+html[data-skin="glass"] [role="radiogroup"].bg-gray-800 > button { border-radius: 999px; }
+html[data-skin="glass"] .ra-set-seg > button:is([aria-checked="true"], [aria-selected="true"], [aria-pressed="true"]) { background: var(--glass-hover); }
+html[data-skin="glass"] .ra-dialog:not(.mobile) { border-radius: 22px; }
+html[data-skin="glass"] :is(.ra-set-panel, .ra-set-confirm) { border-radius: 16px; }
+html[data-skin="glass"] [role="menu"] { border-radius: 18px; padding: 6px; }
+html[data-skin="glass"] :is([role="menu"] button, .ra-dialog:not(.mobile) .ra-set-nav-btn) { border-radius: 12px; }
+html[data-skin="glass"] :is([role="menu"] button, .ra-dialog:not(.mobile) .ra-set-nav-btn):is(:hover, :focus-visible) { background: var(--glass-press); }
 
 html[data-skin="glass"] .ra-sidebar { margin: 10px 0 10px 10px; overflow: hidden; border: 0; border-radius: 22px; }
 html[data-skin="glass"] .ra-sidebar .h-app { height: 100%; }

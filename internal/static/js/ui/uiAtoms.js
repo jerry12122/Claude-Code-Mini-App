@@ -451,6 +451,30 @@ function QuotaUsage({ quota, agentType }) {
   const res = resolveQuotaBars(quota, agentType);
   if (!res) return null;
   const { layout, groups } = res;
+  // 有好幾組額度（Antigravity 的 Gemini 與 Claude/GPT）：一列一種週期、一欄一組，和其他 agent 的排法對齊。
+  if (skin && groups[0].label) {
+    const periods = [...new Set(groups.flatMap((g) => g.bars.map((b) => b.label)))];
+    return (
+      <span data-quota-usage className="ra-quota-matrix" style={{ gridTemplateColumns: `auto repeat(${groups.length}, 3rem auto)` }} title={quotaTooltip(quota, agentType)}>
+        <span />
+        {groups.map((g) => <span key={g.label} className="ra-quota-group">{g.label}</span>)}
+        {periods.map((label) => (
+          <React.Fragment key={label}>
+            <span>{QUOTA_LABEL_ZH[label] || label}</span>
+            {groups.map((g) => {
+              const b = g.bars.find((x) => x.label === label);
+              return b ? (
+                <React.Fragment key={g.label}>
+                  <QuotaBar quota={quota} pct={b.pct} bar={b.key} className="w-12" />
+                  <span className={quotaBarTone(quota, b.pct).text}>{Math.round(b.pct)}%</span>
+                </React.Fragment>
+              ) : <span key={g.label} className="ra-quota-group" />;
+            })}
+          </React.Fragment>
+        ))}
+      </span>
+    );
+  }
   return (
     <span data-quota-usage className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 text-[10px] ra-mono" title={quotaTooltip(quota, agentType)}>
       {groups.map((g, gi) => (
@@ -474,6 +498,7 @@ function QuotaUsage({ quota, agentType }) {
 
 /** 帳戶 quota %（後端已組好 display_text） */
 function QuotaBadge({ quota, onRefresh, refreshing, className = '', compact = false, agentType = '' }) {
+  const skin = useSkin();
   const peak = compact ? quotaPeakPercent(quota, agentType) : null;
   const text = quota && quota.display_text;
   if (peak === null && (!text || text === '—')) return null;
@@ -482,7 +507,11 @@ function QuotaBadge({ quota, onRefresh, refreshing, className = '', compact = fa
   const age = formatQuotaAge(quota.updated_at);
   const title = peak !== null ? quotaTooltip(quota, agentType) : [text, age, quota.error].filter(Boolean).join(' · ');
   const compactMaxW = ['kiro', 'kiroacp'].includes(String(agentType || '').toLowerCase()) ? 'max-w-[6.5rem]' : 'max-w-[4.5rem]';
-  const chipCls = compact
+  // 有風格時詳情面板夠寬，直接列出每一種額度；只寫最高的那個看不出是哪一組。
+  const full = !!skin && peak !== null;
+  const chipCls = full
+    ? 'ra-quota-chip '
+    : compact
     ? 'inline-flex items-center shrink-0 ' + compactMaxW + ' px-2 py-1 rounded-md bg-ra-raised '
     : 'inline-flex items-center gap-0.5 min-w-0 max-w-full ';
   // 手機（compact）沒有獨立的刷新鍵，整個晶片可點擊來刷新
@@ -495,7 +524,7 @@ function QuotaBadge({ quota, onRefresh, refreshing, className = '', compact = fa
       title={tappable ? title + ' · 點擊刷新' : title}
     >
       <span className="text-[10px] font-mono truncate">
-        {peak !== null ? (
+        {full ? <QuotaUsage quota={quota} agentType={agentType} /> : peak !== null ? (
           <span className="inline-flex items-center gap-1">
             <QuotaBar quota={quota} pct={peak} bar="peak" className="w-8" />
             <span className={quotaBarTone(quota, peak).text}>{Math.round(peak)}%</span>
