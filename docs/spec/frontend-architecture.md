@@ -59,7 +59,7 @@ app.js         ← 組裝與路由
 「`ui/` 反過來依賴 `chat/`」這種回邊。
 
 `index.html` 的 `<head>` 只放與 React 無關的獨立腳本（`wails-runtime-ready.js`、
-`devtool-easter-egg.js`）與 vendor；應用層腳本全部在 `<body>`。
+`devtool-easter-egg.js`、`desktop-frame.js`）與 vendor；應用層腳本全部在 `<body>`。
 
 **採用新的平台能力時，重新檢查這個方向。** 原生 API 常要求一個 DOM 容器或一個
 掛載點，而容器通常由上層渲染——這會把依賴方向弄反。做法是把「觸發的 API」留在下層、
@@ -146,8 +146,8 @@ app.js         ← 組裝與路由
 | 匯出 React 元件 | PascalCase | `ChatView.js`、`SessionTabs.js` |
 | 邏輯、hook、工具 | camelCase | `tabGroups.js`、`setupForm.js` |
 
-**不使用 kebab-case。** 例外只有 `<head>` 載入的兩支獨立腳本
-（`wails-runtime-ready.js`、`devtool-easter-egg.js`），它們不屬於 React 應用。
+**不使用 kebab-case。** 例外只有 `<head>` 載入的三支獨立腳本
+（`wails-runtime-ready.js`、`devtool-easter-egg.js`、`desktop-frame.js`），它們不屬於 React 應用。
 
 目錄名全小寫。`vendor/` 內檔名維持上游原樣。
 

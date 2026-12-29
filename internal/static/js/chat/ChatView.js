@@ -2115,7 +2115,8 @@ function ChatImageLightbox({ src, svg, onClose }) {
           e.stopPropagation();
           onClose();
         }}
-        className="absolute top-4 right-4 z-[210] flex items-center justify-center w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 text-white transition-colors cursor-pointer select-none"
+        style={{ top: 'calc(1rem + var(--tg-content-safe-top, 0px))' }}
+        className="absolute right-4 z-[210] flex items-center justify-center w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 text-white transition-colors cursor-pointer select-none"
         aria-label="關閉"
         title="關閉 (Esc)"
       >

@@ -4,6 +4,7 @@
   <!-- 必須最先載入：視窗載入外部 URL 時 Wails runtime 不會就緒，這段會送出 wails:runtime:ready 讓 Go 端 flush ExecJS 佇列 -->
   <script src="./js/wails-runtime-ready.js"></script>
   <script src="./js/devtool-easter-egg.js"></script>
+  <script src="./js/desktop-frame.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
@@ -850,6 +851,30 @@
       .ra-desktop-shell .room-header { padding-top: 0.5rem; }
       .ra-desktop-shell .ra-split-switcher { padding-top: 6px !important; }
       .ra-desktop-shell .ra-new-session { padding-top: 2.5rem !important; }
+    }
+    /* 桌面視窗的自製標題列（js/desktop-frame.js）。三顆按鈕固定在右上角；寬版有分頁列時直接併進那一排，
+       其他畫面用 --tg-content-safe-top 在上方留一條，和 Telegram 全螢幕讓出按鈕列是同一套機制。 */
+    html[data-desktop-frame] { --ra-frame-h: 36px; --ra-frame-w: 112px; --tg-content-safe-top: var(--ra-frame-h) !important; } /* core.js 會寫行內值 0 */
+    .ra-frame { position: fixed; inset: 0 0 auto; z-index: 190; height: 0; }
+    .ra-frame-drag { position: absolute; inset: 5px 5px auto; height: calc(var(--ra-frame-h) - 5px); app-region: drag; }
+    .ra-frame-buttons { position: absolute; top: 0; right: 8px; display: flex; align-items: center; gap: 4px; height: var(--ra-frame-h); app-region: no-drag; }
+    .ra-frame-buttons > button { display: grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: oklch(var(--ra-t3)); }
+    .ra-frame-buttons > button:hover { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); }
+    .ra-frame-buttons > [data-win="close"]:hover { background: #c42b1c; color: #fff; }
+    .ra-frame-buttons svg { width: 16px; height: 16px; }
+    html[data-desktop-frame] :is(dialog, .fixed, [role="menu"], button, a, input, select, .session-tab) { app-region: no-drag; }
+    html:is([data-resize-edge="n"], [data-resize-edge="s"]) * { cursor: ns-resize !important; }
+    html:is([data-resize-edge="e"], [data-resize-edge="w"]) * { cursor: ew-resize !important; }
+    html:is([data-resize-edge="nw"], [data-resize-edge="se"]) * { cursor: nwse-resize !important; }
+    html:is([data-resize-edge="ne"], [data-resize-edge="sw"]) * { cursor: nesw-resize !important; }
+    @media (min-width: 1024px) {
+      html[data-desktop-frame] .ra-desktop-shell { padding-top: 0; }
+      html[data-desktop-frame] .ra-desktop-shell > main:not(:has(.session-tab-bar)) { box-sizing: border-box; padding-top: var(--ra-frame-h); }
+      html[data-desktop-frame] body:has(.ra-desktop-shell .session-tab-bar) .ra-frame-drag { display: none; }
+      html[data-desktop-frame] .ra-desktop-shell :is(.session-tab-bar, .ra-session-list-header) { app-region: drag; }
+      html[data-desktop-frame] .session-group-frame { --ra-frame-pad: var(--ra-frame-w); }
+      html[data-desktop-frame] .session-tab-bar { min-height: var(--ra-frame-h); padding-right: var(--ra-frame-pad); }
+      html[data-desktop-frame] :is([data-split="horizontal"] > :first-child, [data-split="vertical"] > :last-child) .session-group-frame { --ra-frame-pad: 6px; }
     }
     /* 保留 32px 點擊區，避免更多操作按鈕把會話列從 38px 撐成 48px。 */
     .ra-session-card button[aria-haspopup="menu"] { position: relative; height: 22px; min-height: 22px; line-height: 22px; }
