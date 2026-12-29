@@ -578,3 +578,53 @@ def test_settings_controls_clear_dividers(page, login, width, height, theme):
             found[label] = gaps
         shot(page, f"divider-gaps/{width}-{theme}/{label}")
     assert found == {}
+
+
+def test_custom_app_name_and_tab_title(page, login):
+    """名稱與分頁標題存伺服器：清掉本機快取後重新載入仍在；留空退回 MiniApp；長名稱在 320px 不撐破標題列。"""
+    page.set_viewport_size({"width": 1280, "height": 800})
+    login()
+    expect(page).to_have_title(re.compile(r"MiniApp$"))
+
+    def save(name, tab):
+        _, dialog = open_settings(page)
+        enter(dialog, "外觀")
+        dialog.get_by_label("左上角名稱").fill(name)
+        expect(dialog.get_by_label("分頁標題")).to_have_attribute("placeholder", name or "MiniApp")
+        dialog.get_by_label("分頁標題").fill(tab)
+        shot(page, f"titles-{len(name)}")
+        dialog.get_by_role("button", name="儲存", exact=True).click()
+        expect(dialog.get_by_text("已儲存")).to_be_visible()
+        dialog.get_by_role("button", name="關閉", exact=True).click()
+
+    header = page.locator(".ra-session-list-header .ra-display")
+    try:
+        save("家裡主機", "")
+        expect(header).to_have_text("家裡主機")
+        expect(page).to_have_title(re.compile(r"家裡主機$"))
+        save("家裡主機", "工作用")
+        expect(page).to_have_title(re.compile(r"工作用$"))
+
+        page.evaluate("localStorage.removeItem('cc_appearance_v1')")
+        page.reload()
+        expect(header).to_have_text("家裡主機")
+        expect(page).to_have_title(re.compile(r"工作用$"))
+
+        save("很長的名稱" * 12, "")
+        page.set_viewport_size({"width": 320, "height": 640})
+        expect(header).to_be_visible()
+        shot(page, "titles-long-320")
+        fit = header.evaluate(
+            """el => {
+              const row = el.closest('.ra-session-list-header');
+              const last = [...row.querySelectorAll('button')].pop().getBoundingClientRect();
+              return {cut: el.scrollWidth > el.clientWidth, inside: last.right <= innerWidth && row.scrollWidth <= row.clientWidth + 1};
+            }"""
+        )
+        assert fit == {"cut": True, "inside": True}
+        page.set_viewport_size({"width": 1280, "height": 800})
+    finally:
+        page.set_viewport_size({"width": 1280, "height": 800})
+        save("", "")
+    expect(header).to_have_text("MiniApp")
+    expect(page).to_have_title(re.compile(r"MiniApp$"))
