@@ -1,0 +1,17 @@
+{
+  "name": "紙本",
+  "base": "apple",
+  "radius": 6,
+  "dark": {
+    "background": "#1c1813",
+    "surface": "#27221b",
+    "text": "#f3ead9",
+    "accent": "#d98a4b"
+  },
+  "light": {
+    "background": "#f7f1e5",
+    "surface": "#fffaf0",
+    "text": "#2f261b",
+    "accent": "#9a4f1c"
+  }
+}

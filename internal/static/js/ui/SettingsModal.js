@@ -131,6 +131,35 @@ function DeviceChoiceField({ name, hint, options, read, write }) {
   );
 }
 
+/** 風格：內建三種，加上 plugins/ 裡的自製主題。每次打開都重讀，改完主題檔切回這一頁就看得到。 */
+function SkinField() {
+  const [loaded, setLoaded] = useState(null);
+  const themes = loaded || [];
+  const [error, setError] = useState('');
+  useEffect(() => { loadThemePacks().then(setLoaded, (err) => setError(err.message)); }, []);
+  const usable = themes.filter((t) => !t.error);
+  const broken = themes.filter((t) => t.error);
+  const label = (t) => t.name + (t.modes.length === 1 ? (t.modes[0] === 'dark' ? '（只有深色）' : '（只有淺色）') : '');
+  const pick = (value) => {
+    const theme = usable.find((t) => t.id === value);
+    if (theme) setThemePack(theme);
+    else setSkin(value);
+  };
+  return (
+    <>
+      {/* 自製主題讀進來後重掛一次，正在用的那個被移除時才會跳回內建風格 */}
+      <DeviceChoiceField key={loaded ? 'loaded' : 'loading'} name="風格" hint="只影響這個裝置，點選立即套用。深色和淺色都能用；液態玻璃的標題列和輸入框是半透明的，較舊的裝置可能比較吃力。也可以自己做主題，放進外掛資料夾就會出現在這裡。"
+        options={[...SKIN_FIELD_OPTIONS, ...usable.map((t) => ({ value: t.id, label: label(t) }))]} read={readSkinChoice} write={pick} />
+      {(error || broken.length > 0) && (
+        <div role="status" className="ra-set-hint">
+          {error}
+          {broken.map((t) => <p key={t.id}>主題 {t.id} 不能用：{t.error}</p>)}
+        </div>
+      )}
+    </>
+  );
+}
+
 /** 對話文字大小：拖動即時套用並存本機（這個裝置專用），不走下方的「儲存」。 */
 function ChatFontSizeField() {
   const [fs, setFs] = useState(readChatFontSize);
@@ -186,8 +215,7 @@ function AppearanceSection({ draft, setDraft }) {
       <SettingsGroup title="這個裝置（立即套用）">
         <DeviceChoiceField name="主題" hint="只影響這個裝置，點選立即套用。跟隨系統會依作業系統的淺色或深色設定切換。"
           options={THEME_FIELD_OPTIONS} read={readThemePref} write={setThemePref} />
-        <DeviceChoiceField name="風格" hint="只影響這個裝置，點選立即套用。深色和淺色都能用；液態玻璃的標題列和輸入框是半透明的，較舊的裝置可能比較吃力。"
-          options={SKIN_FIELD_OPTIONS} read={readSkin} write={setSkin} />
+        <SkinField />
         <ChatFontSizeField />
       </SettingsGroup>
 

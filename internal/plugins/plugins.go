@@ -1,4 +1,4 @@
-// Package plugins 讀取與執行 Claude Code 格式的外掛，只支援 UserPromptSubmit 的 command hook。
+// Package plugins 讀取與執行 Claude Code 格式的外掛，只支援 UserPromptSubmit 的 command hook，另外可以帶介面主題（theme.go）。
 // 格式與差異見 docs/spec/plugins.md。
 package plugins
 
@@ -37,6 +37,7 @@ type Hook struct {
 type Plugin struct {
 	Name, Description, Root string
 	Hooks                   []Hook
+	Themes                  []Theme
 	Unsupported             []string
 }
 
@@ -61,6 +62,7 @@ func List(dir string) ([]Plugin, error) {
 		}
 		p := Plugin{Name: e.Name(), Root: root}
 		p.readManifest()
+		p.readThemes()
 		p.readHooks()
 		slices.Sort(p.Unsupported)
 		p.Unsupported = slices.Compact(p.Unsupported)
@@ -108,6 +110,8 @@ func (p *Plugin) readHooks() {
 	}
 	err := readJSON(filepath.Join(p.Root, "hooks", "hooks.json"), &file)
 	switch {
+	case errors.Is(err, fs.ErrNotExist) && len(p.Themes) > 0:
+		return // 只有主題的外掛不需要 hook
 	case errors.Is(err, fs.ErrNotExist):
 		p.unsupported("缺少 hooks/hooks.json")
 		return

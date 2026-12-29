@@ -303,19 +303,20 @@ html[data-skin] main[data-view] .ra-composer-actions > :is([aria-label="中斷"]
    HIG：玻璃只用在浮在內容上的控制項與導覽（側欄、標題列、分頁、輸入框、搜尋、選單、設定視窗），
    內容本身（訊息、程式碼、授權卡、列表卡片）維持實色。 */
 html[data-skin="glass"] {
-  --glass: oklch(0.3 0.015 275 / .5);
-  --glass-thick: oklch(0.21 0.012 275 / .78);
+  /* --pack-*：自製主題的顏色（internal/plugins/theme.go 產生），沒有就用後面的預設值 */
+  --glass: oklch(var(--pack-glass, 0.3 0.015 275) / var(--pack-glass-alpha, .5));
+  --glass-thick: oklch(var(--pack-glass-thick, 0.21 0.012 275) / .78);
   --glass-edge: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 0 0 1px rgb(255 255 255 / .09), 0 10px 32px rgb(0 0 0 / .32);
   --glass-press: rgb(255 255 255 / .13); --glass-hover: rgb(255 255 255 / .2); --glass-line: rgb(255 255 255 / .16); --glass-field: var(--glass-press);
-  --wash-1: oklch(0.42 0.16 285 / .55); --wash-2: oklch(0.45 0.11 225 / .45); --wash-3: oklch(0.42 0.13 340 / .32);
+  --wash-1: oklch(var(--pack-glow1, 0.42 0.16 285) / .55); --wash-2: oklch(var(--pack-glow2, 0.45 0.11 225) / .45); --wash-3: oklch(var(--pack-glow3, 0.42 0.13 340) / .32);
   --ra-t3: 0.84 0.008 275; --ra-t4: 0.8 0.008 275; --ra-t5: 0.76 0.01 275;
 }
 html[data-skin="glass"][data-theme="light"] {
-  --glass: rgb(255 255 255 / .52);
-  --glass-thick: oklch(0.975 0.004 275 / .94);
+  --glass: oklch(var(--pack-glass-thick, 1 0 0) / var(--pack-glass-alpha, .52));
+  --glass-thick: oklch(var(--pack-glass-thick, 0.975 0.004 275) / .94);
   --glass-edge: inset 0 1px 0 rgb(255 255 255 / .95), inset 0 0 0 1px rgb(255 255 255 / .55), 0 0 0 .5px rgb(0 0 0 / .1), 0 10px 30px rgb(20 20 60 / .13);
   --glass-press: rgb(40 40 80 / .1); --glass-hover: rgb(40 40 80 / .16); --glass-line: rgb(40 40 80 / .22); --glass-field: rgb(255 255 255 / .62);
-  --wash-1: oklch(0.82 0.1 285 / .6); --wash-2: oklch(0.86 0.08 225 / .7); --wash-3: oklch(0.88 0.06 345 / .4);
+  --wash-1: oklch(var(--pack-glow1, 0.82 0.1 285) / .6); --wash-2: oklch(var(--pack-glow2, 0.86 0.08 225) / .7); --wash-3: oklch(var(--pack-glow3, 0.88 0.06 345) / .4);
   --ra-t3: 0.36 0.012 275; --ra-t4: 0.4 0.012 275; --ra-t5: 0.43 0.012 275;
   --ra-warn: 0.41 0.11 55; --ra-run: 0.38 0.11 240; --ra-accent-text: 0.43 0.19 275;
 }
@@ -436,3 +437,8 @@ html[data-skin="glass"] main[data-view] .ra-session-find { position: relative; z
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html[data-skin="glass"], html[data-skin="glass"][data-theme="light"] { --glass: oklch(var(--ra-card)); --glass-thick: oklch(var(--ra-card)); }
 }
+
+/* 自製主題有設 radius 時（data-pack="radius"）：大塊用原值，小控制項用六成。重複屬性是為了贏過上面各風格的圓角。 */
+html[data-pack="radius"][data-pack][data-pack][data-pack] :is(.ra-cmd-bar, .ra-ask-card, .bubble-user, .ra-dialog:not(.mobile), [role="menu"], .ra-set-panel, .bg-ra-card.border:has(> textarea), main[data-view] :is(.session-dir-sections, .ra-room-list)),
+html[data-pack="radius"][data-pack][data-pack][data-skin="glass"] :is(.ra-sidebar, .ra-chat-header:not(.ra-tg-floating-header)) { border-radius: var(--pack-radius); }
+html[data-pack="radius"][data-pack][data-pack][data-pack] :is(.ra-btn, .ra-set-seg, .ra-set-seg > button, .ra-set-nav-btn, [role="menu"] button, .prose pre, .ra-ask-code, .ra-sidebar .ra-session-card, .session-tab, button[class~="rounded-[9px]"], input[class~="border"], select[class~="border"], textarea[class~="border"], .ra-set-input) { border-radius: calc(var(--pack-radius) * .6); }

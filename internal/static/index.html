@@ -646,7 +646,7 @@
     .ra-set-input { min-height: 36px; padding: 6px 10px; border: 1px solid oklch(var(--ra-line)); border-radius: 8px; background: oklch(var(--ra-sunken)); color: oklch(var(--ra-t1)); font: inherit; font-size: 14px; }
     .ra-set-input:focus-visible { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: 1px; }
     .ra-set-input:disabled { opacity: .45; }
-    .ra-set-seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid oklch(var(--ra-line)); border-radius: 9px; background: oklch(var(--ra-sunken)); }
+    .ra-set-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid oklch(var(--ra-line)); border-radius: 9px; background: oklch(var(--ra-sunken)); }
     .ra-set-seg > button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: oklch(var(--ra-t3)); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
     .ra-set-seg > button[aria-checked="true"], .ra-set-seg > button[aria-selected="true"], .ra-set-seg > button[aria-pressed="true"] { background: oklch(var(--ra-card)); color: oklch(var(--ra-accent-text)); box-shadow: 0 1px 2px #0003; }
     .ra-set-seg > button:focus-visible { outline: 2px solid oklch(var(--ra-accent-text)); outline-offset: -2px; }
@@ -1309,6 +1309,9 @@
        頁面載入完仍是空白且期間有錯誤時，改顯示說明與重新載入鈕，不留白頁。React 掛上後的錯誤由 ErrorBoundary 處理。 -->
   <script>(function(){var err=null;addEventListener('error',function(e){var t=e&&e.target;if(!err&&(e instanceof ErrorEvent||(t&&t.tagName==='SCRIPT')))err=e;},true);addEventListener('load',function(){setTimeout(function(){var r=document.getElementById('root');if(!err||!r||r.hasChildNodes())return;var m=document.createElement('main');m.setAttribute('role','alert');m.setAttribute('data-boot-error','');m.style.cssText='min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font-family:system-ui,sans-serif;color:#d6d3d1';var t=document.createElement('div');t.textContent='畫面載入失敗';t.style.fontSize='16px';var d=document.createElement('div');d.textContent='可能是網路中斷或伺服器剛更新，重新載入通常就能恢復。';d.style.cssText='font-size:14px;opacity:.75';var b=document.createElement('button');b.type='button';b.textContent='重新載入';b.style.cssText='min-height:44px;padding:0 20px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font-size:14px';b.onclick=function(){location.reload();};m.appendChild(t);m.appendChild(d);m.appendChild(b);r.appendChild(m);},1500);});})();</script>
   <link href="./js/skins.css" rel="stylesheet" />
+  <!-- 自製主題：排在 skins.css 後面才蓋得過；內容由 core/skin.js 存在本機，這裡先套上避免閃爍。 -->
+  <style id="ra-pack-css"></style>
+  <script>try{var p=JSON.parse(localStorage.getItem('cc_theme_pack_v1'));if(p&&p.css){document.documentElement.dataset.pack=p.radius?'radius':'color';document.getElementById('ra-pack-css').textContent=p.css}}catch(e){}</script>
   <!-- Settings 彈窗的「自訂 CSS」寫入這裡；預設空白，不影響任何樣式。 -->
   <style id="ra-custom-css"></style>
 </head>

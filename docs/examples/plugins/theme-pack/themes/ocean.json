@@ -1,0 +1,23 @@
+{
+  "name": "深海",
+  "base": "glass",
+  "opacity": 0.55,
+  "dark": {
+    "background": "#04121a",
+    "surface": "#0b1f2a",
+    "text": "#e6f4f7",
+    "accent": "#2dd4bf",
+    "glow1": "#0e6f86",
+    "glow2": "#0a4f7a",
+    "glow3": "#0f766e"
+  },
+  "light": {
+    "background": "#eef7f9",
+    "surface": "#ffffff",
+    "text": "#0b2530",
+    "accent": "#0f766e",
+    "glow1": "#9fe3ea",
+    "glow2": "#a9d3f5",
+    "glow3": "#b5ecdc"
+  }
+}

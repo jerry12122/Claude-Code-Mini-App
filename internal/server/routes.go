@@ -173,6 +173,7 @@ func registerSettingsRoutes(app *fiber.App, authMiddleware fiber.Handler, databa
 
 	plh := api.NewPluginsHandler(database)
 	app.Get("/settings/plugins", authMiddleware, settingsOwnerOnly, plh.List)
+	app.Get("/settings/themes", authMiddleware, settingsOwnerOnly, plh.Themes)
 	app.Put("/settings/plugins/:name", smallJSONBody, authMiddleware, settingsOwnerOnly, plh.Put)
 
 	configDirs, _ := configAgentDirs(cfg) // 啟動時已驗證過

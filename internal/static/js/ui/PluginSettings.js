@@ -96,14 +96,16 @@ function FolderPlugins() {
         )}
         {data.plugins.map((p) => {
           const id = `plugin-${p.name}`;
+          const themeOnly = p.themes > 0 && !p.runnable && !p.enabled; // 主題不執行程式，沒有開關
           return (
-            <SettingRow key={p.name} htmlFor={id} name={p.name} hintId={`${id}-hint`}
-              badge={p.runnable ? null : <SettingBadge>無法執行</SettingBadge>}
-              hint={(p.description || p.unsupported.length > 0) && <>
+            <SettingRow key={p.name} htmlFor={themeOnly ? undefined : id} name={p.name} hintId={`${id}-hint`}
+              badge={themeOnly ? <SettingBadge tone="neutral">主題</SettingBadge> : p.runnable ? null : <SettingBadge>無法執行</SettingBadge>}
+              hint={(p.description || p.themes > 0 || p.unsupported.length > 0) && <>
                 {p.description}
+                {p.themes > 0 && <span className="block">到「外觀」的「風格」選用。</span>}
                 {p.unsupported.length > 0 && <span className="block">不支援：{p.unsupported.join('、')}</span>}
               </>}
-              control={<SettingSwitch id={id} describedBy={`${id}-hint`}
+              control={themeOnly ? null : <SettingSwitch id={id} describedBy={`${id}-hint`}
                 checked={pending?.name === p.name ? pending.enabled : p.enabled}
                 disabled={!p.runnable && !p.enabled} onChange={(e) => toggle(p.name, e.target.checked)} />} />
           );
