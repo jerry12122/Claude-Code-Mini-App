@@ -1218,7 +1218,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
         onPointerDown={markGesture}
         onKeyDown={markGesture}
         style={{ overflowAnchor: 'none' }} /* Telegram：錨點由上面的 JS 負責，各瀏覽器行為一致（含無原生 scroll anchoring 的 iOS WebView） */
-        className="flex-1 min-h-0 overflow-y-auto app-scroll px-4 py-[18px] sm:px-8 sm:py-7 flex flex-col gap-5"
+        className="ra-chat-fade flex-1 min-h-0 overflow-y-auto app-scroll px-4 py-[18px] sm:px-8 sm:py-7 flex flex-col gap-5"
       >
         {!histLoaded && (
           <div className="mt-16 text-center text-sm text-ra-t5">載入對話中…</div>
@@ -1421,7 +1421,6 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
 
         <div ref={bottomRef} />
       </div>
-      <div className="ra-chat-fade" aria-hidden="true" />
       {isTGChat && hasNewBelow && (
         <button
           type="button"
@@ -1483,7 +1482,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
         <GuestReadOnlyBar snapshot={isSnapshot} ended={shareOver} />
       ) : (
       <div
-        className="ra-chat-composer shrink-0 bg-ra-bg px-3 sm:px-7 pt-2"
+        className="ra-chat-composer shrink-0 px-3 sm:px-7 pt-2"
         style={{ paddingBottom: 'calc(0.75rem + var(--ra-safe-bottom, env(safe-area-inset-bottom)))' }}
       >
         <PluginPanel items={pluginItems(pluginState, session.id)} onDismiss={() => setPluginState(pluginDismiss)} />

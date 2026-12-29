@@ -2,10 +2,12 @@
 
 MINIAPP_TEST_SCREENSHOTS 有設時另存截圖供人工看版面。
 """
+import io
 import os
 from pathlib import Path
 import uuid
 
+from PIL import Image
 from playwright.sync_api import expect
 
 SHOTS = os.environ.get("MINIAPP_TEST_SCREENSHOTS")
@@ -128,3 +130,27 @@ def test_permission_card_explains_the_command(page, login):
     expect(page.get_by_text("AI 的說明：列出目前資料夾的檔案")).to_be_visible(timeout=20000)
     expect(page.locator("pre").filter(has_text="ls -la").first).to_be_visible()  # 完整指令仍要看得到
     shot(page, "7-permission")
+
+
+def test_translucent_background_has_no_bands(page, login):
+    """自訂 CSS 換成背景圖加半透明面板時，聊天、執行狀態與輸入區要是同一層底色，不能一段深一段淺。"""
+    page.set_viewport_size({"width": 1360, "height": 860})
+    login()
+    name = "底色-" + uuid.uuid4().hex[:6]
+    create(page, [name])
+    page.reload()
+    page.add_style_tag(content="""
+      body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: #7ab; }
+      body .bg-ra-bg, body .bg-ra-sunken { background-color: oklch(var(--ra-bg) / 0.7) !important; }
+    """)
+    open_session(page, name)
+    page.locator("textarea[data-chat-input]").fill("STREAM")
+    page.get_by_role("button", name="送出", exact=True).click()
+    expect(page.locator(".ra-activity-pill")).to_be_visible()
+    # 訊息與輸入框左邊都有留白，沿著那條留白往下量，中間不能變色
+    top = page.locator("[data-chat-pane] .app-scroll").first.bounding_box()
+    bottom = page.locator(".ra-chat-composer").bounding_box()
+    y = top["y"] + top["height"] / 2
+    strip = page.screenshot(clip={"x": top["x"] + 8, "y": y, "width": 1, "height": bottom["y"] + bottom["height"] - y - 2})
+    colors = Image.open(io.BytesIO(strip)).convert("RGB").getcolors()
+    assert len(colors) == 1, f"底色斷成 {len(colors)} 種：{colors[:6]}"

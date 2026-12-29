@@ -742,8 +742,9 @@
         }
       }
     }
-    /* 對話捲到輸入框上緣時淡出，取代原本的分隔線；右側讓出捲軸 */
-    .ra-chat-fade { position: absolute; inset: auto 12px 0 0; height: 20px; background: linear-gradient(transparent, oklch(var(--ra-bg))); pointer-events: none; }
+    /* 對話捲到輸入框上緣時淡出，取代原本的分隔線；右側讓出捲軸。
+       淡的是內容本身，也不替輸入區另外上底色：使用者換成背景圖加半透明面板時，多疊一層就會斷成一段深一段淺。 */
+    .ra-chat-fade { mask: linear-gradient(#000 calc(100% - 20px), transparent) 0 0 / calc(100% - 12px) 100% no-repeat, linear-gradient(#000, #000) 100% 0 / 12px 100% no-repeat; }
     /* 執行中：輸入框上方的漂浮膠囊。有活動內容時固定寬度，文字變動才不會一直伸縮 */
     .ra-activity { position: relative; z-index: 1; } /* 陰影要蓋在輸入區底色上 */
     .ra-activity-pill { width: fit-content; max-width: 100%; margin-inline: auto; overflow: hidden; border: 1px solid oklch(var(--ra-line)); border-radius: 18px; background: oklch(var(--ra-card)); box-shadow: 0 6px 20px #0003; }
