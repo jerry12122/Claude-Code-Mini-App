@@ -13,6 +13,7 @@ const (
 	maxAppearanceJSON = 64 * 1024
 	maxColorLen       = 128
 	maxCustomCSSLen   = 32 * 1024
+	maxTitleLen       = 60
 )
 
 // AppearanceDefaults 與前端 APPEARANCE_DEFAULTS 字串一致。
@@ -21,6 +22,8 @@ var AppearanceDefaults = map[string]string{
 	"boldColor":    "oklch(0.72 0.07 145)",
 	"codeColor":    "oklch(0.63 0.12 275)",
 	"customCss":    "",
+	"appName":      "", // 左上角名稱；空字串＝MiniApp
+	"tabTitle":     "", // 瀏覽器分頁標題；空字串＝跟左上角名稱一樣
 }
 
 var appearanceColorKeys = []string{"headingColor", "boldColor", "codeColor"}
@@ -72,6 +75,11 @@ func NormalizeAppearance(raw []byte) (map[string]any, error) {
 	}
 	if err := checkStringField(m, "customCss", maxCustomCSSLen); err != nil {
 		return nil, err
+	}
+	for _, key := range []string{"appName", "tabTitle"} {
+		if err := checkStringField(m, key, maxTitleLen); err != nil {
+			return nil, err
+		}
 	}
 
 	for k, def := range AppearanceDefaults {

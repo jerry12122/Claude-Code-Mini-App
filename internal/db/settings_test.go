@@ -86,6 +86,34 @@ func TestPutAppearance_RejectsOversized(t *testing.T) {
 	}
 }
 
+func TestPutAppearance_Titles(t *testing.T) {
+	database, err := Open(t.TempDir() + "/settings_title.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+
+	// 上限算字數不算 bytes：60 個中文字要能存。
+	name := strings.Repeat("名", maxTitleLen)
+	raw, _ := json.Marshal(map[string]any{"appName": name})
+	if _, err := database.PutAppearance(raw); err != nil {
+		t.Fatal(err)
+	}
+	got, err := database.GetAppearance()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Data["appName"] != name || got.Data["tabTitle"] != "" {
+		t.Fatalf("appName=%v tabTitle=%v", got.Data["appName"], got.Data["tabTitle"])
+	}
+	for _, key := range []string{"appName", "tabTitle"} {
+		raw, _ := json.Marshal(map[string]any{key: name + "名"})
+		if _, err := database.PutAppearance(raw); err == nil {
+			t.Fatalf("%s 超長應拒絕", key)
+		}
+	}
+}
+
 func TestPutAppearance_RejectsEmptyBody(t *testing.T) {
 	database, err := Open(t.TempDir() + "/settings_empty.db")
 	if err != nil {

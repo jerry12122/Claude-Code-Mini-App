@@ -417,10 +417,11 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
   const hasUnread = unreadCount > 0;
 
   const waitingCount = (Array.isArray(sessions) ? sessions : []).filter((s) => ['awaiting_confirm', 'awaiting_input', 'awaiting_shell_confirm'].includes(String(s.status || '').toLowerCase())).length; // 分頁標題的「⚠N」：等你處理的 session 數
+  const appName = useAppName();
   useEffect(() => {
-    document.title = (waitingCount > 0 ? `⚠${waitingCount} ` : '') + (unreadCount > 0 ? `(${unreadCount}) ` : '') + 'MiniApp';
+    setTabBadge((waitingCount > 0 ? `⚠${waitingCount} ` : '') + (unreadCount > 0 ? `(${unreadCount}) ` : ''));
   }, [unreadCount, waitingCount]);
-  useEffect(() => () => { document.title = 'MiniApp'; }, []);
+  useEffect(() => () => setTabBadge(''), []);
 
   const handleReadAll = () => {
     const snapshot = sessions.map((row) => ({ ...row, read_message_ids: observedReadIds(row) }));
@@ -621,7 +622,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
           <div className="w-6 h-6 rounded-[6px] bg-gradient-to-br from-[oklch(0.62_0.19_275)] to-[oklch(0.6_0.17_300)] flex items-center justify-center shrink-0" aria-hidden>
             <div className="w-[9px] h-[9px] rounded-[2px] bg-white" />
           </div>
-          <span className="ra-display text-base text-ra-t1 tracking-tight">MiniApp</span>
+          <span className="ra-display text-base text-ra-t1 tracking-tight min-w-0 truncate" title={appName}>{appName}</span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {onToggleSplit && (

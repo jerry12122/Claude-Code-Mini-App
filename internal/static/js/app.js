@@ -147,9 +147,8 @@ function App() {
   noteManualUnreadFocus(focusedId, focusedSession && focusedSession.id === focusedId ? focusedSession.manual_unread_revision : undefined);
 
   // 外觀設定：先套本機快取避免 FOUC；登入後再 GET 伺服器 hydrate（必要時種子遷移）。
-  useEffect(() => {
-    applyAppearance(readStoredAppearance());
-  }, []);
+  useEffect(() => { applyAppearance(readStoredAppearance()); }, []);
+  useAppearanceChanged(renderTabTitle);
   useEffect(() => {
     if (!authed) return;
     hydrateAppearanceFromServer();
