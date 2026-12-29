@@ -319,6 +319,9 @@ html[data-skin="glass"] body.ra-body {
   background-attachment: fixed;
 }
 html[data-skin="glass"] :is(.ra-desktop-shell, .session-group-frame, main[data-view] .ra-chat-composer, .ra-chat-composer) { background: transparent !important; }
+/* 整頁的容器（分割視窗、新會話、工作室、空白頁）也要透出光暈，不然會在側欄旁切出一條直線。 */
+html[data-skin="glass"] main .h-full.bg-ra-bg, html[data-skin="glass"] [data-split] > [role="separator"]:not(:hover) { background: transparent; }
+html[data-skin="glass"] [data-split] > [role="separator"]:not(:hover) > span { background: var(--glass-press); }
 
 html[data-skin="glass"] :is(.ra-sidebar, .ra-chat-header, .ra-cmd-bar, .ra-activity-pill, [aria-label="跳到最新訊息"], main[data-view] .ra-list-more),
 html[data-skin="glass"] main[data-view] .ra-session-find > .ra-skin-search,
