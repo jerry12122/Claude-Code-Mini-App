@@ -12,7 +12,7 @@ const root = path.join(repo, 'internal/static/js');
 const files = [
   'hooks/useGitStatus.js', 'chat/GitControls.js', 'hooks/tabGroups.js', 'ui/SplitLayout.js',
   'core/toast.js', 'hooks/composerDrafts.js', 'hooks/cliArgs.js', 'hooks/replyOptions.js', 'hooks/messageRows.js',
-  'hooks/quotaMetrics.js', 'hooks/forwardPrompt.js', 'ui/icons.js', 'ui/uiAtoms.js', 'ui/ErrorBoundary.js', 'hooks/useChatComposer.js',
+  'hooks/quotaMetrics.js', 'hooks/forwardPrompt.js', 'core/skin.js', 'hooks/useSkin.js', 'ui/icons.js', 'ui/uiAtoms.js', 'ui/ErrorBoundary.js', 'hooks/useChatComposer.js',
   'chat/AttachmentCards.js', 'hooks/agentProfiles.js', 'chat/ChatHeader.js', 'chat/ComposerTools.js', 'chat/SessionActionCards.js', 'chat/ReplyOptions.js', 'hooks/secretCrypto.js', 'hooks/secretPrompts.js', 'chat/SecretCards.js',
   'hooks/quotaResumeBanner.js', 'chat/QuotaResumeBanner.js', 'chat/AccountSwitchCard.js', 'chat/VirtualMessages.js',
   'hooks/steerRoute.js', 'hooks/autoAllowTrail.js', 'hooks/useChatSocket.js', 'chat/AutoAllowTrail.js', 'hooks/pluginMessages.js', 'hooks/sideQuestion.js', 'chat/SideQuestionDialog.js', 'chat/PluginPanel.js', 'hooks/voiceSettings.js', 'hooks/useVoiceInput.js', 'ui/VoiceControls.js', 'chat/ChatView.js', 'hooks/rooms.js', 'hooks/roomPoller.js',

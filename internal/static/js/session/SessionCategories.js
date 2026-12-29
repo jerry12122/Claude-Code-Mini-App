@@ -1,6 +1,7 @@
 // 工作目錄內的單層分類。名稱用字碼數，不用 UTF-16 length。不把分類存進 localStorage。
 
 const CATEGORY_PIN_GROUP = '釘選';
+const CATEGORY_WAIT_GROUP = '等你處理'; // 只有蘋果與玻璃風格會用
 const CATEGORY_TG_GROUP = 'Telegram 聊天室';
 const CATEGORY_UNSET_GROUP = '（未設定工作目錄）';
 
@@ -17,7 +18,7 @@ function categoryNameError(raw) {
 }
 
 function virtualCategoryDir(dirKey) {
-  return dirKey === CATEGORY_PIN_GROUP || dirKey === CATEGORY_TG_GROUP || dirKey === CATEGORY_UNSET_GROUP;
+  return dirKey === CATEGORY_WAIT_GROUP || dirKey === CATEGORY_PIN_GROUP || dirKey === CATEGORY_TG_GROUP || dirKey === CATEGORY_UNSET_GROUP;
 }
 
 function sessionCategoryDirs(sessions) {
@@ -183,7 +184,7 @@ function settleCategoryAssignment(start, reload) {
 function SessionDirectoryGroups({
   groups, searching, collapsedDirs, onToggleDir, onCreateInDir, categories,
   renderSession, isWideScreen, onOpenDirMenu, onOpenCategoryMenu,
-  canAssign = false, onAssignCategory, onReload, onReject,
+  canAssign = false, onAssignCategory, onReload, onReject, skin = '', bindDirMenu = null,
 }) {
   const [dragSessionId, setDragSessionId] = useState(null);
   const [overKey, setOverKey] = useState('');
@@ -234,15 +235,16 @@ function SessionDirectoryGroups({
     const sections = virtual ? [] : categorySections(dirKey, dirSessions, categories, searching);
     return (
       <div key={dirKey} className="space-y-0">
-        <div data-dir-header className="session-dir-row group/dir flex w-full min-w-0 items-center gap-1 px-2 mt-1 transition-colors hover:bg-violet-500/[0.06]">
+        <div data-dir-header {...(skin && !isWideScreen && !virtual ? bindDirMenu({ dirKey }) : {})} className="session-dir-row group/dir flex w-full min-w-0 items-center gap-1 px-2 mt-1 transition-colors hover:bg-violet-500/[0.06]">
           <button
             type="button"
+            data-context-surface aria-expanded={expanded}
             onClick={() => { if (!recentSessionDrag()) onToggleDir(dirKey); }}
             className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50"
           >
             <span className={`ra-chevron shrink-0 text-ra-t5 w-3 text-center text-[10px] ${expanded ? 'rotate-90' : ''}`} aria-hidden>▸</span>
             <RaIcon name={dirKey === CATEGORY_PIN_GROUP ? 'pin' : 'folder'} className="w-3.5 h-3.5 text-ra-t4" />
-            <span className="min-w-0 flex-1 truncate text-[12.5px] text-ra-t3 font-bold" title={dirKey + (expanded ? '' : `（${dirSessions.length}）`)}>{shortLabel}</span>
+            <span className="min-w-0 flex-1 truncate text-[12.5px] text-ra-t3 font-bold" title={dirKey + (expanded ? '' : `（${dirSessions.length}）`)}>{skin ? shortLabel.split('/').pop() : shortLabel}</span>
           </button>
           {dirBranch && isWideScreen ? <span className="ra-mono shrink-0 max-w-[8rem] truncate text-[11px] text-ra-t5" title={dirBranch}>{dirBranch}</span> : null}
           {!virtual && (
@@ -254,7 +256,7 @@ function SessionDirectoryGroups({
               onClick={(event) => { if (recentSessionDrag()) return; onOpenDirMenu(openContextPayload(event, { dirKey }, !isWideScreen)); }}
             >⋯</button>
           )}
-          {dirKey !== CATEGORY_PIN_GROUP && (
+          {dirKey !== CATEGORY_PIN_GROUP && dirKey !== CATEGORY_WAIT_GROUP && (
             <button
               type="button"
               onClick={() => { if (!recentSessionDrag()) onCreateInDir(dirKey); }}

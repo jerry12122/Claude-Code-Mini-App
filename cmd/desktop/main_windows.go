@@ -86,6 +86,9 @@ func main() {
 				w.OpenDevTools()
 				return
 			}
+			if handleFrame(w, msg) {
+				return
+			}
 			if handleFolder != nil && handleFolder(w, msg, origin) {
 				return
 			}
@@ -205,8 +208,11 @@ func main() {
 		BackgroundColour: application.NewRGBA(0x15, 0x16, 0x1e, 255),
 		// 預設在非 production 建置會開 devtools；這裡關掉，避免一般使用時出現。
 		DevToolsEnabled: false,
+		// 標題列由前端照所選風格自己畫，見 internal/static/js/desktop-frame.js。
+		Frameless: true,
 		Windows: application.WindowsWindow{
-			DisableMenu: true,
+			DisableMenu:            true,
+			NonClientRegionSupport: true, // 讓 CSS 的 app-region: drag 具有原生標題列的拖曳、雙擊放大與右鍵選單
 		},
 		KeyBindings: map[string]func(application.Window){
 			"ctrl+q": func(application.Window) { app.Quit() },
@@ -225,6 +231,8 @@ func main() {
 		window.Hide()
 		e.Cancel()
 	})
+	window.ExecJS(frameReadyScript)
+	window.RegisterHook(events.Windows.WebViewNavigationCompleted, func(*application.WindowEvent) { window.ExecJS(frameReadyScript) })
 	attachImeDiag(window, diag, originOf(started.URL()))
 	handleFolder = attachFolderPicker(app, window, started.URL)
 

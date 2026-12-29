@@ -1201,7 +1201,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
       )}
 
       {/* 訊息列表 */}
-      <div className="relative flex-1 min-h-0 flex flex-col">
+      <div className="ra-chat-body relative flex-1 min-h-0 flex flex-col">
       <div
         ref={chatScrollRef}
         onScroll={handleChatScroll}
@@ -1327,7 +1327,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             ) : (
               /* Claude — 設計 1a 文件流：頭像列 + 無邊框正文 */
               <div className="bubble-claude w-fit max-w-full min-w-0 flex flex-col gap-3">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className={`flex items-center gap-2 min-w-0 ${agentType === 'telegram' ? '' : 'ra-msg-who'}`}>
                   <div className="flex items-center gap-2">
                     <span className={`inline-flex items-center justify-center w-[22px] h-[22px] rounded-full shrink-0 ${getAgentBadgeClass(displayAgent, session)}`} aria-hidden>
                       <AgentBadgeIcon agentType={displayAgent} session={session} />
@@ -1364,7 +1364,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
             )}
             {m.status === 'interrupted' && <div role="status" className="mt-2 text-xs text-amber-500">服務重啟，這段回覆已中斷；請確認內容後再繼續。</div>}
             {(timeLabel || m.role === 'claude' || m.role === 'shell') ? (
-              <div className="mt-0.5 -mb-1 flex items-center gap-1 px-0.5">
+              <div className="ra-msg-meta mt-0.5 -mb-1 flex items-center gap-1 px-0.5">
                 {timeLabel ? (
                   <span className="ra-msg-time text-[10px] leading-none text-ra-t5 tabular-nums select-none" title={String(m.createdAt || '')}>
                     {timeLabel}
@@ -1801,10 +1801,10 @@ function PermToolDetail({ tool }) {
     <div>
       <ReviewNote review={tool.review} />
       <RawAction review={tool.review}>
-      <div className="text-ra-t3 text-xs font-mono font-semibold">{tool.tool_name}</div>
+      <div data-tool={tool.tool_name} className="text-ra-t3 text-xs font-mono font-semibold">{tool.tool_name}</div>
       {/* 沒有獨立審查的說明時才用這句；它是 agent 自己寫的，不能當成安全依據，所以標明來源並保留完整指令 */}
       {!tool.review?.summary && typeof input?.description === 'string' && input.description.trim() && (
-        <div className="mt-1 text-sm text-ra-t1 break-words">AI 的說明：{input.description}</div>
+        <div className="ra-ask-note mt-1 text-sm text-ra-t1 break-words">AI 的說明：{input.description}</div>
       )}
       {body}
       </RawAction>
@@ -2123,7 +2123,8 @@ function ChatImageLightbox({ src, svg, onClose }) {
           e.stopPropagation();
           onClose();
         }}
-        className="absolute top-4 right-4 z-[210] flex items-center justify-center w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 text-white transition-colors cursor-pointer select-none"
+        style={{ top: 'calc(1rem + var(--tg-content-safe-top, 0px))' }}
+        className="absolute right-4 z-[210] flex items-center justify-center w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 text-white transition-colors cursor-pointer select-none"
         aria-label="關閉"
         title="關閉 (Esc)"
       >

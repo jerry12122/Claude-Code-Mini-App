@@ -109,6 +109,7 @@ const THEME_FIELD_OPTIONS = [
 const SKIN_FIELD_OPTIONS = [
   { value: 'default', label: '預設' },
   { value: 'apple', label: '蘋果' },
+  { value: 'glass', label: '液態玻璃' },
 ];
 
 /** 主題與風格：每裝置 localStorage，點選即套用，不走「儲存」。 */
@@ -185,7 +186,7 @@ function AppearanceSection({ draft, setDraft }) {
       <SettingsGroup title="這個裝置（立即套用）">
         <DeviceChoiceField name="主題" hint="只影響這個裝置，點選立即套用。跟隨系統會依作業系統的淺色或深色設定切換。"
           options={THEME_FIELD_OPTIONS} read={readThemePref} write={setThemePref} />
-        <DeviceChoiceField name="風格" hint="只影響這個裝置，點選立即套用。蘋果風格換配色、字型與圓角，深色和淺色都能用。"
+        <DeviceChoiceField name="風格" hint="只影響這個裝置，點選立即套用。深色和淺色都能用；液態玻璃的標題列和輸入框是半透明的，較舊的裝置可能比較吃力。"
           options={SKIN_FIELD_OPTIONS} read={readSkin} write={setSkin} />
         <ChatFontSizeField />
       </SettingsGroup>

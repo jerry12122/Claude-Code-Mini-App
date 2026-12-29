@@ -4,6 +4,7 @@
   <!-- 必須最先載入：視窗載入外部 URL 時 Wails runtime 不會就緒，這段會送出 wails:runtime:ready 讓 Go 端 flush ExecJS 佇列 -->
   <script src="./js/wails-runtime-ready.js"></script>
   <script src="./js/devtool-easter-egg.js"></script>
+  <script src="./js/desktop-frame.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
@@ -345,29 +346,6 @@
       --orange-100: 124 45 18; --orange-200: 154 52 18; --orange-300: 194 65 12; --orange-400: 234 88 12;
       --sky-100: 12 74 110; --sky-200: 7 89 133; --sky-300: 3 105 161; --sky-400: 2 132 199;
       --emerald-100: 6 78 59; --emerald-200: 6 95 70; --emerald-300: 4 120 87; --emerald-400: 5 150 105;
-    }
-    /* 風格「蘋果」：只覆寫變數與少量圓角，版面不變；深淺仍由 data-theme 決定。淺色區塊要把深色區塊改過的顏色都寫回來。 */
-    html[data-skin="apple"] {
-      --ra-font: -apple-system, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-      --ra-bg: 0.15 0.008 275; --ra-sunken: 0.13 0.008 275; --ra-card: 0.215 0.01 275; --ra-raised: 0.29 0.012 275; --ra-active: 0.35 0.014 275;
-      --ra-line-soft: 0.26 0.01 275; --ra-line: 0.32 0.01 275; --ra-line-strong: 0.4 0.012 275; --ra-thumb: 0.45 0.012 275;
-      --ra-t1: 0.96 0.004 275; --ra-t2: 0.88 0.006 275; --ra-t3: 0.78 0.01 275; --ra-t4: 0.72 0.01 275; --ra-t5: 0.65 0.01 275;
-      --ra-accent-text: 0.82 0.1 275; --ra-brand: 0.54 0.19 275;
-      --md-heading-color: oklch(var(--ra-t1)); --md-bold-color: oklch(var(--ra-t1)); --md-code-color: oklch(var(--ra-accent-text));
-      --violet-100: 229 234 255; --violet-200: 207 216 255; --violet-300: 177 191 255; --violet-400: 153 170 255; --violet-500: 91 102 228; --violet-600: 83 92 218;
-      --gray-50: 249 249 251; --gray-100: 242 242 247; --gray-200: 229 229 234; --gray-300: 209 209 214; --gray-400: 163 163 170; --gray-500: 120 120 128;
-      --gray-600: 84 84 90; --gray-700: 60 60 65; --gray-800: 40 40 44; --gray-900: 28 28 31; --gray-950: 12 12 14;
-      --slate-50: var(--gray-50); --slate-100: var(--gray-100); --slate-200: var(--gray-200); --slate-300: var(--gray-300); --slate-400: var(--gray-400); --slate-500: var(--gray-500);
-      --slate-600: var(--gray-600); --slate-700: var(--gray-700); --slate-800: var(--gray-800); --slate-900: var(--gray-900); --slate-950: var(--gray-950);
-    }
-    html[data-skin="apple"][data-theme="light"] {
-      --ra-bg: 0.965 0.004 275; --ra-sunken: 0.94 0.005 275; --ra-card: 1 0 0; --ra-raised: 0.915 0.006 275; --ra-active: 0.88 0.008 275;
-      --ra-line-soft: 0.9 0.005 275; --ra-line: 0.87 0.006 275; --ra-line-strong: 0.8 0.008 275; --ra-thumb: 0.75 0.008 275;
-      --ra-t1: 0.2 0.01 275; --ra-t2: 0.3 0.01 275; --ra-t3: 0.4 0.012 275; --ra-t4: 0.45 0.012 275; --ra-t5: 0.5 0.012 275;
-      --ra-accent-text: 0.47 0.19 275; --ra-brand: 0.5 0.19 275; --ra-primary: 0.5 0.19 275; --ra-primary-hover: 0.45 0.19 275; --ra-run: 0.4 0.12 240;
-      --violet-100: 37 38 123; --violet-200: 47 49 149; --violet-300: 57 59 175; --violet-400: 66 70 194; --violet-500: 86 95 222; --violet-600: 73 79 204;
-      --gray-50: 12 12 14; --gray-100: 28 28 31; --gray-200: 40 40 44; --gray-300: 60 60 65; --gray-400: 84 84 90; --gray-500: 108 108 114;
-      --gray-600: 160 160 167; --gray-700: 209 209 214; --gray-800: 229 229 234; --gray-900: 242 242 247; --gray-950: 249 249 251;
     }
     html, body.ra-body {
       overscroll-behavior: none;
@@ -876,6 +854,30 @@
       .ra-desktop-shell .ra-split-switcher { padding-top: 6px !important; }
       .ra-desktop-shell .ra-new-session { padding-top: 2.5rem !important; }
     }
+    /* 桌面視窗的自製標題列（js/desktop-frame.js）。三顆按鈕固定在右上角；寬版有分頁列時直接併進那一排，
+       其他畫面用 --tg-content-safe-top 在上方留一條，和 Telegram 全螢幕讓出按鈕列是同一套機制。 */
+    html[data-desktop-frame] { --ra-frame-h: 36px; --ra-frame-w: 112px; --tg-content-safe-top: var(--ra-frame-h) !important; } /* core.js 會寫行內值 0 */
+    .ra-frame { position: fixed; inset: 0 0 auto; z-index: 190; height: 0; }
+    .ra-frame-drag { position: absolute; inset: 5px 5px auto; height: calc(var(--ra-frame-h) - 5px); app-region: drag; }
+    .ra-frame-buttons { position: absolute; top: 0; right: 8px; display: flex; align-items: center; gap: 4px; height: var(--ra-frame-h); app-region: no-drag; }
+    .ra-frame-buttons > button { display: grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: oklch(var(--ra-t3)); }
+    .ra-frame-buttons > button:hover { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); }
+    .ra-frame-buttons > [data-win="close"]:hover { background: #c42b1c; color: #fff; }
+    .ra-frame-buttons svg { width: 16px; height: 16px; }
+    html[data-desktop-frame] :is(dialog, .fixed, [role="menu"], button, a, input, select, .session-tab) { app-region: no-drag; }
+    html:is([data-resize-edge="n"], [data-resize-edge="s"]) * { cursor: ns-resize !important; }
+    html:is([data-resize-edge="e"], [data-resize-edge="w"]) * { cursor: ew-resize !important; }
+    html:is([data-resize-edge="nw"], [data-resize-edge="se"]) * { cursor: nwse-resize !important; }
+    html:is([data-resize-edge="ne"], [data-resize-edge="sw"]) * { cursor: nesw-resize !important; }
+    @media (min-width: 1024px) {
+      html[data-desktop-frame] .ra-desktop-shell { padding-top: 0; }
+      html[data-desktop-frame] .ra-desktop-shell > main:not(:has(.session-tab-bar)) { box-sizing: border-box; padding-top: var(--ra-frame-h); }
+      html[data-desktop-frame] body:has(.ra-desktop-shell .session-tab-bar) .ra-frame-drag { display: none; }
+      html[data-desktop-frame] .ra-desktop-shell :is(.session-tab-bar, .ra-session-list-header) { app-region: drag; }
+      html[data-desktop-frame] .session-group-frame { --ra-frame-pad: var(--ra-frame-w); }
+      html[data-desktop-frame] .session-tab-bar { min-height: var(--ra-frame-h); padding-right: var(--ra-frame-pad); }
+      html[data-desktop-frame] :is([data-split="horizontal"] > :first-child, [data-split="vertical"] > :last-child) .session-group-frame { --ra-frame-pad: 6px; }
+    }
     /* 保留 32px 點擊區，避免更多操作按鈕把會話列從 38px 撐成 48px。 */
     .ra-session-card button[aria-haspopup="menu"] { position: relative; height: 22px; min-height: 22px; line-height: 22px; }
     .ra-session-card button[aria-haspopup="menu"]::after { content: ''; position: absolute; inset: -5px 0; }
@@ -1269,14 +1271,6 @@
       /* 拖曳分割的落點預覽：換區塊時平順移過去 */
       .session-drop-preview { transition: inset .12s ease-out, width .12s ease-out, height .12s ease-out; }
     }
-    /* 風格「蘋果」的外形：選取用整塊填色、不描邊；未讀已有數字徽章，不再整列上色。 */
-    html[data-skin="apple"] .bubble-user { border-radius: 18px 18px 6px 18px; box-shadow: none; }
-    html[data-skin="apple"] .ra-display { font-weight: 700; }
-    html[data-skin="apple"] .ra-session-card { border-radius: 10px; }
-    html[data-skin="apple"] .ra-session-card.unread { background: transparent; }
-    html[data-skin="apple"] .ra-session-card:hover { background: oklch(var(--ra-raised) / 0.6); border-color: transparent; }
-    html[data-skin="apple"] .ra-session-card.active { background: oklch(var(--ra-active)); border-color: transparent; box-shadow: none; }
-    html[data-skin="apple"] .ra-status-dot.unread { background: oklch(var(--ra-accent-text)); }
   </style>
   <style>
     @media (pointer: coarse) {
@@ -1300,7 +1294,7 @@
   <!-- 主題：React 前先設 data-theme 與 hljs 樣式，邏輯與 core.js resolveTheme 一致。 -->
   <script>(function(){function resolveTheme(pref,pd){if(pref==='light')return'light';if(pref==='system'&&pd===false)return'light';return'dark';}var pref='dark';try{var raw=localStorage.getItem('cc_theme_v1');if(raw==='system'||raw==='dark'||raw==='light')pref=raw;}catch(e){}var pd=null;try{var tcs=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.colorScheme;if(tcs==='dark'||tcs==='light')pd=tcs==='dark';else if(typeof matchMedia==='function')pd=matchMedia('(prefers-color-scheme: dark)').matches;}catch(e2){}document.documentElement.dataset.theme=resolveTheme(pref,pd);})();</script>
   <!-- 風格：同樣在 React 前先設，避免先閃一下預設外觀；切換見 core/skin.js。 -->
-  <script>try{if(localStorage.getItem('cc_skin_v1')==='apple')document.documentElement.dataset.skin='apple'}catch(e){}</script>
+  <script>try{var s=localStorage.getItem('cc_skin_v1');if(s==='apple'||s==='glass')document.documentElement.dataset.skin=s}catch(e){}</script>
   <!-- 對話文字大小：每個裝置各自的偏好（localStorage），在 React 載入前先套，避免先閃一下預設大小。 -->
   <script>try{var f=parseInt(localStorage.getItem('cc_chat_fs_v1'),10);if(f>=12&&f<=22)document.documentElement.style.setProperty('--ra-chat-fs',f+'px')}catch(e){}</script>
   <!-- 軟鍵盤：觸控裝置上有輸入元件取得焦點即視為鍵盤開啟，加 ra-kb-open。iOS 不會縮小版面，而是把整頁往上捲來露出輸入框（標題被捲走），且鍵盤開啟時仍回報 Home 指示條的 safe-area-inset-bottom（輸入區下方多一塊空白）。這裡把 visualViewport 的高度與位移寫進 --ra-vvh／--ra-vvt，CSS 據此固定版面；收起時手動重設，因為 iOS 26 收鍵盤後位移不會自動歸零。 -->
@@ -1308,6 +1302,7 @@
   <!-- 開機失敗保底：app.bundle.js 載入失敗或初始化時拋錯，React 根本沒掛上，#root 會一直是空的。
        頁面載入完仍是空白且期間有錯誤時，改顯示說明與重新載入鈕，不留白頁。React 掛上後的錯誤由 ErrorBoundary 處理。 -->
   <script>(function(){var err=null;addEventListener('error',function(e){var t=e&&e.target;if(!err&&(e instanceof ErrorEvent||(t&&t.tagName==='SCRIPT')))err=e;},true);addEventListener('load',function(){setTimeout(function(){var r=document.getElementById('root');if(!err||!r||r.hasChildNodes())return;var m=document.createElement('main');m.setAttribute('role','alert');m.setAttribute('data-boot-error','');m.style.cssText='min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font-family:system-ui,sans-serif;color:#d6d3d1';var t=document.createElement('div');t.textContent='畫面載入失敗';t.style.fontSize='16px';var d=document.createElement('div');d.textContent='可能是網路中斷或伺服器剛更新，重新載入通常就能恢復。';d.style.cssText='font-size:14px;opacity:.75';var b=document.createElement('button');b.type='button';b.textContent='重新載入';b.style.cssText='min-height:44px;padding:0 20px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font-size:14px';b.onclick=function(){location.reload();};m.appendChild(t);m.appendChild(d);m.appendChild(b);r.appendChild(m);},1500);});})();</script>
+  <link href="./js/skins.css" rel="stylesheet" />
   <!-- Settings 彈窗的「自訂 CSS」寫入這裡；預設空白，不影響任何樣式。 -->
   <style id="ra-custom-css"></style>
 </head>
@@ -1320,6 +1315,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/core/toast.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/desktopFolder.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/core/motion.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/hooks/useSkin.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/composerFiles.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/composerDrafts.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/hooks/cliArgs.js"></script>
@@ -1411,6 +1407,7 @@
 <script type="text/babel" data-presets="react-classic" src="./js/session/AttentionInbox.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/RoomsSection.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/SessionCategories.js"></script>
+<script type="text/babel" data-presets="react-classic" src="./js/session/SessionListHeader.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/SessionView.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/session/NewSessionComposer.js"></script>
 <script type="text/babel" data-presets="react-classic" src="./js/chat/ChatHeader.js"></script>

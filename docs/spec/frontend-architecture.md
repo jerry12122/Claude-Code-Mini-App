@@ -59,7 +59,7 @@ app.js         ← 組裝與路由
 「`ui/` 反過來依賴 `chat/`」這種回邊。
 
 `index.html` 的 `<head>` 只放與 React 無關的獨立腳本（`wails-runtime-ready.js`、
-`devtool-easter-egg.js`）與 vendor；應用層腳本全部在 `<body>`。
+`devtool-easter-egg.js`、`desktop-frame.js`）與 vendor；應用層腳本全部在 `<body>`。
 
 **採用新的平台能力時，重新檢查這個方向。** 原生 API 常要求一個 DOM 容器或一個
 掛載點，而容器通常由上層渲染——這會把依賴方向弄反。做法是把「觸發的 API」留在下層、
@@ -83,7 +83,7 @@ app.js         ← 組裝與路由
 * 跨層共用的顯示字串常數（`PERM_MODE_LABEL`、`AGENT_LABEL`、`SESSION_STATE_LABEL`）
 * 不含 React 的純 DOM 工具：`showToast`、`copyText`、`hapticTap`（在 `core/toast.js`）
 
-目前的檔案：`core/core.js`（平台、認證、API／WS、Markdown、偏好）、`core/skin.js`（介面風格）、`core/toast.js`，
+目前的檔案：`core/core.js`（平台、認證、API／WS、Markdown、偏好）、`core/skin.js`（介面風格；樣式在 `js/skins.css`，元件用 `hooks/useSkin.js` 判斷要不要換標記）、`core/toast.js`，
 以及 `core/desktopFolder.js`（桌面視窗的系統資料夾選擇 bridge，`internal/folderpick` 注入）。
 
 `core/toast.js` 已用 `popover="manual"`。日後若依 `persistent-toast-notifications` 加上共用的
@@ -146,8 +146,8 @@ app.js         ← 組裝與路由
 | 匯出 React 元件 | PascalCase | `ChatView.js`、`SessionTabs.js` |
 | 邏輯、hook、工具 | camelCase | `tabGroups.js`、`setupForm.js` |
 
-**不使用 kebab-case。** 例外只有 `<head>` 載入的兩支獨立腳本
-（`wails-runtime-ready.js`、`devtool-easter-egg.js`），它們不屬於 React 應用。
+**不使用 kebab-case。** 例外只有 `<head>` 載入的三支獨立腳本
+（`wails-runtime-ready.js`、`devtool-easter-egg.js`、`desktop-frame.js`），它們不屬於 React 應用。
 
 目錄名全小寫。`vendor/` 內檔名維持上游原樣。
 

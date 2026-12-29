@@ -21,8 +21,8 @@ html = (root / "index.html").read_text(encoding="utf-8")
 styles = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", html, re.S))
 config = re.search(r"<script>\s*(tailwind.config = .*?)</script>", html, re.S)[1]
 source = "\n".join((root / "js" / name).read_text(encoding="utf-8") for name in [
-    "hooks/messageRows.js", "ui/icons.js", "ui/uiAtoms.js", "ui/ContextMenu.js", "chat/MessageActions.js",
-    "ui/SessionTabs.js", "session/SessionCategories.js", "session/manualUnread.js", "session/SessionView.js",
+    "hooks/messageRows.js", "core/skin.js", "hooks/useSkin.js", "ui/icons.js", "ui/uiAtoms.js", "ui/ContextMenu.js", "chat/MessageActions.js",
+    "ui/SessionTabs.js", "session/SessionCategories.js", "session/manualUnread.js", "session/SessionListHeader.js", "session/SessionView.js",
 ])
 harness = r"""
 const {useState,useEffect,useLayoutEffect,useRef,useCallback,useMemo}=React;

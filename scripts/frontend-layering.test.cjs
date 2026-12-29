@@ -17,7 +17,7 @@ const KNOWN_VIOLATIONS = {
 };
 
 // <head> 載入的獨立腳本，不屬於 React 應用，不受命名與分層規則約束
-const HEAD_SCRIPTS = ['wails-runtime-ready.js', 'devtool-easter-egg.js'];
+const HEAD_SCRIPTS = ['wails-runtime-ready.js', 'devtool-easter-egg.js', 'desktop-frame.js'];
 // 擁有 WebSocket 連線生命週期的檔案（見規範第 2 節）
 const WS_OWNERS = [
   'hooks/useChatSocket.js', 'hooks/forwardPrompt.js',

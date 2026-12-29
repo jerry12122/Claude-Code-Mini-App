@@ -78,6 +78,12 @@ function manualUnreadLabel(session) {
   return { text: '●', label: '待回看' };
 }
 
+/** 蘋果與玻璃風格才顯示的會話列資訊（agent 名稱、最後活動時間）；其他風格靠 hidden 不出現，見 js/skins.css。 */
+function SessionCardExtras({ session, agentLabel }) {
+  const time = formatMessageTime(session.last_active).split(' ')[0];
+  return <><span className="ra-card-agent hidden">{agentLabel}{session.status === 'idle' && <i>待命</i>}</span>{time && <span className="ra-card-time hidden">{time}</span>}</>;
+}
+
 function ManualUnreadBadge({ session, rail = false }) {
   const view = manualUnreadLabel(session);
   if (!view) return null;
