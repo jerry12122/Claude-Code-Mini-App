@@ -376,7 +376,9 @@
     /* 在 Telegram 內建瀏覽器開網址（非 Mini App）時，SDK 把這個變數設成 100vh；iOS 的 100vh 不扣底部工具列，所以用 100dvh 封頂。 */
     .h-app { height: min(var(--tg-viewport-height, 100svh), 100dvh); }
     /* 加到主畫面的 PWA 沒有瀏覽器工具列，但 iOS 的 100dvh 仍比螢幕短，下方會空一塊，改回用完整高度。 */
-    @media (display-mode: standalone) { .h-app { height: var(--tg-viewport-height, 100vh); } }
+    /* 但從 PWA 開出的內嵌瀏覽器（上方有 ✕、下方有工具列）也可能符合 standalone，用完整高度會被工具列蓋住、整頁可以上下滑。
+       真正全螢幕時內容在狀態列底下，safe-area-inset-top 大於 0；內嵌瀏覽器是 0，這時退回 100dvh。乘 10 只是要確保超過完整高度。 */
+    @media (display-mode: standalone) { .h-app { height: min(var(--tg-viewport-height, 100vh), calc(100dvh + 10 * env(safe-area-inset-top, 0px))); } }
     /* 軟鍵盤開啟：版面釘在 visual viewport（高度與位移由 head 的 script 同步），標題不會被 iOS 捲走。 */
     /* 底部安全距離：Telegram 的 iPad／iPhone 視窗裡 env() 可能是 0，改取 Telegram 回報的值與 env() 較大者。 */
     :root { --ra-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)); }
