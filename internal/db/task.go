@@ -25,11 +25,11 @@ func IsTaskReportAuthor(author string) bool {
 }
 
 var (
-	ErrTaskNotFound     = errors.New("任務不存在")
-	ErrTaskRevision     = errors.New("任務已被更新，請重新整理後再試")
-	ErrTaskRoomMode     = errors.New("只有任務空間可以建立任務")
+	ErrTaskNotFound     = errors.New("主題不存在")
+	ErrTaskRevision     = errors.New("主題已被更新，請重新整理後再試")
+	ErrTaskRoomMode     = errors.New("只有主題空間可以建立主題")
 	ErrInvalidRoomMode  = errors.New("空間模式只能是 workroom 或 tasks")
-	ErrInvalidTaskPhase = errors.New("無效的任務階段")
+	ErrInvalidTaskPhase = errors.New("無效的主題階段")
 )
 
 // Task 是任務空間裡的一筆工作。畫面狀態不落庫，由呼叫端用 phase 與會話狀態計算。

@@ -14,13 +14,13 @@ import (
 
 type taskCreateIn struct {
 	RoomID         string `json:"room_id,omitempty"`
-	Title          string `json:"title" jsonschema:"任務標題，必填"`
+	Title          string `json:"title" jsonschema:"主題標題，必填；用白話寫做完後使用者會得到什麼，20 字以內，不放代號、編號或檔名"`
 	Goal           string `json:"goal,omitempty"`
 	UserText       string `json:"user_text,omitempty" jsonschema:"使用者原話；空白時用目標"`
 	AgentType      string `json:"agent_type,omitempty" jsonschema:"只能填使用者指定或空間預設的 agent，不要自己挑"`
 	Model          string `json:"model,omitempty" jsonschema:"只能填使用者指定或空間預設的模型，不要自己挑"`
 	Effort         string `json:"effort,omitempty"`
-	PermissionMode string `json:"permission_mode,omitempty" jsonschema:"沒帶時沿用父任務或空間預設；結果不會高於總管目前的權限"`
+	PermissionMode string `json:"permission_mode,omitempty" jsonschema:"沒帶時沿用原主題或空間預設；結果不會高於總管目前的權限"`
 	WorkDir        string `json:"work_dir,omitempty"`
 	Branch         string `json:"branch,omitempty"`
 	ParentID       string `json:"parent_id,omitempty"`
@@ -32,12 +32,18 @@ type taskLookupIn struct {
 	TaskID string `json:"task_id,omitempty"`
 }
 
+type taskContinueIn struct {
+	RoomID string `json:"room_id,omitempty"`
+	TaskID string `json:"task_id" jsonschema:"要接著做的主題，見 list_tasks 的 id"`
+	Text   string `json:"text" jsonschema:"接下來要做什麼；原對話還記得先前內容，只寫新的部分"`
+}
+
 type createdTaskOut struct {
 	TaskID string `json:"task_id"`
 }
 
 func registerTaskTools(s *gomcp.Server, database *db.DB, prefix string, scope func(*gomcp.CallToolRequest, string) (string, string, error)) {
-	gomcp.AddTool(s, &gomcp.Tool{Name: prefix + "create_task", Description: "在任務空間建立任務並立刻回傳 task_id。不阻塞、不等結果。agent 與模型只能用使用者指定或空間預設值。"}, func(_ context.Context, req *gomcp.CallToolRequest, in taskCreateIn) (*gomcp.CallToolResult, createdTaskOut, error) {
+	gomcp.AddTool(s, &gomcp.Tool{Name: prefix + "create_task", Description: "在主題空間開新主題並立刻回傳 task_id。同一件事的後續請用 continue_task，不要另開。不阻塞、不等結果。agent 與模型只能用使用者指定或空間預設值。"}, func(_ context.Context, req *gomcp.CallToolRequest, in taskCreateIn) (*gomcp.CallToolResult, createdTaskOut, error) {
 		roomID, _, err := scopeTaskRoom(database, req, scope, in.RoomID)
 		if err != nil {
 			return nil, createdTaskOut{}, err
@@ -53,7 +59,19 @@ func registerTaskTools(s *gomcp.Server, database *db.DB, prefix string, scope fu
 		ws.RequestTaskKick()
 		return nil, createdTaskOut{TaskID: task.ID}, nil
 	})
-	gomcp.AddTool(s, &gomcp.Tool{Name: prefix + "list_tasks", Description: "列出本任務空間的任務與畫面狀態。立刻回傳，不要輪詢等待。"}, func(_ context.Context, req *gomcp.CallToolRequest, in taskLookupIn) (*gomcp.CallToolResult, any, error) {
+	gomcp.AddTool(s, &gomcp.Tool{Name: prefix + "continue_task", Description: "把同一件事的後續交回原主題的對話，沿用原本的 agent 與脈絡。已回報、已完成的會重新排隊；正在跑的等這一輪結束後接著做。立刻回傳，不等結果。使用者停止的主題要使用者說繼續才能用。"}, func(_ context.Context, req *gomcp.CallToolRequest, in taskContinueIn) (*gomcp.CallToolResult, createdTaskOut, error) {
+		roomID, _, err := scopeTaskRoom(database, req, scope, in.RoomID)
+		if err != nil {
+			return nil, createdTaskOut{}, err
+		}
+		task, err := ws.ContinueRoomTask(database, roomID, in.TaskID, in.Text)
+		if err != nil {
+			return nil, createdTaskOut{}, err
+		}
+		ws.RequestTaskKick()
+		return nil, createdTaskOut{TaskID: task.ID}, nil
+	})
+	gomcp.AddTool(s, &gomcp.Tool{Name: prefix + "list_tasks", Description: "列出本空間的主題與畫面狀態。立刻回傳，不要輪詢等待。"}, func(_ context.Context, req *gomcp.CallToolRequest, in taskLookupIn) (*gomcp.CallToolResult, any, error) {
 		roomID, _, err := scopeTaskRoom(database, req, scope, in.RoomID)
 		if err != nil {
 			return nil, nil, err
@@ -68,7 +86,7 @@ func registerTaskTools(s *gomcp.Server, database *db.DB, prefix string, scope fu
 		}
 		return taskToolText(map[string]any{"tasks": items})
 	})
-	gomcp.AddTool(s, &gomcp.Tool{Name: prefix + "get_task", Description: "讀取單一任務的狀態、結論與成員。立刻回傳，不要輪詢等待。"}, func(_ context.Context, req *gomcp.CallToolRequest, in taskLookupIn) (*gomcp.CallToolResult, any, error) {
+	gomcp.AddTool(s, &gomcp.Tool{Name: prefix + "get_task", Description: "讀取單一主題的狀態、結論與成員。立刻回傳，不要輪詢等待。"}, func(_ context.Context, req *gomcp.CallToolRequest, in taskLookupIn) (*gomcp.CallToolResult, any, error) {
 		roomID, _, err := scopeTaskRoom(database, req, scope, in.RoomID)
 		if err != nil {
 			return nil, nil, err
@@ -99,7 +117,7 @@ func workroomOnlyScope(database *db.DB, scope func(*gomcp.CallToolRequest, strin
 			return "", "", err
 		}
 		if mode == db.RoomModeTasks {
-			return "", "", errors.New("任務空間請用 create_task、list_tasks、get_task，不要用工作室派工工具")
+			return "", "", errors.New("主題空間請用 create_task、continue_task、list_tasks、get_task，不要用工作室派工工具")
 		}
 		return roomID, pm, nil
 	}

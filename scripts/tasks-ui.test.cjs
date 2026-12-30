@@ -19,7 +19,7 @@ vm.runInContext('const AGENT_LABEL = { claude: "Claude", codex: "Codex", cursor:
 vm.runInContext(read('hooks/useTasks.js'), ctx, { filename: 'hooks/useTasks.js' });
 const g = vm.runInContext(`({
   roomTasksUrl, taskUrl, taskActionUrl, roomIsTasksMode, rememberRoomModes, roomIsTasksModeId,
-  splitTasksForList, pickDefaultTaskId, taskStateLabel, taskFormInit, taskFormInitFromParent, taskFormError, taskFormBody,
+  splitTasksForList, taskListSummary, pickDefaultTaskId, taskStateLabel, taskFormInit, taskFormInitFromParent, taskFormError, taskFormBody,
   taskChatSession, taskCanCancel, taskCanDone, taskCanReopen, TASKS_CHANGED_EVENT, TASK_MANAGER_VIEW, taskManagerSession,
   collectRoomMembers, taskMenuActions, taskDeleteDescription, taskUnstartedFollowUps,
 })`, ctx);
@@ -59,6 +59,9 @@ test('需要你排最上面，完成的另外收合', () => {
   }, []).work_dir, '/tmp/app');
   assert.equal(g.taskManagerSession({ pm_id: 'pm1', members: [{ session_id: 'pm1', session_name: '總管', role: 'pm' }] }, []).id, 'pm1');
   assert.equal(g.taskStateLabel('needs_you'), '等你');
+  assert.equal(g.taskListSummary(tasks), '1 項等你處理・1 項執行中・1 項排隊');
+  assert.equal(g.taskListSummary([{ state: 'result' }, { state: 'result' }, { state: 'result', phase: 'done' }]), '2 項待你確認');
+  assert.equal(g.taskListSummary([]), '');
 });
 
 test('成員彙整整個主題，完成的進已離開', () => {
@@ -78,7 +81,7 @@ test('成員彙整整個主題，完成的進已離開', () => {
 
 test('新增任務表單檢查必填欄位', () => {
   const form = g.taskFormInit({ work_dir: 'C:\\\\work\\\\app' });
-  assert.equal(g.taskFormError(form), '請輸入任務標題');
+  assert.equal(g.taskFormError(form), '請輸入主題標題');
   form.title = '修登入錯誤';
   assert.equal(g.taskFormError(form), '');
   const body = g.taskFormBody({ ...form, goal: '顯示原因', agent_type: 'cursor', effort: 'high' });
@@ -136,9 +139,9 @@ test('聊天畫面優先使用任務附上的 session', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(g.taskMenuActions({ state: 'result' }))), ['done', 'cancel', 'continue', 'delete']);
   assert.deepEqual(JSON.parse(JSON.stringify(g.taskMenuActions({ state: 'queued' }))), ['cancel', 'continue', 'delete']);
   assert.deepEqual(JSON.parse(JSON.stringify(g.taskMenuActions({ state: 'done' }))), ['reopen', 'continue', 'delete']);
-  assert.equal(g.taskDeleteDescription({ id: 't1', state: 'result' }, []), '任務和對話會刪除，無法復原。資料夾裡的檔案不會動。');
+  assert.equal(g.taskDeleteDescription({ id: 't1', state: 'result' }, []), '主題和對話會刪除，無法復原。資料夾裡的檔案不會動。');
   assert.match(g.taskDeleteDescription({ id: 't1', state: 'running' }, []), /會先停止再刪除/);
-  assert.match(g.taskDeleteDescription({ id: 't1', state: 'result' }, [{ id: 't2', parent_id: 't1', phase: 'queued', state: 'queued' }]), /拿不到這個任務的結論/);
+  assert.match(g.taskDeleteDescription({ id: 't1', state: 'result' }, [{ id: 't2', parent_id: 't1', phase: 'queued', state: 'queued' }]), /拿不到這個主題的結論/);
   assert.equal(g.taskUnstartedFollowUps([{ id: 't2', parent_id: 't1', phase: 'active', state: 'running' }], 't1').length, 0);
 });
 
@@ -181,15 +184,15 @@ test('SessionView 只轉發 tasks_changed，app 依模式切換畫面', () => {
   assert.match(rooms, /miniapp:sessions-changed/);
   assert.match(rooms, /setTimeout\(load, 150\)/);
   assert.match(rooms, /needs_you/);
-  assert.match(rooms, /任務和任務對話/);
+  assert.match(rooms, /主題和主題對話/);
   const view = read('session/TaskView.js');
   assert.match(view, /ResizeObserver/);
   assert.match(view, /clientWidth >= 960/);
   assert.match(view, /sidebarVisible/);
   assert.doesNotMatch(view, /task-drawer/);
-  assert.match(view, /開啟任務與成員/);
+  assert.match(view, /開啟主題與成員/);
   assert.match(view, /ra-btn-danger/);
-  assert.match(view, /接續這個任務/);
+  assert.match(view, /另開相關主題/);
   assert.match(view, /TASK_MANAGER_VIEW/);
   assert.match(view, /ROOMS_CHANGED_EVENT/);
   assert.match(view, /setTimeout\(loadRoom, 150\)/);

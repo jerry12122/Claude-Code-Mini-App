@@ -5,7 +5,7 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
   const dialogRef = useRef(null);
   const [form, setForm] = useState(() => {
     const init = roomFormInit(room);
-    // 任務空間的總管不在一般會話列表，編輯時仍要保留後端回的成員。
+    // 主題空間的總管不在一般會話列表，編輯時仍要保留後端回的成員。
     if (room && room.mode === 'tasks') return init;
     // 成員的 session 已不存在時不帶進表單，否則存檔會被後端以「session 不存在」擋下。
     return { ...init, members: init.members.filter((m) => sessions.some((s) => s.id === m.session_id)) };
@@ -138,7 +138,7 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
                 <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-ra-line-soft px-3 py-2 text-sm text-ra-t2">
                   <input type="radio" name="room-mode" checked={form.mode === 'tasks'}
                     onChange={() => setForm((f) => ({ ...f, mode: 'tasks', members: f.members.filter((m) => m.role === 'pm').slice(0, 1) }))} />
-                  任務空間
+                  主題空間（一件事一條對話）
                 </label>
               </div>
             </fieldset>
@@ -146,7 +146,7 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
           {form.mode === 'tasks' ? (
             <div className="mt-4 min-w-0">
               <div className="text-xs font-semibold text-ra-t3">預設資料夾</div>
-              <p className="mt-0.5 text-xs text-ra-t4">任務與自動建立的總管都會用這個資料夾。</p>
+              <p className="mt-0.5 text-xs text-ra-t4">主題與自動建立的總管都會用這個資料夾。</p>
               <div className="mt-2">
                 <WorkDirPicker value={form.task_work_dir} onChange={(task_work_dir) => setForm((f) => ({ ...f, task_work_dir }))} />
               </div>
@@ -163,12 +163,12 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
             </div>
           ) : null}
           {form.mode === 'tasks' && !room ? (
-            <p className="mt-4 text-xs text-ra-t4">任務空間由總管派工。可不指定，建立後會自動開一位 Claude 總管。</p>
+            <p className="mt-4 text-xs text-ra-t4">主題空間由總管安排工作。可不指定，建立後會自動開一位 Claude 總管。</p>
           ) : null}
           {form.mode === 'tasks' && !room ? (
           <fieldset className="mt-4 min-w-0">
             <legend className="text-xs font-semibold text-ra-t3">總管（選填）</legend>
-            <p className="mt-0.5 text-xs text-ra-t4">總管是普通會話。派完工就結束，不會被任務卡住。</p>
+            <p className="mt-0.5 text-xs text-ra-t4">總管是普通會話。安排好就結束，不會被主題卡住。</p>
             <ul className="mt-2 space-y-1">
               {allSessions.filter((s) => s.agent_type !== 'telegram' && s.input_mode !== 'shell').map((s) => {
                 const on = form.members.some((m) => m.session_id === s.id && m.role === 'pm');
@@ -192,7 +192,7 @@ function RoomFormModal({ room, sessions, onClose, onSaved }) {
             })()}
           </fieldset>
           ) : form.mode === 'tasks' ? (
-            <p className="mt-4 text-xs text-ra-t4">任務空間的總管沿用目前的 PM 會話。{room?.members?.find((m) => m.role === 'pm')?.agent_type && room.members.find((m) => m.role === 'pm').agent_type !== 'claude' ? ' 非 Claude 總管請先裝好全域 MCP。' : ''}</p>
+            <p className="mt-4 text-xs text-ra-t4">主題空間的總管沿用目前的 PM 會話。{room?.members?.find((m) => m.role === 'pm')?.agent_type && room.members.find((m) => m.role === 'pm').agent_type !== 'claude' ? ' 非 Claude 總管請先裝好全域 MCP。' : ''}</p>
           ) : (
           <fieldset className="mt-4 min-w-0">
             <legend className="text-xs font-semibold text-ra-t3">成員（已選 {form.members.length}）</legend>

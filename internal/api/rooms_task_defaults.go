@@ -40,7 +40,7 @@ func (h *RoomsHandler) applyTaskDefaults(c *fiber.Ctx, id string, raw json.RawMe
 		return h.writeErr(c, "update", err)
 	}
 	if room.Mode != db.RoomModeTasks {
-		return jsonErr(c, 400, "只有任務空間可以設定預設值")
+		return jsonErr(c, 400, "只有主題空間可以設定預設值")
 	}
 	defaults, err := parseRoomTaskDefaults(raw)
 	if err != nil {

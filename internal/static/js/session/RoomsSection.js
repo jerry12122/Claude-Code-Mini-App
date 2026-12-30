@@ -1,7 +1,7 @@
 // 按鈕用共用的 .ra-btn（index.html）。下列 token 仍留在產生的樣式檔裡，等之後重產樣式檔時再一起清。
 // tailwind-keep: bg-red-600 hover:bg-red-500
 /** 側欄的「工作室」區塊：列表、新增、更多操作（編輯／刪除）。訪客看不到（也打不到 /rooms，後端一律 403）。
- *  刪除工作室只移除分組與工作室資料，不會刪除成員 session。任務空間則會刪任務對話，總管會話保留。 */
+ *  刪除工作室只移除分組與工作室資料，不會刪除成員 session。主題空間則會刪主題對話，總管會話保留。 */
 
 function RoomDeleteDialog({ room, onClose, onDeleted }) {
   const tasksMode = roomIsTasksMode(room);
@@ -19,7 +19,7 @@ function RoomDeleteDialog({ room, onClose, onDeleted }) {
     <ConfirmDialog
       title={`刪除工作室「${room.name}」？`}
       description={tasksMode
-        ? <>會刪除這個任務空間裡的<strong className="text-ra-t1">任務和任務對話</strong>。總管的對話會保留，並回到左側會話列表。此動作無法復原。</>
+        ? <>會刪除這個主題空間裡的<strong className="text-ra-t1">主題和主題對話</strong>。總管的對話會保留，並回到左側會話列表。此動作無法復原。</>
         : <>只會移除這個工作室與成員分組，<strong className="text-ra-t1">不會刪除</strong>其中任何會話或對話紀錄。此動作無法復原。</>}
       confirmLabel="確認刪除"
       busyLabel="刪除中…"
@@ -176,7 +176,7 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
           onDeleted={(r) => {
             notify();
             onRoomDeleted(r.id);
-            showToast(roomIsTasksMode(r) ? '已刪除任務空間，總管對話已保留' : '已刪除工作室，會話未受影響');
+            showToast(roomIsTasksMode(r) ? '已刪除主題空間，總管對話已保留' : '已刪除工作室，會話未受影響');
           }} />
       ) : null}
     </section>

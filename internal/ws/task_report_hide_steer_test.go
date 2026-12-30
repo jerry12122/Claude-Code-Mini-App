@@ -40,7 +40,7 @@ func TestNotifyTaskPromptHidesReportBody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := notifyTaskPrompt(database, s.ID, m.ID, "任務結果：很長的結論\n請回使用者或再派工"); got != "任務結果" {
+	if got := notifyTaskPrompt(database, s.ID, m.ID, "任務結果：很長的結論\n請回使用者或再派工"); got != "主題回報" {
 		t.Fatalf("got %q", got)
 	}
 	if got := notifyTaskPrompt(database, s.ID, 0, "一般提問"); got != "一般提問" {

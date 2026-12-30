@@ -1908,7 +1908,7 @@ function QueuedMessages({ items, paused, taskReportWaiting = false, pauseReason 
   return (
     <div className="mb-2 rounded-lg border border-ra-line bg-ra-card px-2 py-1.5 text-xs" aria-label="排隊中的訊息">
       <div className="flex items-center justify-between mb-1 text-ra-t4">
-        <span>{queueItems.length > 0 ? queueStatusLabel(queueItems, paused, delivery) : (paused ? '⏸ 佇列已暫停' : '任務結果')}</span>
+        <span>{queueItems.length > 0 ? queueStatusLabel(queueItems, paused, delivery) : (paused ? '⏸ 佇列已暫停' : '主題回報')}</span>
         <div className="flex items-center gap-1.5">
           {/* 一起送模式下回到閒置會自動合併，不需手動綁定；只有逐筆模式才提供手動「一起送」。 */}
           {!isGuest && delivery !== 'batch' && batchItems.length >= 2 && !queueRoomOnly(batchItems) && !queueItems.some(q => q.batch_id) && (
@@ -1944,7 +1944,7 @@ function QueuedMessages({ items, paused, taskReportWaiting = false, pauseReason 
       )}
       {pendingId != null && <p role="status" className="mb-1 text-ra-t4">立刻執行請求處理中…</p>}
       {taskReportWaiting && (
-        <p role="status" className="mb-1 text-ra-t3">有任務結果等著交給總管</p>
+        <p role="status" className="mb-1 text-ra-t3">有主題回報等著交給總管</p>
       )}
       {queueItems.length > 0 && (
         <ol className="space-y-0.5">

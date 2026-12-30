@@ -18,13 +18,13 @@ const (
 )
 
 var (
-	ErrTaskTitleEmpty   = errors.New("請輸入任務標題")
-	ErrTaskTitleLong    = errors.New("任務標題最多 100 個字")
+	ErrTaskTitleEmpty   = errors.New("請輸入主題標題")
+	ErrTaskTitleLong    = errors.New("主題標題最多 100 個字")
 	ErrTaskGoalLong     = errors.New("目標最多 4000 個字")
 	ErrTaskNeedWorkDir  = errors.New("請選擇資料夾")
 	ErrTaskNeedAgent    = errors.New("請使用使用者指定的 agent，或空間設定的預設值")
-	ErrTaskParentMiss   = errors.New("父任務不存在")
-	ErrTaskParentRoom   = errors.New("父任務不在這個空間")
+	ErrTaskParentMiss   = errors.New("原主題不存在")
+	ErrTaskParentRoom   = errors.New("原主題不在這個空間")
 	ErrTaskManagerAgent = errors.New("總管不能自己挑 agent 或模型")
 )
 

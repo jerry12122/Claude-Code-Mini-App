@@ -1,5 +1,5 @@
-// ── 任務模式的純邏輯與 hook（無 JSX）────────────────────────
-// 網址、排序、表單與讀寫都放這裡。core/core.js 已接近行數上限，不再加任務網址。
+// ── 主題空間的純邏輯與 hook（無 JSX）────────────────────────
+// 網址、排序、表單與讀寫都放這裡。core/core.js 已接近行數上限，不再加主題網址。
 // GET /rooms 的項目要有 mode: "tasks" 才走新畫面；缺這個欄位時行為與舊工作室相同。
 
 const TASKS_CHANGED_EVENT = 'miniapp:tasks-changed';
@@ -9,7 +9,7 @@ const TASK_TITLE_MAX = 100;
 const TASK_GOAL_MAX = 4000;
 const TASK_STATE_LABEL = {
   queued: '排隊', running: '執行中', needs_you: '等你',
-  result: '有結果', done: '完成', stopped: '停止',
+  result: '已回報，待確認', done: '完成', stopped: '停止',
 };
 const TASK_STATE_RANK = { needs_you: 0, running: 1, result: 2, queued: 3, stopped: 4, done: 5 };
 
@@ -48,6 +48,17 @@ function readOpenTask(roomId) {
 
 function taskStateLabel(state) {
   return TASK_STATE_LABEL[state] || state || '';
+}
+
+/** 主題列表最上面的一行總結；數量為 0 的不寫。 */
+function taskListSummary(tasks) {
+  const list = Array.isArray(tasks) ? tasks : [];
+  return [
+    ['needs_you', '項等你處理'], ['result', '項待你確認'], ['running', '項執行中'], ['queued', '項排隊'],
+  ].map(([state, text]) => [list.filter((task) => !taskIsClosed(task) && task.state === state).length, text])
+    .filter(([count]) => count > 0)
+    .map(([count, text]) => `${count} ${text}`)
+    .join('・');
 }
 
 function taskIsClosed(task) {
@@ -98,7 +109,7 @@ function taskIsActiveMember(task) {
   return state === 'queued' || state === 'running' || state === 'needs_you' || state === 'result';
 }
 
-/** 整個主題的成員：總管在前，進行中／排隊中任務其次，完成或停止的進已離開。 */
+/** 整個空間的成員：總管在前，進行中／排隊中主題其次，完成或停止的進已離開。 */
 function collectRoomMembers(managerSession, tasks) {
   const current = [];
   const left = [];
@@ -124,7 +135,7 @@ function collectRoomMembers(managerSession, tasks) {
         model: agent.model || '',
         status: agent.status || task.state || '',
         task_id: task.id,
-        task_title: task.title || '任務',
+        task_title: task.title || '主題',
         task_state: task.state || '',
         joined_at: agent.joined_at || '',
         left_at: agent.left_at || '',
@@ -147,7 +158,7 @@ function taskChatSession(task) {
   if (!task.session_id) return null;
   return {
     id: task.session_id,
-    name: task.title || '任務',
+    name: task.title || '主題',
     agent_type: task.agent_type || 'claude',
     work_dir: task.work_dir || '',
     model: task.model || '',
@@ -182,10 +193,10 @@ function taskUnstartedFollowUps(tasks, parentId) {
 }
 
 function taskDeleteDescription(task, tasks) {
-  const parts = ['任務和對話會刪除，無法復原。資料夾裡的檔案不會動。'];
-  if (taskIsRunning(task)) parts.push('這個任務正在跑，會先停止再刪除。');
+  const parts = ['主題和對話會刪除，無法復原。資料夾裡的檔案不會動。'];
+  if (taskIsRunning(task)) parts.push('這個主題正在跑，會先停止再刪除。');
   const waiting = taskUnstartedFollowUps(tasks, task && task.id);
-  if (waiting.length) parts.push('還沒開始的接續任務拿不到這個任務的結論。');
+  if (waiting.length) parts.push('從這裡另開、還沒開始的主題，會拿不到這個主題的結論。');
   return parts.join('');
 }
 
@@ -226,7 +237,7 @@ function taskParentLiveSettings(parent) {
   };
 }
 
-/** 接續任務：標題與目標留空，設定沿用父任務（模型／思考強度／權限優先用會話目前值）。 */
+/** 另開相關主題：標題與目標留空，設定沿用原主題（模型／思考強度／權限優先用會話目前值）。 */
 function taskFormInitFromParent(parent, defaults) {
   const form = taskFormInit(defaults);
   if (!parent) return form;
@@ -247,8 +258,8 @@ function taskFormInitFromParent(parent, defaults) {
 
 function taskFormError(form) {
   const title = String(form && form.title || '').trim();
-  if (!title) return '請輸入任務標題';
-  if (title.length > TASK_TITLE_MAX) return `任務標題最多 ${TASK_TITLE_MAX} 個字`;
+  if (!title) return '請輸入主題標題';
+  if (title.length > TASK_TITLE_MAX) return `主題標題最多 ${TASK_TITLE_MAX} 個字`;
   if (String(form && form.goal || '').length > TASK_GOAL_MAX) return `目標最多 ${TASK_GOAL_MAX} 個字`;
   if (!String(form && form.agent_type || '').trim()) return '請選擇 agent';
   if (!String(form && form.work_dir || '').trim()) return '請選擇資料夾';
@@ -298,7 +309,7 @@ function useRoomTasks(roomId) {
     try {
       const res = await apiFetch(roomTasksUrl(roomId));
       if (mine !== generation.current) return;
-      if (!res.ok) { setError(await taskReadError(res, '載入任務失敗')); return; }
+      if (!res.ok) { setError(await taskReadError(res, '載入主題失敗')); return; }
       const data = await res.json();
       if (mine !== generation.current) return;
       setTasks(Array.isArray(data && data.tasks) ? data.tasks : []);
@@ -307,7 +318,7 @@ function useRoomTasks(roomId) {
       setError('');
       setLoaded(true);
     } catch (_) {
-      if (mine === generation.current) setError('載入任務失敗');
+      if (mine === generation.current) setError('載入主題失敗');
     }
   }, [roomId]);
 
@@ -347,7 +358,7 @@ function useTaskDetail(taskId, roomId) {
           setError('');
           return;
         }
-        setError(await taskReadError(res, '載入任務失敗'));
+        setError(await taskReadError(res, '載入主題失敗'));
         setTask(null);
         return;
       }
@@ -356,7 +367,7 @@ function useTaskDetail(taskId, roomId) {
       setTask(data);
       setError('');
     } catch (_) {
-      if (mine === generation.current) setError('載入任務失敗');
+      if (mine === generation.current) setError('載入主題失敗');
     }
   }, [taskId, roomId]);
 
@@ -381,7 +392,7 @@ async function postTaskAction(task, action) {
     body: JSON.stringify({ revision: task.revision }),
   });
   if (!res.ok) {
-    const err = new Error(await taskReadError(res, '更新任務失敗'));
+    const err = new Error(await taskReadError(res, '更新主題失敗'));
     err.status = res.status;
     throw err;
   }
@@ -391,7 +402,7 @@ async function postTaskAction(task, action) {
 async function deleteRoomTask(task) {
   const res = await apiFetch(taskUrl(task.id), { method: 'DELETE' });
   if (!res.ok && res.status !== 404) {
-    const err = new Error(await taskReadError(res, '刪除任務失敗'));
+    const err = new Error(await taskReadError(res, '刪除主題失敗'));
     err.status = res.status;
     throw err;
   }
@@ -400,7 +411,7 @@ async function deleteRoomTask(task) {
 async function handleTaskConflict(err, reload) {
   if (!err || err.status !== 409) return false;
   if (typeof reload === 'function') await reload();
-  if (typeof showToast === 'function') showToast(err.message || '任務已被更新，請重新整理後再試', { error: true });
+  if (typeof showToast === 'function') showToast(err.message || '主題已被更新，請重新整理後再試', { error: true });
   return true;
 }
 
@@ -410,6 +421,6 @@ async function createRoomTask(roomId, form) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(taskFormBody(form)),
   });
-  if (!res.ok) throw new Error(await taskReadError(res, '建立任務失敗'));
+  if (!res.ok) throw new Error(await taskReadError(res, '建立主題失敗'));
   return res.json();
 }

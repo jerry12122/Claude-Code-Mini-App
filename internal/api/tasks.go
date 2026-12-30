@@ -90,7 +90,7 @@ func (h *TasksHandler) Create(c *fiber.Ctx) error {
 	}
 	var body taskCreateBody
 	if err := c.BodyParser(&body); err != nil {
-		return jsonErr(c, 400, "無效的任務資料")
+		return jsonErr(c, 400, "無效的主題資料")
 	}
 	if err := forbidAgentRaise(c, body.AgentType, body.PermissionMode, nil); err != nil {
 		return err
@@ -229,7 +229,7 @@ func nextTaskPhase(phase, action string) (string, error) {
 		}
 		return taskrules.PhaseActive, nil
 	default:
-		return "", errors.New("未知的任務操作")
+		return "", errors.New("未知的主題操作")
 	}
 }
 
@@ -371,5 +371,5 @@ func taskErr(c *fiber.Ctx, err error) error {
 
 func tasksInternal(c *fiber.Ctx, op string, err error) error {
 	slog.Warn("[tasks] 未預期的錯誤", "op", op, "err", err)
-	return jsonErr(c, 500, "任務操作失敗")
+	return jsonErr(c, 500, "主題操作失敗")
 }
