@@ -695,7 +695,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
         >
           +
         </button>
-        <div className="flex-1 w-full overflow-y-auto app-scroll flex flex-col items-center gap-1.5 pb-4">
+        <div className="flex-1 w-full overflow-x-hidden overflow-y-auto app-scroll flex flex-col items-center gap-1.5 pb-4">
           {(listLoading || listError) && listStatus}
           {(groupedSessions || []).map(([dirKey, dirSessions]) => (
             <React.Fragment key={dirKey}>
