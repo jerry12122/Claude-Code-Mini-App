@@ -54,13 +54,8 @@ html[data-skin] .ra-chat-header-desktop .ra-state-chip[title="IDLE"] { display: 
 
 /* 訊息 */
 html[data-skin] .bubble-user { padding: 8px 14px; border-radius: 16px; background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); box-shadow: none; }
-html[data-skin] .bubble-user .text-white\/70, html[data-skin][data-theme="light"] .bubble-user .text-white\/80 { color: oklch(var(--ra-t3)); }
-/* 淺色：自己的訊息用主色底白字。深色維持灰底。 */
-html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user { background: oklch(var(--ra-primary)); color: oklch(var(--ra-on-primary)); }
-html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user:not([data-media-only]) :is(.text-white\/70, .text-white\/80, .text-ra-t3, .text-ra-t4) { color: rgb(255 255 255 / .8); }
-html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user:not([data-media-only]) :is(.text-red-200, .text-red-300) { color: rgb(254 226 226); }
-html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user ::selection { background: rgb(255 255 255 / .32); color: inherit; }
-/* 只有圖片時直接放圖，不包底色 */
+html[data-skin] .bubble-user .text-white\/70 { color: oklch(var(--ra-t3)); }
+/* 淺色只有圖片時直接放圖，不包底色 */
 html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user[data-media-only] { padding: 0; background: none; }
 html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user[data-media-only] > div { margin: 0; }
 html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user[data-media-only] > div > div { padding: 0; border: 0; background: none; color: oklch(var(--ra-t3)); }
@@ -461,6 +456,7 @@ html[data-skin="glass"] main[data-view] .ra-session-find { position: relative; z
    HIG：內容區用中性底色，側欄退後一階；玻璃只留給浮著的控制項，不替整個 App 背景上色。
    自製主題（data-pack）有自己的底色與光暈，不套用。對話框維持灰底白卡的分組樣式，所以把底色還原。 */
 html[data-skin][data-theme="light"]:not([data-pack]) .ra-sidebar ~ main { --ra-bg: 1 0 0; background: oklch(var(--ra-bg)); }
+html[data-skin="apple"][data-theme="light"]:not([data-pack]) .ra-sidebar ~ main .bubble-user:not([data-media-only]) { background: oklch(0.945 0.004 275); }
 html[data-skin][data-theme="light"]:not([data-pack]) .ra-sidebar ~ main .ra-dialog { --ra-bg: 0.965 0.004 275; }
 html[data-skin][data-theme="light"]:not([data-pack]) .ra-chat-header-desktop .bg-ra-card { background: oklch(var(--ra-sunken)); }
 html[data-skin="apple"][data-theme="light"]:not([data-pack]) .ra-sidebar { background: oklch(var(--ra-bg)); }
@@ -470,10 +466,20 @@ html[data-skin="glass"][data-theme="light"]:not([data-pack]) {
   --glass-press: rgb(0 0 0 / .07); --glass-hover: rgb(0 0 0 / .11); --glass-line: rgb(0 0 0 / .18);
 }
 html[data-skin="glass"][data-theme="light"]:not([data-pack]) .ra-desktop-shell:has(> .ra-sidebar) { background: #fff !important; }
+/* 對話畫面在兩個角落留淡灰藍，側欄、輸入框和泡泡才看得出是透的。工作室的時間軸是實色，疊上去會切出一條線，維持白底。 */
+html[data-skin="glass"][data-theme="light"]:not([data-pack]) .ra-desktop-shell:has(> .ra-sidebar):not(:has(.room-timeline)) { background: radial-gradient(90% 80% at 100% 0%, oklch(0.945 0.016 262), transparent 70%), radial-gradient(90% 80% at 0% 100%, oklch(0.945 0.016 262), transparent 70%), #fff !important; }
+html[data-skin="glass"][data-theme="light"]:not([data-pack]) .ra-sidebar ~ main { background: transparent; }
+html[data-skin="glass"][data-theme="light"]:not([data-pack]) .bubble-user:not([data-media-only]) {
+  border-radius: 20px; background: linear-gradient(oklch(0.93 0.008 265 / .7), oklch(0.87 0.012 265 / .7));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .65), inset 0 0 0 1px rgb(255 255 255 / .28), 0 0 0 .5px oklch(0.6 0.012 265 / .35), 0 4px 14px oklch(0.6 0.012 265 / .14);
+}
 html[data-skin="glass"][data-theme="light"]:not([data-pack]) .ra-sidebar { background: oklch(0.965 0.004 275 / .8); }
 /* 標題列不是控制項，不包成一張玻璃卡；文字直接放在內容上，捲過去的訊息在邊緣淡掉。 */
-html[data-skin="glass"][data-theme="light"]:not([data-pack]) .ra-sidebar ~ main .ra-chat-header { margin: 0 12px; border-radius: 0; background: #fff; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-html[data-skin="glass"][data-theme="light"]:not([data-pack]) .ra-sidebar ~ main .ra-chat-header::after { content: ''; position: absolute; inset: 100% 0 auto; height: 20px; background: linear-gradient(#fff, rgb(255 255 255 / 0)); pointer-events: none; }
+html[data-skin="glass"][data-theme="light"]:not([data-pack]) .ra-sidebar ~ main .ra-chat-header { margin: 0 12px; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-skin="glass"][data-theme="light"]:not([data-pack]) .ra-sidebar ~ main .ra-chat-fade {
+  --fade: linear-gradient(transparent calc(var(--float-t) * .8), #000 calc(var(--float-t) + 20px), #000 calc(100% - var(--float-b)), transparent);
+  -webkit-mask: var(--fade); mask: var(--fade);
+}
 html[data-skin="glass"][data-theme="light"]:not([data-pack]) .session-tab:has([aria-selected="true"]) { background: var(--glass-press); box-shadow: none; }
 
 /* 使用者要求少透明、高對比，或瀏覽器不支援模糊：全部改成實色 */
