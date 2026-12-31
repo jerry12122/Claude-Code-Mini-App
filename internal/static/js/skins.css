@@ -53,17 +53,18 @@ html[data-skin] .ra-state-chip[title="IDLE"] { background: none; padding: 0; col
 html[data-skin] .ra-chat-header-desktop .ra-state-chip[title="IDLE"] { display: none; }
 
 /* 訊息 */
-html[data-skin] .bubble-user { padding: 8px 14px; border-radius: 16px; background: oklch(var(--ra-primary)); color: oklch(var(--ra-on-primary)); box-shadow: none; }
-/* 原本給一般底色用的灰字與錯誤字，在藍底上改成看得清楚的顏色 */
-html[data-skin] .bubble-user:not([data-media-only]) :is(.text-ra-t3, .text-ra-t4) { color: rgb(255 255 255 / .8); }
-html[data-skin] .bubble-user:not([data-media-only]) :is(.text-red-200, .text-red-300) { color: rgb(254 226 226); }
-html[data-skin] .bubble-user ::selection { background: rgb(255 255 255 / .32); color: inherit; }
+html[data-skin] .bubble-user { padding: 8px 14px; border-radius: 16px; background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); box-shadow: none; }
+html[data-skin] .bubble-user .text-white\/70, html[data-skin][data-theme="light"] .bubble-user .text-white\/80 { color: oklch(var(--ra-t3)); }
+/* 淺色：自己的訊息用主色底白字。深色維持灰底。 */
+html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user { background: oklch(var(--ra-primary)); color: oklch(var(--ra-on-primary)); }
+html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user:not([data-media-only]) :is(.text-white\/70, .text-white\/80, .text-ra-t3, .text-ra-t4) { color: rgb(255 255 255 / .8); }
+html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user:not([data-media-only]) :is(.text-red-200, .text-red-300) { color: rgb(254 226 226); }
+html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user ::selection { background: rgb(255 255 255 / .32); color: inherit; }
 /* 只有圖片時直接放圖，不包底色 */
-html[data-skin] .bubble-user[data-media-only] { padding: 0; background: none; }
-html[data-skin] .bubble-user[data-media-only] > div { margin: 0; }
-html[data-skin] .bubble-user[data-media-only] > div > div { padding: 0; border: 0; background: none; color: oklch(var(--ra-t3)); }
-html[data-skin] .bubble-user[data-media-only] .text-white\/70 { color: oklch(var(--ra-t3)); }
-html[data-skin] .bubble-user[data-media-only] img { border-radius: 14px; }
+html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user[data-media-only] { padding: 0; background: none; }
+html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user[data-media-only] > div { margin: 0; }
+html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user[data-media-only] > div > div { padding: 0; border: 0; background: none; color: oklch(var(--ra-t3)); }
+html[data-skin][data-theme="light"]:not([data-pack]) .bubble-user[data-media-only] img { border-radius: 14px; }
 /* 標題列已經寫明是哪個 agent，訊息不再逐則重複；螢幕閱讀器仍讀得到。 */
 html[data-skin] .bubble-claude { position: relative; }
 /* 輸入框上方已經有「執行中」膠囊 */
@@ -183,10 +184,10 @@ html[data-skin] .session-tab .ra-status-dot { display: none; }
 html[data-skin] .session-tab .ra-status-ask { order: 1; width: 16px; height: 16px; background: oklch(var(--ra-warn)); font-size: 0; }
 html[data-skin] .session-tab .ra-status-ask::after { content: none; }
 html[data-skin] .session-tab-line { display: none; }
-/* 只開一個會話時，分頁列只是把標題再寫一次，收掉並把分割按鈕移到標題列。桌面版與 Telegram 全螢幕靠分頁列避開視窗按鈕，照舊顯示。 */
+/* 淺色只開一個會話時，分頁列只是把標題再寫一次，收掉並把分割按鈕移到標題列。桌面版與 Telegram 全螢幕靠分頁列避開視窗按鈕，照舊顯示。 */
 html[data-skin] .ra-header-split { display: none; }
-html[data-skin]:not([data-desktop-frame], [data-tg-desktop-fullscreen="true"]) .session-group-frame[data-single-tab] > :is(.session-tab-bar, .ra-tab-split) { display: none; }
-html[data-skin]:not([data-desktop-frame], [data-tg-desktop-fullscreen="true"]) .session-group-frame[data-single-tab] .ra-header-split { display: inline-flex; }
+html[data-skin][data-theme="light"]:not([data-pack], [data-desktop-frame], [data-tg-desktop-fullscreen="true"]) .session-group-frame[data-single-tab] > :is(.session-tab-bar, .ra-tab-split) { display: none; }
+html[data-skin][data-theme="light"]:not([data-pack], [data-desktop-frame], [data-tg-desktop-fullscreen="true"]) .session-group-frame[data-single-tab] .ra-header-split { display: inline-flex; }
 
 html[data-skin] .ra-chat-header { border-color: oklch(var(--ra-line)); }
 @media (min-width: 1024px) {
@@ -200,8 +201,8 @@ html[data-skin] .ra-chat-header { border-color: oklch(var(--ra-line)); }
   html[data-skin] .ra-header-secondary > :has(.ra-git-trigger) { flex-shrink: 0 !important; flex-wrap: nowrap; }
   html[data-skin] .ra-header-secondary > * + *::before { content: '·'; margin-inline: 4px; color: oklch(var(--ra-t3)); }
   html[data-skin] .ra-header-actions { grid-area: 1 / 2 / 3 / 3; align-self: center; gap: 2px; }
-  html[data-skin] .ra-header-buttons { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px; background: oklch(var(--ra-raised) / .6); }
-  html[data-skin] .ra-header-buttons:not(:has(button)) { display: none; }
+  html[data-skin][data-theme="light"]:not([data-pack]) .ra-header-buttons { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px; background: oklch(var(--ra-raised) / .6); }
+  html[data-skin][data-theme="light"]:not([data-pack]) .ra-header-buttons:not(:has(button)) { display: none; }
   html[data-skin] .ra-header-buttons > .flex { display: contents; }
   html[data-skin] .ra-header-buttons > .ra-share-btn { order: 2; }
   html[data-skin] .ra-header-buttons > .ra-header-split { order: 3; }
@@ -304,7 +305,7 @@ html[data-skin] main[data-view] .prose p { line-height: 1.45; }
 html[data-skin] main[data-view] .prose pre { padding: 44px 16px 14px; border-radius: 14px; }
 html[data-skin] main[data-view] .prose pre[data-lang]::before { padding: 13px 16px 0; font-size: 13px; }
 html[data-skin] main[data-view] .prose pre code { font-size: 15px; line-height: 1.5; }
-html[data-skin] main[data-view] .bubble-user:not([data-media-only]) { padding: 10px 16px; border-radius: 20px; }
+html[data-skin] main[data-view] .bubble-user { padding: 10px 16px; border-radius: 20px; }
 html[data-skin] main[data-view] .ra-msg-col.ra-msg-user { max-width: 85%; }
 html[data-skin] main[data-view] .ra-msg-time { font-size: 13px; }
 html[data-skin] main[data-view] .ra-msg-actions button { min-width: 44px; min-height: 44px; }
@@ -420,8 +421,8 @@ html[data-skin="glass"] .ra-tab-split > button[aria-label="關閉分割視窗"] 
 /* 標題列與輸入框浮在訊息上：訊息區往上下各延伸一段，內距補回同樣高度。中間夾著提示列時就不疊。 */
 html[data-skin="glass"] .ra-chat-body { --float-t: 0px; --float-b: 0px; }
 html[data-skin="glass"] .ra-chat-header { position: relative; z-index: 2; margin: 2px 12px 0; border: 0; border-radius: 22px; }
-html[data-skin="glass"] :is(.task-main, .session-group-frame[data-single-tab]) .ra-chat-header { margin-top: 10px; }
-html[data-skin="glass"] .ra-header-buttons { border-radius: 999px; background: var(--glass); box-shadow: var(--glass-edge); }
+html[data-skin="glass"] .task-main .ra-chat-header { margin-top: 8px; }
+html[data-skin="glass"][data-theme="light"]:not([data-pack]) .ra-header-buttons { border-radius: 999px; background: var(--glass); box-shadow: var(--glass-edge); }
 html[data-skin="glass"] .ra-chat-header + .ra-chat-body { --float-t: 56px; margin-top: -56px; }
 html[data-skin="glass"] .ra-chat-body:has(+ .ra-chat-composer) { --float-b: 64px; margin-bottom: -64px; }
 /* 聊天區延伸到輸入區底下，輸入區要疊在上面，外掛面板等按鈕才點得到。 */
