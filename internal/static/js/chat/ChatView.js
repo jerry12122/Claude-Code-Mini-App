@@ -1297,7 +1297,8 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
               }) : {})}
             >
             {m.role === 'user' ? (
-              <div className="bubble-user text-white px-4 py-3 text-sm w-fit max-w-full min-w-0">
+              <div className="bubble-user text-white px-4 py-3 text-sm w-fit max-w-full min-w-0"
+                data-media-only={!userParts.text && !authorLabel && !m.kind && userParts.attachments.length > 0 && userParts.attachments.every((a) => String(a.mime_type || '').startsWith('image/')) ? '' : undefined}>
                 {authorLabel && <div className="mb-1 text-[11px] font-semibold text-white/70" data-msg-author>{authorLabel}</div>}
                 {m.kind === 'steer' && <div className="mb-1 text-[11px] font-semibold text-white/80" data-msg-kind="steer">插話</div>}
                 <MessageAttachments items={userParts.attachments} onPreview={setLightboxSrc} />

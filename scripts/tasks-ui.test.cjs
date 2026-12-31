@@ -24,6 +24,38 @@ const g = vm.runInContext(`({
   collectRoomMembers, taskMenuActions, taskDeleteDescription, taskUnstartedFollowUps,
 })`, ctx);
 
+test('刪除主題先等復原時間，按復原就不送出', async () => {
+  const calls = [], toasts = [], timers = new Map();
+  let next = 0;
+  const c = vm.createContext({
+    CustomEvent: class { constructor(type) { this.type = type; } }, window: { dispatchEvent() {} },
+    setTimeout: (fn) => { timers.set(++next, fn); return next; }, clearTimeout: (id) => timers.delete(id),
+    showToast: (message, opts) => toasts.push({ message, opts }),
+    apiFetch: async (url, init) => { calls.push([init.method, url, init.body]); return { ok: !url.includes('/bad/'), status: 409, json: async () => ({}) }; },
+  });
+  vm.runInContext(read('hooks/useTasks.js'), c, { filename: 'hooks/useTasks.js' });
+  const h = vm.runInContext('({ deleteRoomTaskWithUndo, offerTaskReopen, pendingTaskDeletes })', c);
+  const task = { id: 't1', room_id: 'r1', title: '甲', revision: 3 };
+
+  h.deleteRoomTaskWithUndo(task);
+  assert.equal(h.pendingTaskDeletes.has('t1'), true);
+  toasts.at(-1).opts.action.onClick();
+  assert.equal(h.pendingTaskDeletes.has('t1'), false);
+  assert.equal(timers.size, 0);
+  assert.equal(calls.length, 0);
+
+  h.deleteRoomTaskWithUndo(task);
+  await [...timers.values()][0]();
+  assert.deepEqual(calls.map((x) => x.slice(0, 2)), [['DELETE', '/tasks/t1']]);
+  assert.equal(h.pendingTaskDeletes.size, 0);
+
+  calls.length = 0;
+  h.offerTaskReopen([task, { ...task, id: 'bad' }], '已收起');
+  await toasts.at(-1).opts.action.onClick();
+  assert.deepEqual(calls, [['POST', '/tasks/t1/reopen', '{"revision":3}'], ['POST', '/tasks/bad/reopen', '{"revision":3}']]);
+  assert.match(toasts.at(-1).message, /^1 個主題沒有復原/);
+});
+
 test('任務網址會編碼識別碼', () => {
   assert.equal(g.roomTasksUrl('r/1'), '/rooms/r%2F1/tasks');
   assert.equal(g.taskUrl('t 1'), '/tasks/t%201');
@@ -142,7 +174,7 @@ test('聊天畫面優先使用任務附上的 session', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(g.taskMenuActions({ state: 'result' }))), ['done', 'cancel', 'continue', 'delete']);
   assert.deepEqual(JSON.parse(JSON.stringify(g.taskMenuActions({ state: 'queued' }))), ['cancel', 'continue', 'delete']);
   assert.deepEqual(JSON.parse(JSON.stringify(g.taskMenuActions({ state: 'done' }))), ['reopen', 'continue', 'delete']);
-  assert.equal(g.taskDeleteDescription({ id: 't1', state: 'result' }, []), '主題和對話會刪除，無法復原。資料夾裡的檔案不會動。');
+  assert.equal(g.taskDeleteDescription({ id: 't1', state: 'result' }, []), '主題和對話會刪除，刪除後 5 秒內可以復原。資料夾裡的檔案不會動。');
   assert.match(g.taskDeleteDescription({ id: 't1', state: 'running' }, []), /會先停止再刪除/);
   assert.match(g.taskDeleteDescription({ id: 't1', state: 'result' }, [{ id: 't2', parent_id: 't1', phase: 'queued', state: 'queued' }]), /拿不到這個主題的結論/);
   assert.equal(g.taskUnstartedFollowUps([{ id: 't2', parent_id: 't1', phase: 'active', state: 'running' }], 't1').length, 0);

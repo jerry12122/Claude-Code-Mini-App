@@ -3,11 +3,7 @@
 
 function TaskDeleteDialog({ task, tasks, onClose, onDeleted }) {
   const confirmDelete = async () => {
-    try {
-      await deleteRoomTask(task);
-    } catch (err) {
-      return (err && err.message) || '刪除主題失敗';
-    }
+    deleteRoomTaskWithUndo(task);
     onDeleted(task);
     return '';
   };
@@ -54,8 +50,9 @@ function TasksSection({ room, activeTaskId, onOpenTask, touch }) {
     if (!task || busyId) return;
     setBusyId(task.id);
     try {
-      await postTaskAction(task, action);
+      const updated = await postTaskAction(task, action);
       notifyChanged(task.id);
+      if (action === 'done' && task.state === 'result') offerTaskReopen([updated], '已收起 1 個主題，對話還在');
     } catch (err) {
       if (!(await handleTaskConflict(err, reload))) {
         showToast((err && err.message) || '更新主題失敗', { error: true });
@@ -69,14 +66,15 @@ function TasksSection({ room, activeTaskId, onOpenTask, touch }) {
   const finishAll = async () => {
     if (busyId) return;
     setBusyId('all');
-    let count = 0;
+    const finished = [];
     for (const task of reported) {
-      try { await postTaskAction(task, 'done'); count += 1; } catch (_) {}
+      try { finished.push(await postTaskAction(task, 'done')); } catch (_) {}
     }
     setBusyId('');
     notifyChanged();
-    const missed = reported.length - count;
-    showToast(`已收起 ${count} 個主題，對話都還在` + (missed ? `；${missed} 個沒收成，請再試一次` : ''), missed ? { error: true } : undefined);
+    const missed = reported.length - finished.length;
+    if (finished.length) offerTaskReopen(finished, `已收起 ${finished.length} 個主題，對話都還在`);
+    if (missed) showToast(`${missed} 個主題沒收成，請再試一次`, { error: true, duration: 5000 });
   };
 
   const bindLongPress = useLongPress((payload) => setMenu(payload));
@@ -169,8 +167,6 @@ function TasksSection({ room, activeTaskId, onOpenTask, touch }) {
           onDeleted={(task) => {
             setDeleting(null);
             if (task.id === activeTaskId) openTask(TASK_MANAGER_VIEW);
-            notifyChanged(task.id);
-            showToast('已刪除主題，資料夾裡的檔案未受影響');
           }} />
       ) : null}
     </div>

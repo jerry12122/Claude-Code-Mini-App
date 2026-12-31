@@ -5,6 +5,7 @@
 const TASKS_CHANGED_EVENT = 'miniapp:tasks-changed';
 const TASK_OPEN_EVENT = 'miniapp:task-open';
 const TASK_MANAGER_VIEW = '__manager__';
+const TASK_UNDO_MS = 5000;
 const TASK_TITLE_MAX = 100;
 const TASK_GOAL_MAX = 4000;
 const TASK_STATE_LABEL = {
@@ -197,7 +198,7 @@ function taskUnstartedFollowUps(tasks, parentId) {
 }
 
 function taskDeleteDescription(task, tasks) {
-  const parts = ['主題和對話會刪除，無法復原。資料夾裡的檔案不會動。'];
+  const parts = ['主題和對話會刪除，刪除後 5 秒內可以復原。資料夾裡的檔案不會動。'];
   if (taskIsRunning(task)) parts.push('這個主題正在跑，會先停止再刪除。');
   const waiting = taskUnstartedFollowUps(tasks, task && task.id);
   if (waiting.length) parts.push('從這裡另開、還沒開始的主題，會拿不到這個主題的結論。');
@@ -299,6 +300,9 @@ async function taskReadError(res, fallback) {
   return fallback;
 }
 
+// 按了刪除、還在復原時間內的主題：先從列表藏起來，時間到才真的刪。
+const pendingTaskDeletes = new Set();
+
 function useRoomTasks(roomId) {
   const [tasks, setTasks] = useState([]);
   const [needsYou, setNeedsYou] = useState(0);
@@ -316,7 +320,7 @@ function useRoomTasks(roomId) {
       if (!res.ok) { setError(await taskReadError(res, '載入主題失敗')); return; }
       const data = await res.json();
       if (mine !== generation.current) return;
-      setTasks(Array.isArray(data && data.tasks) ? data.tasks : []);
+      setTasks((Array.isArray(data && data.tasks) ? data.tasks : []).filter((task) => !pendingTaskDeletes.has(task.id)));
       setNeedsYou(Number(data && data.needs_you) || 0);
       setUnread(Number(data && data.unread) || 0);
       setError('');
@@ -410,6 +414,45 @@ async function deleteRoomTask(task) {
     err.status = res.status;
     throw err;
   }
+}
+
+function announceTaskChange(task) {
+  window.dispatchEvent(new CustomEvent(TASKS_CHANGED_EVENT, { detail: { room_id: task.room_id, task_id: task.id } }));
+}
+
+/** 刪除無法從伺服器救回，所以先等復原時間過了才送出；這段時間關掉頁面就等於沒刪。 */
+function deleteRoomTaskWithUndo(task) {
+  if (pendingTaskDeletes.has(task.id)) return;
+  pendingTaskDeletes.add(task.id);
+  announceTaskChange(task);
+  const settle = () => { pendingTaskDeletes.delete(task.id); announceTaskChange(task); };
+  const timer = setTimeout(async () => {
+    try {
+      await deleteRoomTask(task);
+    } catch (err) {
+      showToast((err && err.message) || '刪除主題失敗', { error: true, duration: 5000 });
+    }
+    settle();
+  }, TASK_UNDO_MS);
+  showToast(`已刪除「${task.title}」`, { duration: TASK_UNDO_MS, action: { label: '復原', onClick: () => { clearTimeout(timer); settle(); } } });
+}
+
+/** 收起後可以一次復原。finished 是伺服器剛回的主題（帶最新 revision）；之後又被改過的不動它。 */
+function offerTaskReopen(finished, message) {
+  showToast(message, {
+    duration: TASK_UNDO_MS,
+    action: {
+      label: '復原',
+      onClick: async () => {
+        let missed = 0;
+        for (const task of finished) {
+          try { await postTaskAction(task, 'reopen'); } catch (_) { missed += 1; }
+        }
+        announceTaskChange(finished[0]);
+        if (missed) showToast(`${missed} 個主題沒有復原，請到「已結束」重新打開`, { error: true, duration: 5000 });
+      },
+    },
+  });
 }
 
 async function handleTaskConflict(err, reload) {

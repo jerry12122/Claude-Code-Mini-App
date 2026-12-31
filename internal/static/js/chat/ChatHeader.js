@@ -238,6 +238,7 @@ function ChatSessionHeader({
           </div>
           <div className="ra-header-actions flex shrink-0 flex-wrap items-center gap-2 justify-end">
           {skin && quotaNode}
+          <div className="ra-header-buttons">
           {!isGuest && isSplit && onToggleSplitOrientation && (
             <SplitOrientationButton
               orientation={splitOrientation}
@@ -265,6 +266,8 @@ function ChatSessionHeader({
               <OpenInHostButton sessionId={session.id} kind="folder" />
             </div>
           ) : null}
+          {skin && !isGuest && onToggleSplit && !isSplit && <span className="ra-header-split"><SplitViewButton isSplit={false} onClick={onToggleSplit} /></span>}
+          </div>
           </div>
         </div>
         <div className="ra-header-secondary" data-header-row="secondary">

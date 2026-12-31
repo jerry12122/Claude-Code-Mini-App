@@ -98,9 +98,10 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
     if (!task || busy) return;
     setBusy(action); setActionError('');
     try {
-      await postTaskAction(task, action);
+      const updated = await postTaskAction(task, action);
       await reload();
       window.dispatchEvent(new CustomEvent(TASKS_CHANGED_EVENT, { detail: { room_id: roomId, task_id: task.id } }));
+      if (action === 'done' && task.state === 'result') offerTaskReopen([updated], '已收起 1 個主題，對話還在');
     } catch (err) {
       if (await handleTaskConflict(err, async () => { await reload(); await reloadTasks(); })) return;
       setActionError(err.message || '更新主題失敗');
@@ -266,8 +267,6 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
           onDeleted={(deleted) => {
             setDeleting(null);
             if (!viewingManager && taskId === deleted.id) goManager();
-            window.dispatchEvent(new CustomEvent(TASKS_CHANGED_EVENT, { detail: { room_id: roomId, task_id: deleted.id } }));
-            showToast('已刪除主題，資料夾裡的檔案未受影響');
           }} />
       ) : null}
     </section>
