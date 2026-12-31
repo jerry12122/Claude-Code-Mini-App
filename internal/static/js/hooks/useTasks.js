@@ -65,18 +65,22 @@ function taskIsClosed(task) {
   return !!(task && (task.state === 'done' || task.phase === 'done'));
 }
 
-/** 「需要你」最上面，其餘未完成依狀態，完成的另外收合。同狀態維持原順序。 */
+/** 「需要你」最上面，其餘依狀態；已回報的與已結束的（完成、停止）各自收成一組。同狀態維持原順序。 */
 function splitTasksForList(tasks) {
   const list = Array.isArray(tasks) ? tasks.slice() : [];
   const open = [];
+  const reported = [];
   const done = [];
-  for (const task of list) (taskIsClosed(task) ? done : open).push(task);
+  for (const task of list) {
+    if (taskIsClosed(task) || task.state === 'stopped') done.push(task);
+    else (task.state === 'result' ? reported : open).push(task);
+  }
   const rank = (task) => {
     const n = TASK_STATE_RANK[task && task.state];
     return Number.isFinite(n) ? n : 9;
   };
   open.sort((a, b) => rank(a) - rank(b));
-  return { open, done };
+  return { open, reported, done };
 }
 
 function pickDefaultTaskId(tasks, preferredId) {
@@ -106,10 +110,10 @@ function taskManagerSession(room, sessions) {
 
 function taskIsActiveMember(task) {
   const state = task && task.state;
-  return state === 'queued' || state === 'running' || state === 'needs_you' || state === 'result';
+  return state === 'queued' || state === 'running' || state === 'needs_you';
 }
 
-/** 整個空間的成員：總管在前，進行中／排隊中主題其次，完成或停止的進已離開。 */
+/** 整個空間的成員：總管在前，進行中／排隊中主題其次；已回報、完成或停止的進「先前的成員」，不跟主題列表重複佔位。 */
 function collectRoomMembers(managerSession, tasks) {
   const current = [];
   const left = [];

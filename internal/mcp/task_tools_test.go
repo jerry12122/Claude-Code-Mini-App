@@ -78,6 +78,15 @@ func TestTaskToolsCreateWithoutBlocking(t *testing.T) {
 	if tasks, err := database.ListRoomTasks(room.ID); err != nil || len(tasks) != 1 {
 		t.Fatalf("接著做不該多開主題：%d %v", len(tasks), err)
 	}
+	finish, err := client.CallTool(context.Background(), &gomcp.CallToolParams{
+		Name: "finish_tasks", Arguments: map[string]any{"task_ids": []string{out.TaskID}},
+	})
+	if err != nil || finish.IsError {
+		t.Fatalf("finish_tasks：%v %+v", err, finish)
+	}
+	if task, err := database.GetTask(out.TaskID); err != nil || task.Phase == "done" {
+		t.Fatalf("還沒回報的主題不該被收起：%+v %v", task, err)
+	}
 	listed, err := client.CallTool(context.Background(), &gomcp.CallToolParams{Name: "list_tasks"})
 	if err != nil || listed.IsError {
 		t.Fatalf("list_tasks：%v %+v", err, listed)
@@ -130,7 +139,7 @@ func TestRoomTaskToolsListed(t *testing.T) {
 	for _, tool := range list.Tools {
 		got[tool.Name] = true
 	}
-	for _, name := range []string{"create_task", "continue_task", "list_tasks", "get_task"} {
+	for _, name := range []string{"create_task", "continue_task", "finish_tasks", "list_tasks", "get_task"} {
 		if !got[name] {
 			t.Fatalf("缺少 %s：%v", name, got)
 		}

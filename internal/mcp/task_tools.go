@@ -38,6 +38,16 @@ type taskContinueIn struct {
 	Text   string `json:"text" jsonschema:"接下來要做什麼；原對話還記得先前內容，只寫新的部分"`
 }
 
+type taskFinishIn struct {
+	RoomID  string   `json:"room_id,omitempty"`
+	TaskIDs []string `json:"task_ids" jsonschema:"要收起的主題，見 list_tasks 的 id"`
+}
+
+type finishedTasksOut struct {
+	Finished []string         `json:"finished"`
+	Skipped  []ws.SkippedTask `json:"skipped"`
+}
+
 type createdTaskOut struct {
 	TaskID string `json:"task_id"`
 }
@@ -70,6 +80,17 @@ func registerTaskTools(s *gomcp.Server, database *db.DB, prefix string, scope fu
 		}
 		ws.RequestTaskKick()
 		return nil, createdTaskOut{TaskID: task.ID}, nil
+	})
+	gomcp.AddTool(s, &gomcp.Tool{Name: prefix + "finish_tasks", Description: "把已回報的主題標為完成並收起，可一次多個。使用者說清掉、收掉、整理做完的主題時用。對話會保留，使用者能重新打開；還沒回報的會跳過。這不是刪除。"}, func(_ context.Context, req *gomcp.CallToolRequest, in taskFinishIn) (*gomcp.CallToolResult, finishedTasksOut, error) {
+		roomID, _, err := scopeTaskRoom(database, req, scope, in.RoomID)
+		if err != nil {
+			return nil, finishedTasksOut{}, err
+		}
+		out := finishedTasksOut{Finished: []string{}, Skipped: []ws.SkippedTask{}}
+		finished, skipped := ws.FinishRoomTasks(database, roomID, in.TaskIDs)
+		out.Finished = append(out.Finished, finished...)
+		out.Skipped = append(out.Skipped, skipped...)
+		return nil, out, nil
 	})
 	gomcp.AddTool(s, &gomcp.Tool{Name: prefix + "list_tasks", Description: "列出本空間的主題與畫面狀態。立刻回傳，不要輪詢等待。"}, func(_ context.Context, req *gomcp.CallToolRequest, in taskLookupIn) (*gomcp.CallToolResult, any, error) {
 		roomID, _, err := scopeTaskRoom(database, req, scope, in.RoomID)
@@ -117,7 +138,7 @@ func workroomOnlyScope(database *db.DB, scope func(*gomcp.CallToolRequest, strin
 			return "", "", err
 		}
 		if mode == db.RoomModeTasks {
-			return "", "", errors.New("主題空間請用 create_task、continue_task、list_tasks、get_task，不要用工作室派工工具")
+			return "", "", errors.New("主題空間請用 create_task、continue_task、finish_tasks、list_tasks、get_task，不要用工作室派工工具")
 		}
 		return roomID, pm, nil
 	}

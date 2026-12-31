@@ -1,4 +1,4 @@
-/** 主題成員欄：整個空間的總管與主題 agent。已離開預設收合。寬螢幕在右側主題列表下方。 */
+/** 主題成員欄：整個空間的總管與主題 agent。先前的成員預設收合。寬螢幕在右側主題列表下方。 */
 
 function TaskMembers({ managerSession, tasks, onOpenTask, collapsible }) {
   const { current, left } = collectRoomMembers(managerSession, tasks);
@@ -6,13 +6,13 @@ function TaskMembers({ managerSession, tasks, onOpenTask, collapsible }) {
   const [open, setOpen] = useState(false);
   const expanded = !collapsible || open;
 
-  const renderMember = (member, gone) => {
+  const renderMember = (member) => {
     const label = taskAgentLabel(member.agent_type);
     const model = member.model || '預設模型';
     const state = member.kind === 'manager'
       ? (typeof sessionStatusLabel === 'function' ? sessionStatusLabel({ status: member.status }) : member.status)
       : taskStateLabel(member.task_state || member.status);
-    const title = `${label}，${model}${member.kind === 'task' ? '，' + member.task_title : '，總管'}${gone ? '，已離開' : ''}${state ? '，' + state : ''}`;
+    const title = `${label}，${model}${member.kind === 'task' ? '，' + member.task_title : '，總管'}${state ? '，' + state : ''}`;
     const body = (
       <>
         <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${getAgentBadgeClass(member.agent_type)}`} aria-hidden="true">
@@ -24,13 +24,12 @@ function TaskMembers({ managerSession, tasks, onOpenTask, collapsible }) {
             {model}
             {member.kind === 'task' ? ' · ' + member.task_title : ''}
             {state ? ' · ' + state : ''}
-            {gone ? ' · 已離開' : ''}
           </span>
         </span>
       </>
     );
     const className = 'task-member-row flex min-h-11 w-full items-center gap-2 rounded-lg border border-ra-line-soft bg-ra-card px-2.5 py-2 text-left';
-    if (!gone && member.kind === 'task' && member.task_id && typeof onOpenTask === 'function') {
+    if (member.kind === 'task' && member.task_id && typeof onOpenTask === 'function') {
       return (
         <li key={(member.session_id || '') + ':' + (member.task_id || '') + ':' + (member.joined_at || '')}>
           <button type="button" title={title} aria-label={title} onClick={() => onOpenTask(member.task_id)}
@@ -69,7 +68,7 @@ function TaskMembers({ managerSession, tasks, onOpenTask, collapsible }) {
       )}
       <div hidden={!expanded} className="min-h-0 flex-1 overflow-y-auto app-scroll px-3 py-2">
         {current.length ? (
-          <ul className="space-y-1.5">{current.map((member) => renderMember(member, false))}</ul>
+          <ul className="space-y-1.5">{current.map((member) => renderMember(member))}</ul>
         ) : (
           <p className="px-1 py-3 text-xs text-ra-t4">目前沒有成員</p>
         )}
@@ -78,9 +77,9 @@ function TaskMembers({ managerSession, tasks, onOpenTask, collapsible }) {
             <button type="button" onClick={() => setLeftOpen((v) => !v)} aria-expanded={leftOpen}
               className="task-list-item flex min-h-11 w-full items-center gap-2 rounded-lg px-1 text-left text-xs font-semibold text-ra-t4 hover:bg-ra-raised">
               <span className="ra-chevron" aria-hidden="true">{leftOpen ? '▾' : '▸'}</span>
-              已離開 {left.length}
+              先前的成員 {left.length}
             </button>
-            {leftOpen ? <ul className="mt-1.5 space-y-1.5">{left.map((member) => renderMember(member, true))}</ul> : null}
+            {leftOpen ? <ul className="mt-1.5 space-y-1.5">{left.map((member) => renderMember(member))}</ul> : null}
           </div>
         ) : null}
       </div>

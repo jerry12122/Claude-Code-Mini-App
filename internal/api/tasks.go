@@ -267,6 +267,9 @@ func (h *TasksHandler) taskJSON(task *db.Task, detail bool) (fiber.Map, error) {
 		"phase": task.Phase, "state": state, "revision": task.Revision, "result_text": task.ResultText,
 		"result_at": task.ResultAt, "created_by": task.CreatedBy, "created_at": task.CreatedAt, "updated_at": task.UpdatedAt,
 	}
+	if preview := ws.TaskAttentionPreview(h.db, session, state, task.ResultText); preview != "" {
+		out["attention_preview"] = preview
+	}
 	members, err := h.db.ListTaskMembers(task.ID)
 	if err != nil {
 		return nil, err

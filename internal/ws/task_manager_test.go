@@ -338,7 +338,7 @@ func TestTaskManagerPromptSkipsWorkroomSkill(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := withPMCore(database, pm, 1, "請派工")
-	if !strings.Contains(got, "create_task") || !strings.Contains(got, "continue_task") || !strings.Contains(got, "不要等待") || !strings.Contains(got, room.ID) {
+	if !strings.Contains(got, "create_task") || !strings.Contains(got, "continue_task") || !strings.Contains(got, "finish_tasks") || !strings.Contains(got, "不要等待") || !strings.Contains(got, room.ID) {
 		t.Fatalf("總管指示不完整：%s", got)
 	}
 	if strings.Contains(got, "PM短規則") {

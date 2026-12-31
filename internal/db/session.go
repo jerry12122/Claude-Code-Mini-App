@@ -91,6 +91,8 @@ type Session struct {
 	ManualUnreadRevision int `json:"manual_unread_revision"`
 	// ReadMessageIDs 是這次查詢裡已完成、尚未確認的訊息 ID。不落庫。
 	ReadMessageIDs []int64 `json:"read_message_ids"`
+	// AttentionPreview 非 DB 欄位，列表 API 對等你處理的會話填入一小段內容。
+	AttentionPreview string `json:"attention_preview,omitempty"`
 }
 
 func (db *DB) CreateSession(name, description, workDir, permissionMode, agentType string, cliExtraArgs []string, inputMode string, disguiseAgent ...string) (*Session, error) {

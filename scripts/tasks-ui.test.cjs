@@ -45,10 +45,13 @@ test('需要你排最上面，完成的另外收合', () => {
     { id: 'b', title: '執行中', state: 'running' },
     { id: 'c', title: '等你處理', state: 'needs_you' },
     { id: 'd', title: '排隊', state: 'queued' },
+    { id: 'e', title: '已回報', state: 'result' },
+    { id: 'f', title: '停掉的', state: 'stopped' },
   ];
-  const { open, done } = g.splitTasksForList(tasks);
+  const { open, reported, done } = g.splitTasksForList(tasks);
   assert.deepEqual(JSON.parse(JSON.stringify(open.map((t) => t.id))), ['c', 'b', 'd']);
-  assert.deepEqual(JSON.parse(JSON.stringify(done.map((t) => t.id))), ['a']);
+  assert.deepEqual(JSON.parse(JSON.stringify(done.map((t) => t.id))), ['a', 'f']);
+  assert.deepEqual(Array.from(reported, (t) => t.id), ['e']);
   assert.equal(g.pickDefaultTaskId(tasks, ''), g.TASK_MANAGER_VIEW);
   assert.equal(g.pickDefaultTaskId(tasks, 'b'), 'b');
   assert.equal(g.pickDefaultTaskId([], ''), g.TASK_MANAGER_VIEW);
@@ -59,24 +62,24 @@ test('需要你排最上面，完成的另外收合', () => {
   }, []).work_dir, '/tmp/app');
   assert.equal(g.taskManagerSession({ pm_id: 'pm1', members: [{ session_id: 'pm1', session_name: '總管', role: 'pm' }] }, []).id, 'pm1');
   assert.equal(g.taskStateLabel('needs_you'), '等你');
-  assert.equal(g.taskListSummary(tasks), '1 項等你處理・1 項執行中・1 項排隊');
+  assert.equal(g.taskListSummary(tasks), '1 項等你處理・1 項待你確認・1 項執行中・1 項排隊');
   assert.equal(g.taskListSummary([{ state: 'result' }, { state: 'result' }, { state: 'result', phase: 'done' }]), '2 項待你確認');
   assert.equal(g.taskListSummary([]), '');
 });
 
-test('成員彙整整個主題，完成的進已離開', () => {
+test('成員彙整整個主題，已回報與完成的進先前的成員', () => {
   const members = g.collectRoomMembers(
     { id: 'pm1', agent_type: 'claude', model: 'opus', status: 'idle' },
     [
       { id: 't1', title: '跑著', state: 'running', agents: [{ session_id: 's1', agent_type: 'claude', model: 'sonnet', joined_at: '1' }] },
       { id: 't2', title: '做完', state: 'done', agents: [{ session_id: 's2', agent_type: 'codex', model: '', joined_at: '2', left_at: '3' }] },
+      { id: 't3', title: '回報了', state: 'result', agents: [{ session_id: 's3', agent_type: 'claude', model: '', joined_at: '4' }] },
     ]
   );
   assert.equal(members.current.length, 2);
   assert.equal(members.current[0].kind, 'manager');
   assert.equal(members.current[1].task_id, 't1');
-  assert.equal(members.left.length, 1);
-  assert.equal(members.left[0].task_id, 't2');
+  assert.deepEqual(Array.from(members.left, (m) => m.task_id), ['t2', 't3']);
 });
 
 test('新增任務表單檢查必填欄位', () => {
@@ -228,7 +231,7 @@ test('SessionView 只轉發 tasks_changed，app 依模式切換畫面', () => {
   assert.doesNotMatch(view, /matchMedia/);
   const members = read('session/TaskMembers.js');
   assert.match(members, /collectRoomMembers/);
-  assert.match(members, /已離開/);
+  assert.match(members, /先前的成員/);
   assert.match(members, /aria-expanded=\{leftOpen\}/);
   const form = read('session/RoomFormModal.js');
   assert.match(form, /omitMembers/);
