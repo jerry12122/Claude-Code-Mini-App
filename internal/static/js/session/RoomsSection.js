@@ -29,7 +29,7 @@ function RoomDeleteDialog({ room, onClose, onDeleted }) {
   );
 }
 
-function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch }) {
+function RoomsSection({ sessions, activeRoomId, onOpenRoom, onOpenSession, onRoomDeleted, touch }) {
   const [rooms, setRooms] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
@@ -113,8 +113,10 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
   ] : [];
 
   return (
+    <>
+    {/* 放在工作室區塊外：蘋果與玻璃風格沒有工作室時會藏起整個區塊。 */}
+    <AttentionInbox rooms={rooms} sessions={sessions} onOpenRoom={onOpenRoom} onOpenSession={onOpenSession} />
     <section className="ra-rooms mt-2" data-empty={skin && loaded && !error && rooms.length === 0 ? '' : undefined} aria-label="工作室">
-      <AttentionInbox rooms={rooms} onOpenRoom={onOpenRoom} />
       <div className="flex items-center gap-1 px-2 py-1.5">
         <h2 className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px] font-bold text-ra-t3">
           <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 18v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1m2-5a4 4 0 0 1 3 4v1M13 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm4-3a3 3 0 0 1 0 6" /></svg>
@@ -180,5 +182,6 @@ function RoomsSection({ sessions, activeRoomId, onOpenRoom, onRoomDeleted, touch
           }} />
       ) : null}
     </section>
+    </>
   );
 }

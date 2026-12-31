@@ -136,7 +136,7 @@ html[data-skin] .ra-sidebar .ra-skin-search > input { height: 30px; }
 html[data-skin] .ra-sidebar .ra-session-scroll { padding: 0 8px 16px; }
 html[data-skin] .ra-sidebar .session-dir-row, html[data-skin] .ra-sidebar .ra-rooms > .flex { min-height: 28px; margin-top: 10px; padding: 0 8px; border-radius: 8px; }
 html[data-skin] .ra-sidebar .session-dir-row > button:first-child { padding-inline: 0; }
-html[data-skin] .ra-sidebar .session-dir-row :is(.truncate, .ra-chevron), html[data-skin] .ra-sidebar .ra-rooms h2 { color: oklch(var(--ra-t3)); font-family: inherit; font-size: 12px; font-weight: 600; }
+html[data-skin] .ra-sidebar .session-dir-row :is(.truncate, .ra-chevron), html[data-skin] .ra-sidebar :is(.ra-rooms, .ra-attention) h2 { color: oklch(var(--ra-t3)); font-family: inherit; font-size: 12px; font-weight: 600; }
 html[data-skin] .ra-sidebar .session-dir-row > .ra-mono { font-weight: 400; }
 /* 滑過時分支名稱讓位給新增與管理按鈕 */
 @media (hover: hover) and (pointer: fine) {
@@ -232,7 +232,7 @@ html[data-skin] main[data-view] .ra-list-more { align-self: flex-end; width: 44p
 html[data-skin] main[data-view] .ra-session-scroll { padding: 0 16px 24px; }
 html[data-skin] main[data-view] :is(.session-dir-row, .ra-rooms > .flex) { min-height: 44px; margin-top: 16px; padding: 0 4px; }
 html[data-skin] main[data-view] .session-dir-row > button:first-child { padding-inline: 0; }
-html[data-skin] main[data-view] .session-dir-row > button > .truncate, html[data-skin] main[data-view] .ra-rooms h2 { color: oklch(var(--ra-t1)); font-size: 17px; font-weight: 600; }
+html[data-skin] main[data-view] .session-dir-row > button > .truncate, html[data-skin] main[data-view] :is(.ra-rooms, .ra-attention) h2 { color: oklch(var(--ra-t1)); font-size: 17px; font-weight: 600; }
 html[data-skin] main[data-view] .session-dir-row > button > .ra-chevron { order: 1; width: 18px; height: 18px; color: oklch(var(--ra-t3)); }
 /* 分組的「新增／管理」與會話的「⋯」改用長按；螢幕閱讀器與鍵盤仍可直接使用這些按鈕。 */
 html[data-skin] main[data-view] :is(.session-dir-row > .session-org-hit, .ra-session-card:not(.room-list-card) button[aria-haspopup="menu"]):not(:focus-visible) { position: absolute; width: 1px; min-width: 0; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }

@@ -372,7 +372,6 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
         key = 'Telegram 聊天室';
       }
       if (s.pinned) key = PIN_GROUP;
-      if (skin && isAwaitingYou(s)) key = CATEGORY_WAIT_GROUP;
       if (!map.has(key)) map.set(key, []);
       map.get(key).push(s);
     }
@@ -381,7 +380,6 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
       const ka = String(a[0]);
       const kb = String(b[0]);
       const tgGroup = 'Telegram 聊天室';
-      if ((ka === CATEGORY_WAIT_GROUP) !== (kb === CATEGORY_WAIT_GROUP)) return ka === CATEGORY_WAIT_GROUP ? -1 : 1;
       if (ka === PIN_GROUP && kb !== PIN_GROUP) return -1;
       if (ka !== PIN_GROUP && kb === PIN_GROUP) return 1;
       if (ka === tgGroup && kb !== tgGroup) return -1;
@@ -395,7 +393,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
       }
       return ka.localeCompare(kb, undefined, { numeric: true, sensitivity: 'base' });
     });
-  }, [groupByDir, displaySessions, sessionSort, categories, sessionSearch, skin]);
+  }, [groupByDir, displaySessions, sessionSort, categories, sessionSearch]);
 
   const sessionSearchActive = sessionSearch.trim().length > 0;
 
@@ -624,7 +622,7 @@ function SessionView({ onEnter, onSessionsLoaded, onSortedSessionsChange, active
       {/* Session 列表 */}
       <div className="ra-session-scroll flex-1 overflow-y-auto app-scroll px-3.5 pb-5">
         {(listLoading || listError) && listStatus}
-        {onOpenRoom && <RoomsSection sessions={sessions} activeRoomId={activeRoomId} onOpenRoom={onOpenRoom} onRoomDeleted={onRoomDeleted || (() => {})} touch={!isWideScreen} />}
+        {onOpenRoom && <RoomsSection sessions={sessions} activeRoomId={activeRoomId} onOpenRoom={onOpenRoom} onOpenSession={handleEnter} onRoomDeleted={onRoomDeleted || (() => {})} touch={!isWideScreen} />}
         {!listLoaded ? null : showDirectoryGroups ? (
           <SessionDirectoryGroups
             groups={groupedSessions}

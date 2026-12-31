@@ -3,11 +3,6 @@
 
 const NEW_ROOM_EVENT = 'miniapp:new-room';
 
-/** 等使用者處理的會話：蘋果與玻璃風格集中到最上面的「等你處理」。 */
-function isAwaitingYou(session) {
-  return String(session?.status || '').toLowerCase().startsWith('awaiting');
-}
-
 /** 不常用的列表操作收進「更多」。 */
 function SessionListMenu({ isWideScreen, isSplit, onToggleSplit, hasUnread, onReadAll, canCreateRoom, hasUpdate, onOpenSettings }) {
   const [menu, setMenu] = useState(null);
