@@ -54,7 +54,7 @@ html[data-skin] .ra-chat-header-desktop .ra-state-chip[title="IDLE"] { display: 
 
 /* 訊息 */
 html[data-skin] .bubble-user { padding: 8px 14px; border-radius: 16px; background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); box-shadow: none; }
-html[data-skin] .bubble-user .text-white\/70 { color: oklch(var(--ra-t3)); }
+html[data-skin] .bubble-user :is(.text-white\/70, .text-white\/80) { color: oklch(var(--ra-t3)); }
 /* 標題列已經寫明是哪個 agent，訊息不再逐則重複；螢幕閱讀器仍讀得到。 */
 html[data-skin] .bubble-claude { position: relative; }
 /* 輸入框上方已經有「執行中」膠囊 */
@@ -438,6 +438,25 @@ html[data-skin="glass"] main[data-view] .ra-session-find { position: relative; z
   html[data-skin="glass"] main[data-view] .ra-tg-floating-header .ra-mobile-session-details > div { inset-inline: 0; top: calc(100% + 8px); }
   html[data-skin="glass"] .ra-tg-floating-header + .ra-chat-body { --float-t: var(--ra-tg-chrome-clearance); margin-top: 0; }
 }
+
+/* ---------- 淺色寬畫面 ----------
+   HIG：內容區用中性底色，側欄退後一階；玻璃只留給浮著的控制項，不替整個 App 背景上色。
+   自製主題（data-pack）有自己的底色與光暈，不套用。對話框維持灰底白卡的分組樣式，所以把底色還原。 */
+html[data-skin][data-theme="light"]:not([data-pack]) .ra-sidebar ~ main { --ra-bg: 1 0 0; background: oklch(var(--ra-bg)); }
+html[data-skin][data-theme="light"]:not([data-pack]) .ra-sidebar ~ main .ra-dialog { --ra-bg: 0.965 0.004 275; }
+html[data-skin][data-theme="light"]:not([data-pack]) .ra-chat-header-desktop .bg-ra-card { background: oklch(var(--ra-sunken)); }
+html[data-skin="apple"][data-theme="light"]:not([data-pack]) .ra-sidebar { background: oklch(var(--ra-bg)); }
+html[data-skin="glass"][data-theme="light"]:not([data-pack]) {
+  --wash-1: transparent; --wash-2: transparent; --wash-3: transparent;
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / .95), 0 0 0 .5px rgb(0 0 0 / .12), 0 4px 16px rgb(0 0 0 / .07);
+  --glass-press: rgb(0 0 0 / .07); --glass-hover: rgb(0 0 0 / .11); --glass-line: rgb(0 0 0 / .18);
+}
+html[data-skin="glass"][data-theme="light"]:not([data-pack]) .ra-desktop-shell:has(> .ra-sidebar) { background: #fff !important; }
+html[data-skin="glass"][data-theme="light"]:not([data-pack]) .ra-sidebar { background: oklch(0.965 0.004 275 / .8); }
+/* 標題列不是控制項，不包成一張玻璃卡；文字直接放在內容上，捲過去的訊息在邊緣淡掉。 */
+html[data-skin="glass"][data-theme="light"]:not([data-pack]) .ra-sidebar ~ main .ra-chat-header { margin: 0 12px; border-radius: 0; background: #fff; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-skin="glass"][data-theme="light"]:not([data-pack]) .ra-sidebar ~ main .ra-chat-header::after { content: ''; position: absolute; inset: 100% 0 auto; height: 20px; background: linear-gradient(#fff, rgb(255 255 255 / 0)); pointer-events: none; }
+html[data-skin="glass"][data-theme="light"]:not([data-pack]) .session-tab:has([aria-selected="true"]) { background: var(--glass-press); box-shadow: none; }
 
 /* 使用者要求少透明、高對比，或瀏覽器不支援模糊：全部改成實色 */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
