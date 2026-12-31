@@ -128,6 +128,7 @@ func (h *SessionHandler) List(c *fiber.Ctx) error {
 	}
 
 	for _, s := range sessions {
+		s.AttentionPreview = ws.AttentionPreview(h.db, s)
 		wd := strings.TrimSpace(s.WorkDir)
 		if wd == "" {
 			continue

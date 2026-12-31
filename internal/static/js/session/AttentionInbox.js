@@ -8,7 +8,7 @@ function attentionItems(room, tasks) {
   for (const task of tasks) {
     const needs = task.state === 'needs_you';
     if (!needs && !(task.state === 'result' && task.unread_count > 0)) continue;
-    items.push({ key: task.id, roomId: room.id, roomName: room.name, taskId: task.id, title: task.title, needs });
+    items.push({ key: task.id, roomId: room.id, roomName: room.name, taskId: task.id, title: task.title, preview: task.attention_preview || '', needs });
   }
   // 空間的 needs_you 含總管；主題對不齊的部分就是總管在等。
   if ((Number(room.needs_you) || 0) > items.filter((item) => item.needs).length) {
@@ -33,7 +33,7 @@ function sessionAttentionItems(sessions, rooms) {
     const count = sessionUnreadCount(s);
     if (!needs && (s.status === 'running' || members.has(s.id) || !(count > 0 || s.manual_unread === true))) continue;
     items.push({
-      key: s.id, session: s, needs, title: s.name || '未命名', roomName: s.work_dir ? workDirBasename(s.work_dir) : '',
+      key: s.id, session: s, needs, preview: s.attention_preview || '', title: s.name || '未命名', roomName: s.work_dir ? workDirBasename(s.work_dir) : '',
       label: needs ? (s.status === 'awaiting_input' ? '要回答' : '要授權') : (count > 0 ? '新結果' : '待回看'),
     });
   }
@@ -84,11 +84,11 @@ function AttentionInbox({ rooms, sessions, onOpenRoom, onOpenSession }) {
               className="flex min-h-11 w-full min-w-0 items-center gap-2.5 px-2.5 py-1.5 text-left hover:bg-ra-raised focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-violet-400">
               <span className={item.needs ? 'ra-status-ask' : 'ra-status-dot unread'} aria-hidden="true" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium leading-snug text-ra-t1">{item.title}</span>
-                {item.roomName ? <span className="block truncate text-[11px] leading-snug text-ra-t4">{item.roomName}</span> : null}
-              </span>
-              <span className={'shrink-0 text-[11px] font-semibold ' + (item.needs ? 'text-amber-300' : 'text-ra-t4')}>
-                {item.label || (item.needs ? '要授權' : '新結果')}
+                <span className={(item.preview ? 'line-clamp-2 break-words' : 'block truncate') + ' text-[13px] font-medium leading-snug text-ra-t1'}>{item.preview || item.title}</span>
+                <span className="flex min-w-0 items-center gap-2 text-[11px] leading-snug text-ra-t4">
+                  <span className="min-w-0 flex-1 truncate">{[item.preview ? item.title : '', item.roomName].filter(Boolean).join(' · ')}</span>
+                  <span className={'shrink-0 font-semibold ' + (item.needs ? 'text-amber-300' : 'text-ra-t4')}>{item.label || (item.needs ? '要授權' : '新結果')}</span>
+                </span>
               </span>
             </button>
           </li>

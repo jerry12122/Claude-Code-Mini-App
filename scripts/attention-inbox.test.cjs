@@ -14,7 +14,7 @@ const ctx = vm.createContext({
 vm.runInContext(inbox.slice(0, inbox.indexOf('function AttentionInbox(')), ctx);
 
 const items = ctx.sessionAttentionItems([
-  { id: 'old', name: '舊結果', status: 'idle', unread_count: 2, at: 1, work_dir: '/repo/app' },
+  { id: 'old', name: '舊結果', status: 'idle', unread_count: 2, at: 1, work_dir: '/repo/app', attention_preview: '做好了' },
   { id: 'new', name: '新結果', status: 'idle', unread_count: 1, at: 5 },
   { id: 'read', name: '看過了', status: 'idle', unread_count: 0, at: 9 },
   { id: 'busy', name: '還在跑', status: 'running', unread_count: 3, at: 9 },
@@ -29,6 +29,7 @@ assert.deepEqual(Array.from(items, (i) => `${i.key}:${i.label}`), [
   'answer:要回答', 'ask:要授權', 'worker-ask:要授權', 'new:新結果', 'later:待回看', 'old:新結果',
 ]);
 assert.equal(items.find((i) => i.key === 'old').roomName, 'app');
+assert.deepEqual(['old', 'new'].map((k) => items.find((i) => i.key === k).preview), ['做好了', '']);
 assert.equal(ctx.sessionAttentionItems(undefined, []).length, 0);
 
 // 蘋果與玻璃風格沒有工作室時會藏起 .ra-rooms 的內容，「等你處理」必須在它外面。
