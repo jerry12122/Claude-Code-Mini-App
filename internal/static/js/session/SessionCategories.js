@@ -1,7 +1,6 @@
 // 工作目錄內的單層分類。名稱用字碼數，不用 UTF-16 length。不把分類存進 localStorage。
 
 const CATEGORY_PIN_GROUP = '釘選';
-const CATEGORY_WAIT_GROUP = '等你處理'; // 只有蘋果與玻璃風格會用
 const CATEGORY_TG_GROUP = 'Telegram 聊天室';
 const CATEGORY_UNSET_GROUP = '（未設定工作目錄）';
 
@@ -18,7 +17,7 @@ function categoryNameError(raw) {
 }
 
 function virtualCategoryDir(dirKey) {
-  return dirKey === CATEGORY_WAIT_GROUP || dirKey === CATEGORY_PIN_GROUP || dirKey === CATEGORY_TG_GROUP || dirKey === CATEGORY_UNSET_GROUP;
+  return dirKey === CATEGORY_PIN_GROUP || dirKey === CATEGORY_TG_GROUP || dirKey === CATEGORY_UNSET_GROUP;
 }
 
 function sessionCategoryDirs(sessions) {
@@ -256,7 +255,7 @@ function SessionDirectoryGroups({
               onClick={(event) => { if (recentSessionDrag()) return; onOpenDirMenu(openContextPayload(event, { dirKey }, !isWideScreen)); }}
             >⋯</button>
           )}
-          {dirKey !== CATEGORY_PIN_GROUP && dirKey !== CATEGORY_WAIT_GROUP && (
+          {dirKey !== CATEGORY_PIN_GROUP && (
             <button
               type="button"
               onClick={() => { if (!recentSessionDrag()) onCreateInDir(dirKey); }}

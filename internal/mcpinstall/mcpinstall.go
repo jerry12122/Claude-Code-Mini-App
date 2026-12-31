@@ -97,7 +97,7 @@ func TargetFor(agentType string, env Env) (Target, error) {
 		dir := dirFromEnv("CODEX_HOME", filepath.Join(home, ".codex"))
 		return Target{Agent: agentType, Label: "Codex", Path: filepath.Join(dir, "config.toml"), format: formatCodexTOML}, nil
 	case agent.TypeCursor:
-		return Target{Agent: agentType, Label: "Grok Build", Path: filepath.Join(home, ".cursor", "mcp.json"), format: formatURLJSON}, nil
+		return Target{Agent: agentType, Label: "Cursor", Path: filepath.Join(home, ".cursor", "mcp.json"), format: formatURLJSON}, nil
 	case agent.TypeKiroACP:
 		return Target{Agent: agentType, Label: "Kiro", Path: filepath.Join(home, ".kiro", "settings", "mcp.json"), format: formatURLJSON}, nil
 	case agent.TypeAntigravity:

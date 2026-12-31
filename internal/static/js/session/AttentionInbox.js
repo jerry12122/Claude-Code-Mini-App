@@ -1,5 +1,5 @@
-/** 側欄最上面的「等你處理」：把各主題空間要授權、有新結果的項目列在一起，點了直接開到那裡。
- *  沒有項目時整塊不畫。資料用既有的主題列表 API，只抓有 needs_you／unread 的空間。 */
+/** 側欄最上面的「等你處理」：把普通會話與各主題空間要授權、有新結果的項目列在一起，點了直接開到那裡。
+ *  沒有項目時整塊不畫。主題用既有的列表 API，只抓有 needs_you／unread 的空間；會話直接用側欄已有的資料。 */
 
 const ATTENTION_PREVIEW = 5;
 
@@ -17,8 +17,31 @@ function attentionItems(room, tasks) {
   return items;
 }
 
-function AttentionInbox({ rooms, onOpenRoom }) {
-  const [items, setItems] = useState([]);
+/** 等使用者授權或回答的會話。 */
+function isAwaitingYou(session) {
+  return String(session?.status || '').toLowerCase().startsWith('awaiting');
+}
+
+/** 普通會話：等你的在前，其次是跑完還沒看的，各自新的在前。
+ *  工作室成員的結果是交給 PM 的，只有要授權時才列。 */
+function sessionAttentionItems(sessions, rooms) {
+  const members = new Set(rooms.flatMap((room) => room.member_ids || []));
+  const items = [];
+  for (const s of Array.isArray(sessions) ? sessions : []) {
+    if (s.agent_type === 'telegram') continue;
+    const needs = isAwaitingYou(s);
+    const count = sessionUnreadCount(s);
+    if (!needs && (s.status === 'running' || members.has(s.id) || !(count > 0 || s.manual_unread === true))) continue;
+    items.push({
+      key: s.id, session: s, needs, title: s.name || '未命名', roomName: s.work_dir ? workDirBasename(s.work_dir) : '',
+      label: needs ? (s.status === 'awaiting_input' ? '要回答' : '要授權') : (count > 0 ? '新結果' : '待回看'),
+    });
+  }
+  return items.sort((a, b) => Number(b.needs) - Number(a.needs) || sessionLastActiveMs(b.session) - sessionLastActiveMs(a.session));
+}
+
+function AttentionInbox({ rooms, sessions, onOpenRoom, onOpenSession }) {
+  const [taskItems, setTaskItems] = useState([]);
   const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
@@ -34,20 +57,22 @@ function AttentionInbox({ rooms, onOpenRoom }) {
         return [];
       }
     })).then((lists) => {
-      if (!stale) setItems(lists.flat().sort((a, b) => Number(b.needs) - Number(a.needs)));
+      if (!stale) setTaskItems(lists.flat());
     });
     return () => { stale = true; };
   }, [rooms]);
 
+  const items = [...taskItems, ...sessionAttentionItems(sessions, rooms)].sort((a, b) => Number(b.needs) - Number(a.needs));
   if (items.length === 0) return null;
 
   const open = (item) => {
+    if (item.session) { onOpenSession(item.session); return; }
     rememberOpenTask(item.roomId, item.taskId); // 空間已開著時靠這個事件切換
     onOpenRoom(item.roomId, item.taskId);
   };
 
   return (
-    <div className="mb-2 px-2" role="group" aria-label="等你處理">
+    <div className="ra-attention mb-2 mt-2 px-2" role="group" aria-label="等你處理">
       <h2 className="flex items-center gap-1.5 py-1.5 text-[12.5px] font-bold text-ra-t2">
         等你處理
         <span className="rounded-full bg-ra-raised px-1.5 text-[11px] font-semibold tabular-nums text-ra-t3">{items.length}</span>
@@ -60,10 +85,10 @@ function AttentionInbox({ rooms, onOpenRoom }) {
               <span className={item.needs ? 'ra-status-ask' : 'ra-status-dot unread'} aria-hidden="true" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium leading-snug text-ra-t1">{item.title}</span>
-                <span className="block truncate text-[11px] leading-snug text-ra-t4">{item.roomName}</span>
+                {item.roomName ? <span className="block truncate text-[11px] leading-snug text-ra-t4">{item.roomName}</span> : null}
               </span>
               <span className={'shrink-0 text-[11px] font-semibold ' + (item.needs ? 'text-amber-300' : 'text-ra-t4')}>
-                {item.needs ? '要授權' : '新結果'}
+                {item.label || (item.needs ? '要授權' : '新結果')}
               </span>
             </button>
           </li>

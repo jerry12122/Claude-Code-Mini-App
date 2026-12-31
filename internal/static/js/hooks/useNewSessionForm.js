@@ -7,7 +7,7 @@
 /** 新建會話不再提供 kiro（--no-interactive），改走 kiroacp。既有 kiro session 僅供閱讀。 */
 const NEW_SESSION_AGENT_OPTIONS = [
   { value: 'claude', label: 'Claude' },
-  { value: 'cursor', label: 'Grok Build' },
+  { value: 'cursor', label: 'Cursor' },
   { value: 'antigravity', label: 'Antigravity' },
   { value: 'kiroacp', label: 'Kiro ACP' },
   { value: 'codex', label: 'Codex' },
