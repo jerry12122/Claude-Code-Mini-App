@@ -512,6 +512,7 @@ function SessionGroupFrame({
   return (
     <div
       className="session-group-frame h-full w-full min-w-0 min-h-0 flex flex-col overflow-hidden relative"
+      data-single-tab={groupCount === 1 && tabs.length <= 1 ? '' : undefined}
       onClickCapture={onFocusGroup}
     >
       <SessionTabBar

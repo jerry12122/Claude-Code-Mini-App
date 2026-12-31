@@ -238,6 +238,7 @@ function ChatSessionHeader({
           </div>
           <div className="ra-header-actions flex shrink-0 flex-wrap items-center gap-2 justify-end">
           {skin && quotaNode}
+          <div className="ra-header-buttons">
           {!isGuest && isSplit && onToggleSplitOrientation && (
             <SplitOrientationButton
               orientation={splitOrientation}
@@ -265,10 +266,12 @@ function ChatSessionHeader({
               <OpenInHostButton sessionId={session.id} kind="folder" />
             </div>
           ) : null}
+          {skin && !isGuest && onToggleSplit && !isSplit && <span className="ra-header-split"><SplitViewButton isSplit={false} onClick={onToggleSplit} /></span>}
+          </div>
           </div>
         </div>
         <div className="ra-header-secondary" data-header-row="secondary">
-          <span className="shrink-0 text-xs font-semibold text-ra-t2">{AGENT_LABEL[displayAgent] || displayAgent}</span>
+          <span className="shrink-0 text-xs font-semibold text-ra-t2" title={(!isGuest && accountTitle) || undefined}>{AGENT_LABEL[displayAgent] || displayAgent}</span>
           {!isGuest && account ? (
             <span className="ra-session-account min-w-0 truncate text-xs text-ra-t3" data-session-account title={accountTitle} aria-label={`帳號：${account.text}`}>
               <span className="font-semibold text-ra-t2">{account.label}</span>{account.idText ? ` · ${account.idText}` : ''}

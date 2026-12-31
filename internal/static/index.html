@@ -505,6 +505,10 @@
       overflow: hidden; min-width: 0;
       box-shadow: 0 8px 24px oklch(var(--ra-brand) / 18%);
     }
+    /* 淺色一律灰底深色字；裡面原本給深底用的白字跟著換。只有預設風格的自製主題仍是主色底白字。 */
+    html[data-theme="light"]:not([data-skin], [data-pack]) .bubble-user { background: oklch(0.915 0.006 275); color: oklch(var(--ra-t1)); box-shadow: none; }
+    html[data-theme="light"]:is([data-skin], :not([data-pack])) .bubble-user :is(.text-white\/70, .text-white\/80) { color: oklch(var(--ra-t3)); }
+    html[data-theme="light"]:is([data-skin], :not([data-pack])) .bubble-user button.text-white { color: inherit; }
     .bubble-shell {
       background: oklch(var(--ra-sunken));
       border: 1px solid oklch(var(--ra-line));
@@ -915,6 +919,7 @@
         max-width: 100%;
       }
       .ra-header-primary { justify-content: space-between; }
+      .ra-header-buttons { display: contents; }
       .ra-chat-header-desktop h2,
       .ra-chat-header-desktop .ra-subline,
       .ra-header-quota {
