@@ -177,16 +177,22 @@ html[data-skin] .session-tab-line { display: none; }
 
 html[data-skin] .ra-chat-header { border-color: oklch(var(--ra-line)); }
 @media (min-width: 1024px) {
-  html[data-skin] .ra-chat-header-desktop { position: relative; flex-direction: row; flex-wrap: wrap; align-content: center; gap: 0; min-height: 56px; padding: 6px 12px 6px 64px; }
+  /* 左欄兩列文字、右欄按鈕與用量。文字放不下就截斷，不換行：玻璃風格的訊息區只替標題列留 56px。 */
+  html[data-skin] .ra-chat-header-desktop { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 0 12px; min-height: 56px; padding: 6px 12px 6px 64px; }
   html[data-skin] .ra-header-primary { display: contents; }
-  html[data-skin] .ra-header-primary > :first-child { flex: 1 1 calc(100% - 26rem); min-height: 21px; padding-right: 12px; }
-  html[data-skin] .ra-header-secondary { flex: 1 1 100%; gap: 0; padding-right: 22rem; line-height: 1.35; }
+  html[data-skin] .ra-header-primary > :first-child { grid-area: 1 / 1; flex-wrap: nowrap; min-height: 21px; }
+  html[data-skin] .ra-header-secondary { grid-area: 2 / 1; flex-wrap: nowrap; gap: 0; line-height: 1.35; }
   html[data-skin] .ra-header-secondary > * { flex: 0 1 auto !important; color: oklch(var(--ra-t3)); font-family: inherit; font-size: 12px; }
   html[data-skin] .ra-header-secondary > :first-child { flex-shrink: 0 !important; color: oklch(var(--ra-t1)); }
+  html[data-skin] .ra-header-secondary > :has(.ra-git-trigger) { flex-shrink: 0 !important; flex-wrap: nowrap; }
   html[data-skin] .ra-header-secondary > * + *::before { content: '·'; margin-inline: 4px; color: oklch(var(--ra-t3)); }
-  html[data-skin] .ra-header-actions { position: absolute; right: 12px; top: 50%; gap: 2px; translate: 0 -50%; }
+  html[data-skin] .ra-header-actions { grid-area: 1 / 2 / 3 / 3; align-self: center; gap: 2px; }
   html[data-skin] .ra-header-actions > .flex { display: contents; }
   html[data-skin] .ra-header-actions > .ra-share-btn { order: 2; }
+}
+/* 窄的標題列先讓給模型、資料夾與分支；帳號仍在 agent 名稱的提示文字裡。 */
+@container ra-chat-header (max-width: 899px) {
+  html[data-skin] .ra-header-secondary > .ra-session-account { display: none; }
 }
 html[data-skin] .ra-header-actions :is(button:not(.ra-quota-refresh)) { width: 30px; min-width: 30px; height: 30px; padding: 0; border-radius: 8px; color: oklch(var(--ra-t3)); }
 html[data-skin] .ra-header-actions button:hover { background: oklch(var(--ra-raised)); color: oklch(var(--ra-t1)); }
@@ -398,6 +404,7 @@ html[data-skin="glass"] .ra-tab-split > button[aria-label="關閉分割視窗"] 
 /* 標題列與輸入框浮在訊息上：訊息區往上下各延伸一段，內距補回同樣高度。中間夾著提示列時就不疊。 */
 html[data-skin="glass"] .ra-chat-body { --float-t: 0px; --float-b: 0px; }
 html[data-skin="glass"] .ra-chat-header { position: relative; z-index: 2; margin: 2px 12px 0; border: 0; border-radius: 22px; }
+html[data-skin="glass"] .task-main .ra-chat-header { margin-top: 8px; }
 html[data-skin="glass"] .ra-chat-header + .ra-chat-body { --float-t: 56px; margin-top: -56px; }
 html[data-skin="glass"] .ra-chat-body:has(+ .ra-chat-composer) { --float-b: 64px; margin-bottom: -64px; }
 /* 聊天區延伸到輸入區底下，輸入區要疊在上面，外掛面板等按鈕才點得到。 */

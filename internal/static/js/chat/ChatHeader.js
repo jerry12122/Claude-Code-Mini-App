@@ -268,7 +268,7 @@ function ChatSessionHeader({
           </div>
         </div>
         <div className="ra-header-secondary" data-header-row="secondary">
-          <span className="shrink-0 text-xs font-semibold text-ra-t2">{AGENT_LABEL[displayAgent] || displayAgent}</span>
+          <span className="shrink-0 text-xs font-semibold text-ra-t2" title={(!isGuest && accountTitle) || undefined}>{AGENT_LABEL[displayAgent] || displayAgent}</span>
           {!isGuest && account ? (
             <span className="ra-session-account min-w-0 truncate text-xs text-ra-t3" data-session-account title={accountTitle} aria-label={`帳號：${account.text}`}>
               <span className="font-semibold text-ra-t2">{account.label}</span>{account.idText ? ` · ${account.idText}` : ''}

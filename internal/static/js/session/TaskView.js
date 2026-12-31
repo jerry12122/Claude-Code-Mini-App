@@ -139,6 +139,28 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
     setMenu(openContextPayload(event, { taskId: task.id }, touch));
   };
 
+  // 模型與執行者寫在下面的對話標題列，這裡只寫主題狀態。
+  const titleBlock = (
+    <div className="min-w-0 flex-1">
+      <h1 className="flex min-w-0 items-center text-base font-bold text-ra-t1" title={viewingManager ? roomName : `${roomName} › ${heading}`}>
+        {viewingManager ? <span className="truncate">{roomName}</span> : (
+          <>
+            <button type="button" onClick={goManager} className="h-11 min-w-11 max-w-[46%] shrink-0 truncate text-ra-t2 hover:text-ra-t1 hover:underline">{roomName}</button>
+            <span className="shrink-0 px-1 text-ra-t4">›</span>
+            <span className="min-w-0 truncate">{heading}</span>
+          </>
+        )}
+      </h1>
+      {viewingManager ? (
+        <p className="truncate text-xs text-ra-t3">把事情交給總管，它會開主題去做，做完回來告訴你</p>
+      ) : task ? (
+        <p className="truncate text-xs text-ra-t3">{taskStateLabel(task.state)}{parentTask ? ' · 延續自 ' + parentTask.title : ''}</p>
+      ) : (
+        <p className="truncate text-xs text-ra-t4">{room ? room.name : '載入中…'}</p>
+      )}
+    </div>
+  );
+
   return (
     <section ref={screenRef} className={'task-screen h-app' + (sidebarVisible ? ' task-screen-sidebar' : '')}
       data-task-screen={roomId} aria-label={room ? room.name : '主題'}>
@@ -148,33 +170,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
             className="task-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ra-t3 hover:bg-ra-raised">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
           </button>
-          {compact ? <div className="min-w-0 flex-1" /> : (
-            <div className="min-w-0 flex-1">
-              <h1 className="truncate text-base font-bold text-ra-t1" title={viewingManager ? roomName : `${roomName} › ${heading}`}>
-                {viewingManager ? (
-                  roomName
-                ) : (
-                  <>
-                    <button type="button" onClick={goManager} className="inline-flex h-11 min-w-11 max-w-[46%] items-center truncate align-bottom text-ra-t2 hover:text-ra-t1 hover:underline">{roomName}</button>
-                    <span className="px-1 text-ra-t4">›</span>
-                    <span>{heading}</span>
-                  </>
-                )}
-              </h1>
-              {viewingManager ? (
-                <p className="truncate text-xs text-ra-t3">把事情交給總管，它會開主題去做，做完回來告訴你</p>
-              ) : task ? (
-                <p className="truncate text-xs text-ra-t3">
-                  {taskStateLabel(task.state)}
-                  {' · '}{taskAgentLabel(task.agent_type)}
-                  {' · '}{task.model || '預設模型'}
-                  {parentTask ? ' · 延續自 ' + parentTask.title : ''}
-                </p>
-              ) : (
-                <p className="truncate text-xs text-ra-t4">{room ? room.name : '載入中…'}</p>
-              )}
-            </div>
-          )}
+          {compact ? <div className="min-w-0 flex-1" /> : titleBlock}
           {compact ? null : (
             <>
               {task && !viewingManager ? (
@@ -209,31 +205,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
         </div>
         {compact ? (
           <div className="flex w-full min-w-0 items-center gap-2 px-1">
-            <div className="min-w-0 flex-1">
-              <h1 className="truncate text-base font-bold text-ra-t1" title={viewingManager ? roomName : `${roomName} › ${heading}`}>
-                {viewingManager ? (
-                  roomName
-                ) : (
-                  <>
-                    <button type="button" onClick={goManager} className="inline-flex h-11 min-w-11 max-w-[46%] items-center truncate align-bottom text-ra-t2 hover:text-ra-t1 hover:underline">{roomName}</button>
-                    <span className="px-1 text-ra-t4">›</span>
-                    <span>{heading}</span>
-                  </>
-                )}
-              </h1>
-              {viewingManager ? (
-                <p className="truncate text-xs text-ra-t3">把事情交給總管，它會開主題去做，做完回來告訴你</p>
-              ) : task ? (
-                <p className="truncate text-xs text-ra-t3">
-                  {taskStateLabel(task.state)}
-                  {' · '}{taskAgentLabel(task.agent_type)}
-                  {' · '}{task.model || '預設模型'}
-                  {parentTask ? ' · 延續自 ' + parentTask.title : ''}
-                </p>
-              ) : (
-                <p className="truncate text-xs text-ra-t4">{room ? room.name : '載入中…'}</p>
-              )}
-            </div>
+            {titleBlock}
             {task && !viewingManager && taskCanCancel(task) && task.state !== 'result' ? (
               <button type="button" disabled={!!busy} onClick={() => runAction('cancel')}
                 className="ra-btn ra-btn-danger shrink-0">{busy === 'cancel' ? '停止中…' : '停止'}</button>
