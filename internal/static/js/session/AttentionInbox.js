@@ -1,5 +1,5 @@
-/** 側欄最上面的「等你處理」：把各任務空間要授權、有新結果的項目列在一起，點了直接開到那裡。
- *  沒有項目時整塊不畫。資料用既有的任務列表 API，只抓有 needs_you／unread 的空間。 */
+/** 側欄最上面的「等你處理」：把各主題空間要授權、有新結果的項目列在一起，點了直接開到那裡。
+ *  沒有項目時整塊不畫。資料用既有的主題列表 API，只抓有 needs_you／unread 的空間。 */
 
 const ATTENTION_PREVIEW = 5;
 
@@ -10,7 +10,7 @@ function attentionItems(room, tasks) {
     if (!needs && !(task.state === 'result' && task.unread_count > 0)) continue;
     items.push({ key: task.id, roomId: room.id, roomName: room.name, taskId: task.id, title: task.title, needs });
   }
-  // 空間的 needs_you 含總管；任務對不齊的部分就是總管在等。
+  // 空間的 needs_you 含總管；主題對不齊的部分就是總管在等。
   if ((Number(room.needs_you) || 0) > items.filter((item) => item.needs).length) {
     items.push({ key: room.id, roomId: room.id, roomName: room.name, taskId: TASK_MANAGER_VIEW, title: '總管', needs: true });
   }

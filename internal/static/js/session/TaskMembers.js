@@ -1,4 +1,4 @@
-/** 任務成員欄：整個主題的總管與任務 agent。已離開預設收合。寬螢幕在右側任務列表下方。 */
+/** 主題成員欄：整個空間的總管與主題 agent。已離開預設收合。寬螢幕在右側主題列表下方。 */
 
 function TaskMembers({ managerSession, tasks, onOpenTask, collapsible }) {
   const { current, left } = collectRoomMembers(managerSession, tasks);
@@ -48,7 +48,7 @@ function TaskMembers({ managerSession, tasks, onOpenTask, collapsible }) {
   };
 
   return (
-    <aside className="task-members flex min-h-0 min-w-0 flex-col bg-ra-card" aria-label="任務成員">
+    <aside className="task-members flex min-h-0 min-w-0 flex-col bg-ra-card" aria-label="主題成員">
       {collapsible ? (
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
           className="task-list-item flex min-h-11 w-full shrink-0 items-center gap-2 px-3 text-left hover:bg-ra-raised">

@@ -345,7 +345,7 @@ func (d *sessionDispatcher) Dispatch(input clientMsg) {
 		return
 	}
 	if taskSessionQueued(d.database, d.sessionID) {
-		reject(fmt.Errorf("任務還在排隊，開始後才能送出訊息"))
+		reject(fmt.Errorf("主題還在排隊，開始後才能送出訊息"))
 		return
 	}
 	if input.RequestID != "" {

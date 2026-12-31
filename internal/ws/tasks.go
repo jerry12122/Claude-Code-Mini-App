@@ -141,7 +141,7 @@ func waitTaskTurns(ctx context.Context, dones []<-chan struct{}) error {
 		select {
 		case <-done:
 		case <-ctx.Done():
-			return fmt.Errorf("任務仍在停止，請稍後再試")
+			return fmt.Errorf("主題仍在停止，請稍後再試")
 		}
 	}
 	return nil

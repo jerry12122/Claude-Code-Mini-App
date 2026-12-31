@@ -273,7 +273,7 @@ func finishTaskReportSteer(database *db.DB, pm, roomID string, box *steerInbox, 
 // notifyTaskPrompt：這一輪若是任務回報觸發，Telegram 只寫短句，不貼整段回報。
 func notifyTaskPrompt(database *db.DB, sessionID string, userMsgID int64, prompt string) string {
 	if taskReportTriggered(database, sessionID, userMsgID, prompt) {
-		return "任務結果"
+		return "主題回報"
 	}
 	return prompt
 }

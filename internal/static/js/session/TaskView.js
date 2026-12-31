@@ -1,6 +1,6 @@
-/** 任務模式空間：中間對話、右側任務與成員。
- *  左側欄只留主題一列。主區寬度小於 960px 時，任務與成員從下方滑出。
- *  對話連到任務的 session_id 或總管會話。寬窄依 .task-screen 自己的寬度，不看整個視窗。 */
+/** 主題空間：中間對話、右側主題與成員。
+ *  左側欄只留空間一列。主區寬度小於 960px 時，主題與成員從下方滑出。
+ *  對話連到主題的 session_id 或總管會話。寬窄依 .task-screen 自己的寬度，不看整個視窗。 */
 
 function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, touch }) {
   const screenRef = useRef(null);
@@ -76,7 +76,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
   useEffect(() => {
     if (!loaded) return;
     const preferred = taskId || readOpenTask(roomId);
-    // 剛建立的任務可能還沒出現在列表裡，先留在該 id，避免被預設總管蓋回去。
+    // 剛建立的主題可能還沒出現在列表裡，先留在該 id，避免被預設總管蓋回去。
     if (preferred && preferred !== TASK_MANAGER_VIEW && !tasks.some((item) => item.id === preferred)) return;
     const next = pickDefaultTaskId(tasks, preferred);
     if (next && next !== taskId) {
@@ -103,7 +103,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
       window.dispatchEvent(new CustomEvent(TASKS_CHANGED_EVENT, { detail: { room_id: roomId, task_id: task.id } }));
     } catch (err) {
       if (await handleTaskConflict(err, async () => { await reload(); await reloadTasks(); })) return;
-      setActionError(err.message || '更新任務失敗');
+      setActionError(err.message || '更新主題失敗');
     } finally {
       setBusy('');
     }
@@ -125,13 +125,13 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
   const parentTask = task && task.parent_id ? tasks.find((item) => item.id === task.parent_id) : null;
   const openCreateForm = () => { setFormParent(null); setFormOpen(true); };
   const openContinueForm = () => { if (!task) return; setFormParent(task); setFormOpen(true); };
-  const roomName = (room && room.name) || '任務空間';
+  const roomName = (room && room.name) || '主題空間';
   const heading = viewingManager ? '總管' : (task ? task.title : roomName);
   const menuItems = task && !viewingManager ? taskMenuActions(task).map((action) => {
     if (action === 'done') return { label: '完成', onSelect: () => runAction('done') };
     if (action === 'cancel') return { label: '停止', danger: true, onSelect: () => runAction('cancel') };
     if (action === 'reopen') return { label: '重新打開', onSelect: () => runAction('reopen') };
-    if (action === 'continue') return { label: '接續這個任務', onSelect: openContinueForm };
+    if (action === 'continue') return { label: '另開相關主題', onSelect: openContinueForm };
     return { label: '刪除', danger: true, onSelect: () => setDeleting(task) };
   }) : [];
   const openHeaderMenu = (event) => {
@@ -141,10 +141,10 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
 
   return (
     <section ref={screenRef} className={'task-screen h-app' + (sidebarVisible ? ' task-screen-sidebar' : '')}
-      data-task-screen={roomId} aria-label={room ? room.name : '任務'}>
+      data-task-screen={roomId} aria-label={room ? room.name : '主題'}>
       <header className={'task-header flex min-w-0 shrink-0 border-b border-ra-line-soft bg-ra-card px-2 py-1.5 ' + (compact ? 'w-full flex-col flex-nowrap gap-1 overflow-hidden' : 'items-center gap-2')}>
         <div className="flex w-full min-w-0 items-center gap-1">
-          <button type="button" onClick={goBack} aria-label={viewingManager ? '關閉任務空間' : '回到總管'} title={viewingManager ? '關閉任務空間' : '回到總管'}
+          <button type="button" onClick={goBack} aria-label={viewingManager ? '關閉主題空間' : '回到總管'} title={viewingManager ? '關閉主題空間' : '回到總管'}
             className="task-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ra-t3 hover:bg-ra-raised">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
           </button>
@@ -162,13 +162,13 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
                 )}
               </h1>
               {viewingManager ? (
-                <p className="truncate text-xs text-ra-t3">派完工就結束，結果回來再叫醒</p>
+                <p className="truncate text-xs text-ra-t3">把事情交給總管，它會開主題去做，做完回來告訴你</p>
               ) : task ? (
                 <p className="truncate text-xs text-ra-t3">
                   {taskStateLabel(task.state)}
                   {' · '}{taskAgentLabel(task.agent_type)}
                   {' · '}{task.model || '預設模型'}
-                  {parentTask ? ' · 接續自 ' + parentTask.title : ''}
+                  {parentTask ? ' · 延續自 ' + parentTask.title : ''}
                 </p>
               ) : (
                 <p className="truncate text-xs text-ra-t4">{room ? room.name : '載入中…'}</p>
@@ -179,7 +179,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
             <>
               {task && !viewingManager ? (
                 <button type="button" onClick={openContinueForm}
-                  className="ra-btn shrink-0">接續這個任務</button>
+                  className="ra-btn shrink-0">另開相關主題</button>
               ) : null}
               {task && !viewingManager && taskCanCancel(task) && task.state !== 'result' ? (
                 <button type="button" disabled={!!busy} onClick={() => runAction('cancel')}
@@ -201,10 +201,10 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
             </>
           )}
           {compact ? (
-            <button type="button" onClick={() => setPaneOpen(true)} aria-label="開啟任務與成員" aria-expanded={paneOpen}
-              className="task-icon-btn flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg px-2 text-sm font-semibold text-ra-t2 hover:bg-ra-raised">任務</button>
+            <button type="button" onClick={() => setPaneOpen(true)} aria-label="開啟主題與成員" aria-expanded={paneOpen}
+              className="task-icon-btn flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg px-2 text-sm font-semibold text-ra-t2 hover:bg-ra-raised">主題</button>
           ) : null}
-          <button type="button" onClick={openCreateForm} aria-label="新增任務"
+          <button type="button" onClick={openCreateForm} aria-label="新增主題"
             className="task-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg font-semibold text-violet-400 hover:bg-violet-500/10">＋</button>
         </div>
         {compact ? (
@@ -222,13 +222,13 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
                 )}
               </h1>
               {viewingManager ? (
-                <p className="truncate text-xs text-ra-t3">派完工就結束，結果回來再叫醒</p>
+                <p className="truncate text-xs text-ra-t3">把事情交給總管，它會開主題去做，做完回來告訴你</p>
               ) : task ? (
                 <p className="truncate text-xs text-ra-t3">
                   {taskStateLabel(task.state)}
                   {' · '}{taskAgentLabel(task.agent_type)}
                   {' · '}{task.model || '預設模型'}
-                  {parentTask ? ' · 接續自 ' + parentTask.title : ''}
+                  {parentTask ? ' · 延續自 ' + parentTask.title : ''}
                 </p>
               ) : (
                 <p className="truncate text-xs text-ra-t4">{room ? room.name : '載入中…'}</p>
@@ -272,7 +272,7 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
             />
           ) : (
             <div className="flex h-full items-center justify-center px-4 text-center text-sm text-ra-t4">
-              {loaded ? '跟總管說話，或從右側選擇任務' : '載入任務…'}
+              {loaded ? '跟總管說話，或從右側選擇主題' : '載入主題…'}
             </div>
           )}
         </div>
@@ -281,21 +281,21 @@ function TaskView({ roomId, sessions, onClose, onOpenComposer, sidebarVisible, t
             onOpenTask={openTask} compact={compact} onClose={() => setPaneOpen(false)} touch={touch || compact} />
         </div>
         {compact && paneOpen ? (
-          <button type="button" className="task-members-backdrop" aria-label="關閉任務與成員" onClick={() => setPaneOpen(false)} />
+          <button type="button" className="task-members-backdrop" aria-label="關閉主題與成員" onClick={() => setPaneOpen(false)} />
         ) : null}
       </div>
       {formOpen && room ? (
         <TaskFormModal roomId={room.id} defaults={room.task_defaults} parent={formParent} onClose={() => { setFormOpen(false); setFormParent(null); }}
           onCreated={(created) => { setFormOpen(false); setFormParent(null); if (created && created.id) openTask(room.id, created.id); }} />
       ) : null}
-      <ContextMenu menu={menu && task && menu.taskId === task.id ? menu : null} items={menuItems} onClose={closeMenu} label="任務操作" />
+      <ContextMenu menu={menu && task && menu.taskId === task.id ? menu : null} items={menuItems} onClose={closeMenu} label="主題操作" />
       {deleting ? (
         <TaskDeleteDialog task={deleting} tasks={tasks} onClose={() => setDeleting(null)}
           onDeleted={(deleted) => {
             setDeleting(null);
             if (!viewingManager && taskId === deleted.id) goManager();
             window.dispatchEvent(new CustomEvent(TASKS_CHANGED_EVENT, { detail: { room_id: roomId, task_id: deleted.id } }));
-            showToast('已刪除任務，資料夾裡的檔案未受影響');
+            showToast('已刪除主題，資料夾裡的檔案未受影響');
           }} />
       ) : null}
     </section>

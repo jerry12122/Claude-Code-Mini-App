@@ -69,6 +69,15 @@ func TestTaskToolsCreateWithoutBlocking(t *testing.T) {
 	if err := json.Unmarshal(raw, &out); err != nil || out.TaskID == "" {
 		t.Fatalf("應立刻回 task_id：%+v %v", created.StructuredContent, err)
 	}
+	continued, err := client.CallTool(context.Background(), &gomcp.CallToolParams{
+		Name: "continue_task", Arguments: map[string]any{"task_id": out.TaskID, "text": "順便補測試"},
+	})
+	if err != nil || continued.IsError {
+		t.Fatalf("continue_task：%v %+v", err, continued)
+	}
+	if tasks, err := database.ListRoomTasks(room.ID); err != nil || len(tasks) != 1 {
+		t.Fatalf("接著做不該多開主題：%d %v", len(tasks), err)
+	}
 	listed, err := client.CallTool(context.Background(), &gomcp.CallToolParams{Name: "list_tasks"})
 	if err != nil || listed.IsError {
 		t.Fatalf("list_tasks：%v %+v", err, listed)
@@ -121,7 +130,7 @@ func TestRoomTaskToolsListed(t *testing.T) {
 	for _, tool := range list.Tools {
 		got[tool.Name] = true
 	}
-	for _, name := range []string{"create_task", "list_tasks", "get_task"} {
+	for _, name := range []string{"create_task", "continue_task", "list_tasks", "get_task"} {
 		if !got[name] {
 			t.Fatalf("缺少 %s：%v", name, got)
 		}

@@ -1,5 +1,5 @@
 // ── 設定 → 一般、Agent 指令、權限與自動化：三頁共用同一份 /settings/general，開關即時 PUT ─────────
-//   一般：模型清單（放最上面，新模型沒出現時找得到）、任務模式上限、佇列送出方式、開機自動啟動（僅桌面版）、VS Code。
+//   一般：模型清單（放最上面，新模型沒出現時找得到）、主題空間上限、佇列送出方式、開機自動啟動（僅桌面版）、VS Code。
 //   Agent 指令：全域指令、回答附上可點的選項。
 //   權限與自動化：無人看管時的自動繼續、額度守門、危險指令審查與 Telegram 授權按鈕（兩者開啟前在頁內確認）。
 // 必須在 SettingsModal.js 之前載入。
@@ -177,7 +177,7 @@ function quotaGuardPercentEvent(type, draft, accepted) {
   return { put: true, blur: false, draft: String(n), value: n };
 }
 
-// 任務上限只接受 1 到 20 的整數。Enter 只離開欄位；不合法時還原並說明。
+// 主題上限只接受 1 到 20 的整數。Enter 只離開欄位；不合法時還原並說明。
 function taskLimitEvent(type, draft, accepted) {
   const text = String(draft);
   if (type === 'input') return { put: false, blur: false, draft: text, invalid: false };
@@ -417,9 +417,9 @@ function GeneralSection({ part = 'general' } = {}) {
             {refreshingModels ? '更新中…' : '重新抓取模型清單'}
           </button>} />
       </SettingsGroup>
-      <SettingsGroup title="任務模式" id="task-mode-settings">
+      <SettingsGroup title="主題空間" id="task-mode-settings">
         <p className="ra-set-hint">同一個資料夾一次仍只跑一個。範圍 1 到 20，離開欄位或按 Enter 儲存，改完立刻生效。</p>
-        <SettingRow htmlFor="task-global-limit" name="同時執行的任務" hintId="task-global-limit-hint"
+        <SettingRow htmlFor="task-global-limit" name="同時執行的主題" hintId="task-global-limit-hint"
           hint="全部空間合計。"
           control={<input
             id="task-global-limit"

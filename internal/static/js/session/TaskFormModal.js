@@ -1,4 +1,4 @@
-/** 新增任務：標題、目標、agent、模型、思考強度、權限、資料夾。原生 dialog + .ra-dialog。 */
+/** 新增主題：標題、目標、agent、模型、思考強度、權限、資料夾。原生 dialog + .ra-dialog。 */
 
 function TaskFormModal({ roomId, defaults, parent, onClose, onCreated }) {
   const dialogRef = useRef(null);
@@ -25,7 +25,7 @@ function TaskFormModal({ roomId, defaults, parent, onClose, onCreated }) {
       onCreated(created);
       dialogRef.current?.close();
     } catch (err) {
-      setError(err.message || '建立任務失敗');
+      setError(err.message || '建立主題失敗');
       setSaving(false);
     }
   };
@@ -45,7 +45,7 @@ function TaskFormModal({ roomId, defaults, parent, onClose, onCreated }) {
     >
       <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
         <header className="flex shrink-0 items-center gap-2 border-b border-ra-line-soft px-4 py-3">
-          <h2 id={titleId} className="min-w-0 flex-1 truncate text-sm font-semibold text-ra-t1">{parent ? '接續這個任務' : '新增任務'}</h2>
+          <h2 id={titleId} className="min-w-0 flex-1 truncate text-sm font-semibold text-ra-t1">{parent ? '另開相關主題' : '新增主題'}</h2>
           <button type="button" aria-label="關閉" onClick={() => dialogRef.current?.close()}
             className="task-icon-btn flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ra-t2 hover:bg-ra-raised">
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
@@ -53,7 +53,7 @@ function TaskFormModal({ roomId, defaults, parent, onClose, onCreated }) {
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto app-scroll px-4 py-3">
           {parent ? (
-            <p className="mb-3 text-xs text-ra-t3">接續自「{parent.title}」。會開新會話，帶入結論和設定，不複製對話。</p>
+            <p className="mb-3 text-xs text-ra-t3">延續自「{parent.title}」。會開新會話，帶入結論和設定，不複製對話。</p>
           ) : null}
           <label htmlFor="task-form-title" className="block text-xs font-semibold text-ra-t3">標題</label>
           <input id="task-form-title" value={form.title} maxLength={TASK_TITLE_MAX} autoComplete="off" autoFocus
