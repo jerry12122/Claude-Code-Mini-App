@@ -1631,7 +1631,7 @@ function ChatViewBody({ session, onBack, showBack = true, fullHeight = true, use
                       value={mode}
                       onChange={value => changeSetting('mode', normalizePermMode(agentType, value))}
                       disabled={modeSwitchDisabled}
-                      title={agentType === 'antigravity' ? 'Antigravity 權限模式' : agentType === 'cursor' ? '權限模式（bypass：Grok Build 會加 --force）' : '權限模式'}
+                      title={agentType === 'antigravity' ? 'Antigravity 權限模式' : agentType === 'cursor' ? '權限模式（bypass：Cursor 會加 --force）' : '權限模式'}
                       id="chat-perm-mode"
                     />
                   );

@@ -228,7 +228,7 @@ function ForwardModal({
                     className="w-full bg-slate-900/80 border border-slate-600 rounded-lg px-2 py-2 text-xs text-slate-200"
                   >
                     <option value="claude">Claude</option>
-                    <option value="cursor">Grok Build</option>
+                    <option value="cursor">Cursor</option>
                     <option value="antigravity">Antigravity</option>
                     <option value="kiroacp">Kiro ACP</option>
                     <option value="codex">Codex</option>
